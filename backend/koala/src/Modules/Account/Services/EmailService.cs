@@ -268,6 +268,47 @@ namespace koala.src.Modules.Account.Services
             BackgroundJob.Enqueue<EmailService>("critical", x => x.SendEmailAsync(toEmail, "Zaproszenie do wzięcia udziału w konkursie Koala", htmlMessage, textMessage, true));
             await Task.CompletedTask;
         }
+/*        string htmlMessage = $@"
+                <h1 style=""margin:0 0 16px; font-size:24px; line-height:1.3; color:#0f172a;"">
+                    Dołącz do Konkursu Koala!
+                </h1>
+                <p style=""margin:0 0 16px; font-size:16px; line-height:1.6; color:#334155;"">
+                    Otrzymaliśmy prośbę o rejestrację konta powiązanego z tym adresem e-mail.
+                </p>
+                <p style=""margin:0 0 24px; font-size:16px; line-height:1.6; color:#334155;"">
+                    Utwórz konto, jeśli chcesz zaopiekować się grupami uczniów i pomóc im odczuć radość i satysfakcję z rozwiązywania zadań matematycznych,
+                    szczególnie tych rozwijających logiczne myślenie, algorytmikę i umiejętność rozwiązywania problemów.
+                    Zignoruj tę wiadomość, jeśli nie jesteś zainteresowany(-a) tak ciekawymi wyzwaniami 
+                    lub po prostu nie prosiłeś(-aś) o rejestrację tego konta.
+                </p>
+                <table role=""presentation"" cellspacing=""0"" cellpadding=""0"">
+                    <tr>
+                        <td align=""center"" style=""border-radius:10px; background-color:#059669;"">
+                            <a href=""{registerLink}""
+                               style=""display:inline-block; padding:14px 24px; border:1px solid #059669; border-radius:10px; color:#ffffff; font-size:16px; font-weight:bold; text-decoration:none;"">
+                                Zarejestruj się
+                            </a>
+                        </td>
+                    </tr>
+                </table>
+                <p style=""margin:24px 0 8px; font-size:13px; line-height:1.5; color:#64748b;"">
+                    Jeśli przycisk nie działa, skopiuj ten link i wklej go do przeglądarki:
+                </p>
+                <p style=""margin:0; font-size:13px; line-height:1.5; word-break:break-all;"">
+                    <a href=""{registerLink}"" style=""color:#047857;"">{registerLink}</a>
+                </p>";
+            string textMessage = $@"
+                Dołącz do Konkursu Koala!
+
+                Otrzymaliśmy prośbę o rejestrację konta powiązanego z tym adresem e-mail.
+
+                Utwórz konto, jeśli chcesz zaopiekować się grupami uczniów i pomóc im odczuć radość i satysfakcję z rozwiązywania zadań matematycznych,
+                szczególnie tych rozwijających logiczne myślenie, algorytmikę i umiejętność rozwiązywania problemów.
+                Zignoruj tę wiadomość, jeśli nie jesteś zainteresowany(-a) tak ciekawymi wyzwaniami 
+                lub po prostu nie prosiłeś(-aś) o rejestrację tego konta.
+                
+                Skopiuj ten link i wklej go do przeglądarki:
+                {registerLink}";*/
 
         public async Task SendBulkEmailToSchoolsAsync(ClaimsPrincipal? claimsPrincipal, EmailSendRequestDto requestDto)
         {
