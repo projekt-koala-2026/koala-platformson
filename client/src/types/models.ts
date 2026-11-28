@@ -37,6 +37,44 @@ export interface ApiEdition {
     createdAt: string;
     updatedAt: string;
     version: number;
+    hasTaskFile?: boolean;
+    taskFileTimeWindowOpen?: string | null;
+    taskFileTimeWindowClose?: string | null;
+}
+
+export interface ApiTaskPart {
+    id: string;
+    taskItemId: string;
+    name: string;
+    description: string;
+    maxSubmissionLength: number;
+    createdAt: string;
+    updatedAt: string;
+    version: number;
+    taskAnswerDtos: ApiTaskAnswer[] | null;
+}
+export interface ApiTaskItem {
+    id: string;
+    etap1SeriesId: string;
+    name: string;
+    isPrimarySchoolTask: boolean;
+    isSecondarySchoolTask: boolean;
+    createdAt: string;
+    updatedAt: string;
+    version: number;
+    taskPartDtos: ApiTaskPart[] | null;
+}
+export interface ApiTaskPartSubmission {
+    teamId: string;
+    taskItemId: string;
+    taskPartId: string;
+    submission: string;
+    version: number;
+    reviewer1Id: string | null;
+    reviewer2Id: string | null;
+    autoReviewState: boolean | null;
+    review1Score: boolean | null;
+    review2Score: boolean | null;
 }
 
 export interface ApiSubedition {
@@ -49,18 +87,9 @@ export interface ApiSubedition {
     version: number;
 }
 
-export interface ApiCompetitionTask {
-    id: string;
-    etap1SeriesId: string;
-    name: string;
-    tier: "TIER_1" | "TIER_2";
-    contentJson: string;
-    version: number;
-}
-
 export interface ApiTaskAnswer {
     id: string;
-    taskItemId: string;
+    taskPartId: string;
     answer: string;
     version: number;
 }
@@ -85,18 +114,6 @@ export interface ApiRankingData {
     pointsMax: number;
     createdAt: string;
     updatedAt: string;
-    version: number;
-}
-
-export interface ApiTaskSubmission {
-    teamId: string;
-    taskId: string;
-    reviewer1Id: string | null;
-    reviewer2Id: string | null;
-    autoReviewState: boolean | null;
-    review1Score: boolean | null;
-    review2Score: boolean | null;
-    submission: string;
     version: number;
 }
 

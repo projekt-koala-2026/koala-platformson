@@ -3,85 +3,30 @@ import { FaEdit, FaExclamationTriangle, FaRedo } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
-import MarkdownRenderer from "../../components/MarkdownRenderer";
 import Modal from "../../components/Modal";
 import type {
-    ApiCompetitionTask,
     ApiEdition,
     ApiSubedition,
-    ApiTaskSubmission,
+    ApiTaskItem,
+    ApiTaskPartSubmission,
 } from "../../types/models";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
-import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
+import { apiListRequestResult, apiRequestResult, apiUrl } from "../../utils/apiFetcher";
 import { getStoredUserId } from "../../utils/authService";
-import { decodeMultipleChoice } from "../../utils/competitionAnswers";
 
-type TaskWithContext = { task: ApiCompetitionTask; subedition: ApiSubedition; edition: ApiEdition };
-const bodyOf = (json: string) => {
-    try {
-        const value: unknown = JSON.parse(json);
-        return value &&
-            typeof value === "object" &&
-            "body_pl" in value &&
-            typeof value.body_pl === "string"
-            ? value.body_pl
-            : "";
-    } catch {
-        return "";
-    }
-};
-const optionsOf = (json: string): { id: string; text: string }[] => {
-    try {
-        const value: unknown = JSON.parse(json);
-        if (
-            !value ||
-            typeof value !== "object" ||
-            !("options" in value) ||
-            !Array.isArray(value.options)
-        )
-            return [];
-        return value.options.filter(
-            (option): option is { id: string; text: string } =>
-                !!option &&
-                typeof option === "object" &&
-                typeof option.id === "string" &&
-                typeof option.text === "string"
-        );
-    } catch {
-        return [];
-    }
-};
+type TaskWithContext = { task: ApiTaskItem; subedition: ApiSubedition; edition: ApiEdition };
 const scoreLabel = (score: boolean | null) =>
     score === null ? "Brak" : score ? "Poprawna" : "Niepoprawna";
-const displaySubmission = (submission: string, json: string) => {
-    try {
-        const content = JSON.parse(json) as { answer_type?: string };
-        if (content.answer_type !== "multiple_choice") return submission;
-        const selected = decodeMultipleChoice(submission);
-        if (selected === null) return "Nieprawidłowy format odpowiedzi";
-        if (selected.length === 0) return "Nie zaznaczono żadnego wariantu";
-        const options = optionsOf(json);
-        return selected
-            .map((id) => {
-                const option = options.find((item) => item.id === id);
-                return option ? `${id}. ${option.text}` : `${id} (wariant niedostępny)`;
-            })
-            .join("\n");
-    } catch {
-        return submission;
-    }
-};
-
 export default function ReviewerTasksScreen() {
     const navigate = useNavigate();
     const userId = getStoredUserId();
-    const [submissions, setSubmissions] = useState<ApiTaskSubmission[]>([]);
+    const [submissions, setSubmissions] = useState<ApiTaskPartSubmission[]>([]);
     const [taskMap, setTaskMap] = useState<Record<string, TaskWithContext>>({});
     const [editions, setEditions] = useState<ApiEdition[]>([]);
     const [subeditions, setSubeditions] = useState<ApiSubedition[]>([]);
     const [editionId, setEditionId] = useState("");
     const [subeditionId, setSubeditionId] = useState("");
-    const [selected, setSelected] = useState<ApiTaskSubmission | null>(null);
+    const [selected, setSelected] = useState<ApiTaskPartSubmission | null>(null);
     const [score, setScore] = useState<"correct" | "incorrect" | "">("");
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
@@ -93,7 +38,7 @@ export default function ReviewerTasksScreen() {
         let active = true;
         const load = async () => {
             const [assignments, editions] = await Promise.all([
-                apiListRequestResult<ApiTaskSubmission>(
+                apiListRequestResult<ApiTaskPartSubmission>(
                     `${apiEndpoints.reviewerSubmissions}?${firstPage}`,
                     null,
                     "GET",
@@ -122,7 +67,7 @@ export default function ReviewerTasksScreen() {
             const allSubs = allSubsByEdition.flat();
             const allTasks = await Promise.all(
                 allSubs.map(async ({ subedition, edition }) => {
-                    const result = await apiListRequestResult<ApiCompetitionTask>(
+                    const result = await apiListRequestResult<ApiTaskItem>(
                         `${apiEndpoints.competitionTasks(subedition.editionId, subedition.id)}?${firstPage}`,
                         null,
                         "GET",
@@ -136,7 +81,7 @@ export default function ReviewerTasksScreen() {
             if (!active) return;
             const loadedTaskIds = new Set(flatTasks.map(({ task }) => task.id));
             const missingAssignments = assignments.data.some(
-                (assignment) => !loadedTaskIds.has(assignment.taskId)
+                (assignment) => !loadedTaskIds.has(assignment.taskItemId)
             );
             if (missingAssignments)
                 setError("Nie udało się pobrać treści części przydzielonych zadań.");
@@ -144,7 +89,7 @@ export default function ReviewerTasksScreen() {
             setEditions(editions.data);
             setSubeditions(allSubs.map(({ subedition }) => subedition));
             setSubmissions(assignments.data);
-            const assignedTaskIds = new Set(assignments.data.map((item) => item.taskId));
+            const assignedTaskIds = new Set(assignments.data.map((item) => item.taskItemId));
             const latestClosed = allSubs
                 .filter(({ subedition }) => Date.parse(subedition.answerClose) <= Date.now())
                 .filter(({ subedition }) =>
@@ -187,17 +132,17 @@ export default function ReviewerTasksScreen() {
             active = false;
         };
     }, [navigate, revision]);
-    const ownScore = (item: ApiTaskSubmission) =>
+    const ownScore = (item: ApiTaskPartSubmission) =>
         item.reviewer1Id === userId
             ? item.review1Score
             : item.reviewer2Id === userId
               ? item.review2Score
               : null;
-    const conflict = (item: ApiTaskSubmission) =>
+    const conflict = (item: ApiTaskPartSubmission) =>
         item.review1Score !== null &&
         item.review2Score !== null &&
         item.review1Score !== item.review2Score;
-    const assignedTaskIds = new Set(submissions.map((item) => item.taskId));
+    const assignedTaskIds = new Set(submissions.map((item) => item.taskItemId));
     const assignedContexts = Object.values(taskMap).filter(({ task }) =>
         assignedTaskIds.has(task.id)
     );
@@ -210,15 +155,15 @@ export default function ReviewerTasksScreen() {
         .sort((a, b) => Date.parse(b.answerClose) - Date.parse(a.answerClose));
     const visibleSubmissions = submissions
         .filter((item) => {
-            const context = taskMap[item.taskId];
+            const context = taskMap[item.taskItemId];
             return context?.edition.id === editionId && context.subedition.id === subeditionId;
         })
         .sort((a, b) => {
-            const first = taskMap[a.taskId]?.task.name ?? "";
-            const second = taskMap[b.taskId]?.task.name ?? "";
+            const first = taskMap[a.taskItemId]?.task.name ?? "";
+            const second = taskMap[b.taskItemId]?.task.name ?? "";
             return first.localeCompare(second);
         });
-    const open = (item: ApiTaskSubmission) => {
+    const open = (item: ApiTaskPartSubmission) => {
         const current = ownScore(item);
         setSelected(item);
         setScore(current === null ? "" : current ? "correct" : "incorrect");
@@ -231,15 +176,15 @@ export default function ReviewerTasksScreen() {
             setError("Wybierz ocenę odpowiedzi.");
             return;
         }
-        const context = taskMap[selected.taskId];
+        const context = taskMap[selected.taskItemId];
         if (!context) {
             setError("Nie udało się odnaleźć zadania. Odśwież stronę.");
             return;
         }
         setBusy(true);
         setError("");
-        const result = await apiRequestResult<ApiTaskSubmission>(
-            apiEndpoints.reviewerScore(selected.taskId, selected.teamId, context.subedition.id),
+        const result = await apiRequestResult<ApiTaskPartSubmission>(
+            apiEndpoints.reviewerScore(selected.taskPartId, selected.teamId, context.subedition.id),
             { score: score === "correct" },
             "PUT",
             navigate
@@ -247,7 +192,7 @@ export default function ReviewerTasksScreen() {
         if (result.data) {
             setSubmissions((current) =>
                 current.map((item) =>
-                    item.taskId === selected.taskId && item.teamId === selected.teamId
+                    item.taskPartId === selected.taskPartId && item.teamId === selected.teamId
                         ? result.data!
                         : item
                 )
@@ -361,15 +306,22 @@ export default function ReviewerTasksScreen() {
                             <div className="mt-4 space-y-3">
                                 {visibleSubmissions.map((item, index) => (
                                     <article
-                                        key={`${item.taskId}-${item.teamId}`}
+                                        key={`${item.taskPartId}-${item.teamId}`}
                                         className={`rounded-2xl border p-5 ${conflict(item) ? "border-danger-border bg-danger-soft" : "border-line bg-surface"}`}
                                     >
                                         <div className="flex flex-wrap items-center justify-between gap-4">
                                             <div>
                                                 <h2 className="font-semibold text-ink-heading">
-                                                    {taskMap[item.taskId]?.task.name ??
+                                                    {taskMap[item.taskItemId]?.task.name ??
                                                         "Treść zadania niedostępna"}
                                                 </h2>
+                                                <p className="mt-1 font-medium text-ink">
+                                                    {taskMap[
+                                                        item.taskItemId
+                                                    ]?.task.taskPartDtos?.find(
+                                                        (part) => part.id === item.taskPartId
+                                                    )?.name ?? "Podpunkt"}
+                                                </p>
                                                 <p className="mt-1 text-sm text-ink-secondary">
                                                     Odpowiedź {index + 1} ·{" "}
                                                     {conflict(item) ? (
@@ -389,7 +341,7 @@ export default function ReviewerTasksScreen() {
                                                     ownScore(item) === null ? "Oceń" : "Zmień ocenę"
                                                 }
                                                 icon={<FaEdit />}
-                                                disabled={!taskMap[item.taskId]}
+                                                disabled={!taskMap[item.taskItemId]}
                                                 onClick={() => open(item)}
                                             />
                                         </div>
@@ -414,30 +366,38 @@ export default function ReviewerTasksScreen() {
                 {selected && (
                     <div className="space-y-5">
                         <h2 className="text-lg font-semibold text-ink-heading">
-                            {taskMap[selected.taskId]?.task.name}
+                            {taskMap[selected.taskItemId]?.task.name}
                         </h2>
+                        {taskMap[selected.taskItemId]?.edition.hasTaskFile && (
+                            <a
+                                href={`${apiUrl}${apiEndpoints.editionTaskFile(taskMap[selected.taskItemId].edition.id)}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex rounded-xl border border-brand-border px-4 py-2 text-sm font-medium text-brand-text"
+                            >
+                                Otwórz treść zadań (PDF)
+                            </a>
+                        )}
                         <section>
-                            <h3 className="mb-2 font-semibold text-ink-heading">Treść zadania</h3>
-                            <MarkdownRenderer
-                                content={bodyOf(taskMap[selected.taskId]?.task.contentJson ?? "")}
-                            />
-                            <ul className="mt-3 space-y-1 text-ink">
-                                {optionsOf(taskMap[selected.taskId]?.task.contentJson ?? "").map(
-                                    (option) => (
-                                        <li key={option.id}>
-                                            <strong>{option.id}.</strong> {option.text}
-                                        </li>
-                                    )
-                                )}
-                            </ul>
+                            <h3 className="font-semibold text-ink-heading">
+                                {taskMap[selected.taskItemId]?.task.taskPartDtos?.find(
+                                    (part) => part.id === selected.taskPartId
+                                )?.name ?? "Podpunkt"}
+                            </h3>
+                            <p className="mt-2 whitespace-pre-wrap break-words text-ink-secondary">
+                                {
+                                    taskMap[selected.taskItemId]?.task.taskPartDtos?.find(
+                                        (part) => part.id === selected.taskPartId
+                                    )?.description
+                                }
+                            </p>
                         </section>
                         <section>
-                            <h3 className="mb-2 font-semibold text-ink-heading">Odpowiedź</h3>
+                            <h3 className="mb-2 font-semibold text-ink-heading">
+                                Odpowiedź drużyny
+                            </h3>
                             <p className="whitespace-pre-wrap break-words text-ink">
-                                {displaySubmission(
-                                    selected.submission,
-                                    taskMap[selected.taskId]?.task.contentJson ?? ""
-                                )}
+                                {selected.submission}
                             </p>
                         </section>
                         <p className="text-sm text-ink-secondary">

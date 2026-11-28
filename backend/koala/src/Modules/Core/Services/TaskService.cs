@@ -423,8 +423,9 @@ namespace koala.src.Modules.Core.Services
                 throw new KoalaException(KoalaErrorCodes.Etap1SeriesNotFound, "There is no active etap1series at this time with open window for tasks");
             }
 
+            var activeSeriesIds = Etap1Series.Select(e1s => e1s.Id).ToList();
             var tasks = await _db.TaskItems.Include(ti => ti.TaskParts).ThenInclude(tp => tp.TaskAnswers).AsNoTracking()
-                .Where(ti => Etap1Series.Any(e1s => e1s.Id == ti.Etap1SeriesId))
+                .Where(ti => activeSeriesIds.Contains(ti.Etap1SeriesId))
                 .Skip(pageQueryDto.PageSize * pageQueryDto.PageNumber)
                 .Take(pageQueryDto.PageSize)
                 .ToListAsync();
@@ -454,7 +455,7 @@ namespace koala.src.Modules.Core.Services
                     )   
                 ).ToList()
             )).ToList(),
-            new ApiPagination(pageQueryDto.PageNumber, pageQueryDto.PageSize, await _db.TaskItems.CountAsync(ti => Etap1Series.Any(e1s => e1s.Id == ti.Etap1SeriesId)))
+            new ApiPagination(pageQueryDto.PageNumber, pageQueryDto.PageSize, await _db.TaskItems.CountAsync(ti => activeSeriesIds.Contains(ti.Etap1SeriesId)))
             );
         }
 
