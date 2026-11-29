@@ -1,8 +1,8 @@
 import { screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { expect, it, vi } from "vitest";
-import PublicHeader from "../../../src/components/PublicHeader";
 import PublicFooter from "../../../src/components/PublicFooter";
+import PublicHeader from "../../../src/components/PublicHeader";
 import { apiEndpoints } from "../../../src/utils/apiEndpoints";
 import { apiUrl } from "../../../src/utils/apiFetcher";
 import { renderWithRouter } from "../../helpers/renderWithRouter";
@@ -43,5 +43,7 @@ it("renders many mocked sponsors in grouped, responsive, lazy-loaded logo strips
         "overflow-x-auto"
     );
     expect(container.querySelectorAll('img[loading="lazy"]')).toHaveLength(48);
-    expect(container.querySelectorAll('a[target="_blank"][rel="noopener noreferrer"]')).toHaveLength(48);
+    expect(
+        container.querySelectorAll('a[target="_blank"][rel="noopener noreferrer"]')
+    ).toHaveLength(48);
 });

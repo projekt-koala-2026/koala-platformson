@@ -9,7 +9,7 @@ describe("multiple choice answer scaling", () => {
 
         expect(decoded).toHaveLength(5000);
         expect(decoded?.[0]).toBe("choice-0");
-        expect(decoded?.at(-1)).toBe("choice-999");
+        expect(decoded?.[decoded.length - 1]).toBe("choice-999");
         expect(encodeMultipleChoice([...selected].reverse())).toBe(encodeMultipleChoice(selected));
     });
 

@@ -33,7 +33,13 @@ it("bounds the profile menu to the viewport and supports a large mocked action l
 
     await user.click(screen.getByRole("button", { name: "Otwórz menu użytkownika" }));
     const menu = await screen.findByRole("menu");
-    expect(menu).toHaveClass("max-h-[min(70dvh,28rem)]", "max-w-[calc(100vw-2rem)]", "overflow-y-auto");
+    expect(menu).toHaveClass(
+        "max-h-[min(70dvh,28rem)]",
+        "max-w-[calc(100vw-2rem)]",
+        "overflow-y-auto"
+    );
     expect(screen.getAllByRole("menuitem")).toHaveLength(40);
-    expect(screen.getByText("a-very-long-mocked-account-address@example.test")).toHaveClass("break-all");
+    expect(screen.getByText("a-very-long-mocked-account-address@example.test")).toHaveClass(
+        "break-all"
+    );
 });

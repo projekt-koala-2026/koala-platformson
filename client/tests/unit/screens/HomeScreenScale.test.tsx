@@ -57,7 +57,9 @@ it("renders a large mocked news feed responsively and filters hidden or inactive
 
     expect(articles).toHaveLength(48);
     expect(within(articles[0]).getByRole("heading", { name: "Mock news 47" })).toBeInTheDocument();
-    expect(within(articles.at(-1)!).getByRole("heading", { name: "Mock news 00" })).toBeInTheDocument();
+    expect(
+        within(articles[articles.length - 1]).getByRole("heading", { name: "Mock news 00" })
+    ).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Mock news 48" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Mock news 49" })).not.toBeInTheDocument();
     expect(articles[0]).toHaveClass("p-5", "sm:p-8");

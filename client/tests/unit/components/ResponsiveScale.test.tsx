@@ -6,8 +6,7 @@ import FooterLogoStrip from "../../../src/components/FooterLogoStrip";
 import ImagePicker from "../../../src/components/ImagePicker";
 import SchoolsTable from "../../../src/components/SchoolsTable";
 import SelectListbox from "../../../src/components/SelectListbox";
-import type { School } from "../../../src/types/models";
-import type { ApiPublicFile } from "../../../src/types/models";
+import type { ApiPublicFile, School } from "../../../src/types/models";
 import { apiEndpoints } from "../../../src/utils/apiEndpoints";
 import { apiUrl } from "../../../src/utils/apiFetcher";
 import { server } from "../../mocks/server";
@@ -104,10 +103,14 @@ it("updates horizontal navigation as the mocked logo strip moves between narrow 
     });
 
     act(() => window.dispatchEvent(new Event("resize")));
-    expect(screen.getByRole("button", { name: "Przewiń w prawo: Mock sponsors" })).toBeInTheDocument();
+    expect(
+        screen.getByRole("button", { name: "Przewiń w prawo: Mock sponsors" })
+    ).toBeInTheDocument();
     offset = 500;
     fireEvent.scroll(viewport);
-    expect(screen.getByRole("button", { name: "Przewiń w lewo: Mock sponsors" })).toBeInTheDocument();
+    expect(
+        screen.getByRole("button", { name: "Przewiń w lewo: Mock sponsors" })
+    ).toBeInTheDocument();
 
     width = 2500;
     offset = 0;

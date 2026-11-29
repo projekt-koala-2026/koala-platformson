@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { adaptPost, adaptPublicFile } from "../../../src/utils/apiAdapters";
 import type { ApiPost, ApiPublicFile } from "../../../src/types/models";
+import { adaptPost, adaptPublicFile } from "../../../src/utils/apiAdapters";
 
 describe("API adapters with large mocked datasets", () => {
     it("adapts a large collection of posts without losing titles or content", () => {
@@ -8,7 +8,10 @@ describe("API adapters with large mocked datasets", () => {
             id: `post-${index}`,
             editionId: `edition-${index % 5}`,
             name: `Fallback ${index}`,
-            contentJson: JSON.stringify({ title_pl: `Mock title ${index}`, body_pl: `Body ${index}` }),
+            contentJson: JSON.stringify({
+                title_pl: `Mock title ${index}`,
+                body_pl: `Body ${index}`,
+            }),
             createdAt: "2026-01-01T00:00:00Z",
             updatedAt: "2026-01-02T00:00:00Z",
             isVisible: index % 2 === 0,
