@@ -683,6 +683,10 @@ const CaptainHomeScreen = () => {
                                     Utwórz drużynę, zarządzaj jej nazwą, członkami oraz kodem
                                     dołączenia.
                                 </p>
+                                <h4 className="mt-3 max-w-2xl text-sm text-ink-secondary">
+                                    Wygeneruj kod i przekaż go wybranemu przez Twoją drużynę
+                                    opiekunowi.
+                                </h4>
                             </>
                         )}
                         {isGuardian && (
