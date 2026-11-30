@@ -67,16 +67,18 @@ export default function ReviewerTasksScreen() {
             );
             const allSubs = allSubsByEdition.flat();
             const allTasks = await Promise.all(
-                allSubs.map(async ({ subedition, edition }) => {
-                    const result = await apiListRequestResult<ApiTaskItem>(
-                        `${apiEndpoints.competitionTasks(subedition.editionId, subedition.id)}?${firstPage}`,
-                        null,
-                        "GET",
-                        navigate
-                    );
-                    if (!result.data) return [];
-                    return result.data.map((task) => ({ task, subedition, edition }));
-                })
+                allSubs
+                    .filter(({ subedition }) => subedition.state !== "CLOSED")
+                    .map(async ({ subedition, edition }) => {
+                        const result = await apiListRequestResult<ApiTaskItem>(
+                            `${apiEndpoints.competitionTasks(subedition.editionId, subedition.id)}?${firstPage}`,
+                            null,
+                            "GET",
+                            navigate
+                        );
+                        if (!result.data) return [];
+                        return result.data.map((task) => ({ task, subedition, edition }));
+                    })
             );
             const flatTasks = allTasks.flat();
             if (!active) return;

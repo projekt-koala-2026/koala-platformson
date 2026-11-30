@@ -1203,7 +1203,9 @@ namespace koala.src.Modules.Core.Services
                 throw new KoalaException(KoalaErrorCodes.Forbidden, "Reviewer identity does not match the current user");
             }
 
-            var query = _db.TaskSubmissions.Include(ts => ts.TaskPart).Where(t => t.Reviewer1Id == reviewer_id || t.Reviewer2Id == reviewer_id).AsNoTracking();
+            var query = _db.TaskSubmissions.Include(ts => ts.TaskPart)
+                .Where(t => (t.Reviewer1Id == reviewer_id || t.Reviewer2Id == reviewer_id) &&
+                    t.TaskPart.TaskItem.Etap1Series.State != LifecycleStates.STATE_CLOSED).AsNoTracking();
 
             var totalCount = await query.CountAsync();
 
@@ -1327,7 +1329,10 @@ namespace koala.src.Modules.Core.Services
                 throw new KoalaException(KoalaErrorCodes.Forbidden, "Reviewer identity does not match the current user");
             }
 
-            var query = _db.TaskSubmissions.Include(ts => ts.TaskPart).Where(t => (t.Reviewer1Id == reviewer_id || t.Reviewer2Id == reviewer_id) && t.Review1Score != t.Review2Score && t.Review1Score != null && t.Review2Score != null).AsNoTracking();
+            var query = _db.TaskSubmissions.Include(ts => ts.TaskPart).Where(t =>
+                (t.Reviewer1Id == reviewer_id || t.Reviewer2Id == reviewer_id) &&
+                t.TaskPart.TaskItem.Etap1Series.State != LifecycleStates.STATE_CLOSED &&
+                t.Review1Score != t.Review2Score && t.Review1Score != null && t.Review2Score != null).AsNoTracking();
 
             var totalCount = await query.CountAsync();
 
