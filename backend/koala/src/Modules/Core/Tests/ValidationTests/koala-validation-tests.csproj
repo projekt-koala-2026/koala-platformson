@@ -5,6 +5,9 @@
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- These service tests need the referenced assembly, not the web app's content files.
+         Copying that content also copies nested test bin/obj directories recursively. -->
+    <_GetChildProjectCopyToOutputDirectoryItems>false</_GetChildProjectCopyToOutputDirectoryItems>
     <NoWarn>$(NoWarn);CS8618;CS8602</NoWarn>
   </PropertyGroup>
   <ItemGroup>
