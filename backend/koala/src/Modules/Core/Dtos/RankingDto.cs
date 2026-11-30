@@ -1,11 +1,14 @@
 namespace koala.src.Modules.Core.Dtos
 {
     public record RankingDto(
-        string TeamName,
-        Guid SubeditionId,
-        int TotalScore,
-        int MaxScore,
+        Guid RankingId,
+        Guid? EditionId,
+        Guid? Etap1SeriesId,
+        bool IsPublic,
+        string Name,
         string Tier,
-        DateTime? LatestUpdatedAt
+        DateTime CreatedAt,
+        DateTime UpdatedAt,
+        int Version
     );
 }

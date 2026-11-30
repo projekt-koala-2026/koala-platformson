@@ -3,7 +3,6 @@ using koala.src.Modules.Core.Dtos;
 using koala.src.Modules.Core.Services;
 using koala.src.Shared;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 
 namespace koala.src.Modules.Core.Controllers
@@ -18,57 +17,94 @@ namespace koala.src.Modules.Core.Controllers
         {
             _rankingService = rankingService;
         }
-        
-        //TODO: dodac endpoint dal admina z generowaniem rankingu atomatycznego
-        [Authorize]
-        [HttpPost("generete/subedtion/{subedition_id}")]
-        [HttpPost("generate/subedition/{subedition_id}")]
-        public async Task<IActionResult> GenereteRankingFromSubEdtion([FromRoute] Guid subedition_id)
-        {
-            await _rankingService.GenereteRankingFromSubEdtionAsync(User, subedition_id);
-            return StatusCode(StatusCodes.Status201Created, new ApiResponseWrapper<object>(true , DateTime.UtcNow, null, null, null));
-        }
-
-        // [Authorize]
-        // [HttpPut("subedtion/{subedition_id}")]
-        // public async Task<IActionResult> UpdateRankingForSubEdtion([FromRoute] Guid subedition_id)
-        // {
-            
-        // }
-
-        // [Authorize]
-        // [HttpPost("subedtion/{subedition_id}")]
-        // public async Task<IActionResult> CreateRankingForSubEdtion([FromRoute] Guid subedition_id)
-        // {
-            
-        // } 
 
         [Authorize]
-        [HttpPut("subedition/{subedition_id}/publish")]
-        public async Task<IActionResult> PublishRanking([FromRoute] Guid subedition_id)
+        [HttpPost("edition/{edition_id}/generete/{Etap1Series_id}")]
+        public async Task<IActionResult> CreateRankingsFromEtap1Series([FromRoute] Guid edition_id, [FromRoute] Guid Etap1Series_id)
         {
-            await _rankingService.PublishRankingAsync(User, subedition_id);
+            await _rankingService.CreateRankingsFromEtap1SeriesAsync(User, edition_id, Etap1Series_id);
             return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<object>(true, DateTime.UtcNow, null, null, null));
         }
 
         [Authorize]
-        [HttpGet("subedition/{subedition_id}/draft")]
-        public async Task<IActionResult> GetDraftRanking([FromRoute] Guid subedition_id, [FromQuery] string? tier, [FromQuery] PageQueryDto pageQueryDto)
+        [HttpPost("edition/{edition_id}/etap1-total-ranking")]
+        public async Task<IActionResult> CreateTotalEtap1Rankings([FromRoute] Guid edition_id)
         {
-            if (!ClaimsHelper.IsRoleOrganizationAdmin(User))
-                throw new KoalaException(KoalaErrorCodes.Forbidden, "Only an administrator can view unpublished rankings");
-            (var responseData, var responsePagination) = await _rankingService.GetRankingAsync(subedition_id, tier, pageQueryDto, true);
-            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<List<RankingDto>>(true, DateTime.UtcNow, null, responsePagination, responseData));
+            await _rankingService.GenereteEditionTotalRanking(User, edition_id);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<object>(true, DateTime.UtcNow, null, null, null));
+        }
+
+        [Authorize]
+        [HttpPut("edition/{edition_id}/total-ranking-make-public")]
+        public async Task<IActionResult> MakeTotalRankingPublic([FromRoute] Guid edition_id)
+        {
+            await _rankingService.MakeTotalRankingPublicAsync(User, edition_id);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<object>(true, DateTime.UtcNow, null, null, null));
+        }
+
+        [Authorize]
+        [HttpPut("edition/{edition_id}/total-ranking-make-not-public")]
+        public async Task<IActionResult> MakeRankingNotPublic([FromRoute] Guid edition_id)
+        {
+            await _rankingService.MakeTotalRankingNotPublicAsync(User, edition_id);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<object>(true, DateTime.UtcNow, null, null, null));
+        }
+
+        [Authorize]
+        [HttpPut("etap1series/{etap1series_id}/ranking-make-public")]
+        public async Task<IActionResult> MakeSeriesRankingPublic([FromRoute] Guid etap1series_id)
+        {
+            await _rankingService.MakeSeriesRankingPublicAsync(User, etap1series_id);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<object>(true, DateTime.UtcNow, null, null, null));
+        }
+
+        [Authorize]
+        [HttpPut("etap1series/{etap1series_id}/ranking-make-not-public")]
+        public async Task<IActionResult> MakeSeriesRankingNotPublic([FromRoute] Guid etap1series_id)
+        {
+            await _rankingService.MakeSeriesRankingNotPublicAsync(User, etap1series_id);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<object>(true, DateTime.UtcNow, null, null, null));
+        }
+
+
+        [Authorize]
+        [HttpPut("ranking/{ranking_id}/ranking-data/{ranking_data_id}")]
+        public async Task<IActionResult> UpsertRankingData([FromRoute] Guid ranking_id, [FromRoute] Guid ranking_data_id, [FromBody] RankingDataUpsertDto requestDto)
+        {
+            var result = await _rankingService.UpsertRankingDataAsync(User, ranking_id, ranking_data_id, requestDto);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<RankingDataDto>(true, DateTime.UtcNow, null, null, result));
+        }
+
+        [Authorize]
+        [HttpDelete("ranking/{ranking_id}/ranking-data/{ranking_data_id}")]
+        public async Task<IActionResult> DeleteRankingData([FromRoute] Guid ranking_id, [FromRoute] Guid ranking_data_id)
+        {
+            await _rankingService.DeleteRankingDataAsync(User, ranking_id, ranking_data_id);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<object>(true, DateTime.UtcNow, null, null, null));
         }
 
         [AllowAnonymous]
-        [HttpGet]
-        public async Task<IActionResult> GetRanking([FromQuery] Guid subeditionId, [FromQuery] string? tier, [FromQuery] PageQueryDto pageQueryDto)
+        [HttpGet("edition/{edition_id}")]
+        public async Task<IActionResult> GetEditionRankings([FromRoute] Guid edition_id)
         {
-            if (subeditionId == Guid.Empty)
-                throw new KoalaException(KoalaErrorCodes.BadRequest, "A subedition id is required");
-            (var responseData, var responsePagination) = await _rankingService.GetRankingAsync(subeditionId, tier, pageQueryDto);
-            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<List<RankingDto>>(true, DateTime.UtcNow, null, responsePagination, responseData));
+            var result = await _rankingService.GetEditionRankingsAsync(User, edition_id);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<List<RankingDto>>(true, DateTime.UtcNow, null, null, result));
+        }
+
+        [AllowAnonymous]
+        [HttpGet("edition/{edition_id}/ranking/{ranking_id}")]
+        public async Task<IActionResult> GetEditionRankingData([FromRoute] Guid edition_id, [FromRoute] Guid ranking_id, [FromQuery] PageQueryDto queryDto)
+        {
+            (var result, var pagination) = await _rankingService.GetEditionRankingDataAsync(User, ranking_id, edition_id, queryDto);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<List<RankingDataDto>>(true, DateTime.UtcNow, null, pagination, result));
+        }
+
+        [AllowAnonymous]
+        [HttpGet("etap1series/{etap1series_id}/ranking/{ranking_id}")]
+        public async Task<IActionResult> GetEtap1SeriesRankingData([FromRoute] Guid etap1series_id, [FromRoute] Guid ranking_id, [FromQuery] PageQueryDto queryDto)
+        {
+            (var result, var pagination) = await _rankingService.GetEtap1SeriesRankingDataAsync(User, ranking_id, etap1series_id, queryDto);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<List<RankingDataDto>>(true, DateTime.UtcNow, null, pagination, result));
         }
 
     }

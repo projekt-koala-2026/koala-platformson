@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { expect, it, vi } from "vitest";
 import RankingsPublicScreen from "../../../src/screens/public/RankingsPublicScreen";
@@ -10,59 +10,69 @@ import { server } from "../../mocks/server";
 vi.mock("../../../src/components/PublicHeader", () => ({ default: () => null }));
 vi.mock("../../../src/components/PublicFooter", () => ({ default: () => null }));
 vi.mock("../../../src/components/KoalaIllustration", () => ({ default: () => null }));
-
-const edition = {
-    id: "edition-current",
-    name: "Mock 2026",
-    state: "ACTIVE",
-    teamRegisterOpen: "2026-01-01T00:00:00Z",
-    teamRegisterClose: "2027-01-01T00:00:00Z",
-    createdAt: "2026-01-01T00:00:00Z",
-    updatedAt: "2026-01-01T00:00:00Z",
-    version: 1,
-};
-const stages = ["stage-1", "stage-2"];
-
-it("aggregates and orders a large mocked ranking while keeping its table horizontally scrollable", async () => {
+const edition = { id: "edition-current", name: "Mock 2026", state: "ACTIVE" };
+it("pages a large published ranking from the API while keeping its table horizontally scrollable", async () => {
+    const pages: number[] = [];
+    const ranking = {
+        rankingId: "ranking-total",
+        editionId: edition.id,
+        etap1SeriesId: null,
+        name: "Suma I etapu",
+        tier: "TIER_1",
+        isPublic: true,
+    };
     server.use(
         http.get(`${apiUrl}${apiEndpoints.editions}`, () => HttpResponse.json({ data: [edition] })),
-        http.get(`${apiUrl}${apiEndpoints.subeditions(edition.id)}`, () =>
+        http.get(`${apiUrl}${apiEndpoints.editionRankings(edition.id)}`, () =>
             HttpResponse.json({
-                data: stages.map((id, index) => ({
-                    id,
-                    editionId: edition.id,
-                    name: `Mock stage ${index + 1}`,
-                    answerOpen: "2026-01-01T00:00:00Z",
-                    answerClose: "2026-02-01T00:00:00Z",
-                    state: "CLOSED",
-                    createdAt: "2026-01-01T00:00:00Z",
-                    updatedAt: "2026-01-01T00:00:00Z",
-                    version: 1,
-                })),
+                data: [
+                    ranking,
+                    { ...ranking, rankingId: "private", name: "Niepubliczny", isPublic: false },
+                ],
             })
         ),
-        http.get(`${apiUrl}${apiEndpoints.rankings}`, ({ request }) => {
-            const stage = new URL(request.url).searchParams.get("subeditionId");
-            return HttpResponse.json({
-                data: Array.from({ length: 72 }, (_, index) => ({
-                    teamName: `Mock team ${String(index + 1).padStart(3, "0")}`,
-                    subeditionId: stage,
-                    totalScore: 150 - index + (stage === stages[1] ? 50 : 0),
-                    maxScore: 200,
-                    tier: index % 2 === 0 ? "TIER_1" : "TIER_2",
-                    latestUpdatedAt: "2026-02-01T00:00:00Z",
-                })),
-            });
-        })
+        http.get(
+            `${apiUrl}${apiEndpoints.ranking(edition.id, ranking.rankingId)}`,
+            ({ request }) => {
+                const query = new URL(request.url).searchParams;
+                const page = Number(query.get("PageNumber"));
+                const size = Number(query.get("PageSize"));
+                pages.push(page);
+                return HttpResponse.json({
+                    data: Array.from({ length: Math.min(size, 72 - page * size) }, (_, i) => {
+                        const index = page * size + i;
+                        return {
+                            id: `row-${index}`,
+                            rankingId: ranking.rankingId,
+                            teamName: `Mock team ${String(index + 1).padStart(3, "0")}`,
+                            pointsAchived: 350 - index,
+                            pointsMax: 400,
+                            hasQualifiedToNextEtap: false,
+                        };
+                    }),
+                    pagination: { pageNumber: page, pageSize: size, totalNumber: 72 },
+                });
+            }
+        )
     );
-
-    renderWithRouter(<RankingsPublicScreen />);
+    const { user } = renderWithRouter(<RankingsPublicScreen />);
     const table = await screen.findByRole("table");
-    const rows = within(table).getAllByRole("row");
-
-    expect(rows).toHaveLength(73);
+    let rows = within(table).getAllByRole("row");
+    expect(rows).toHaveLength(21);
     expect(within(rows[1]).getByText("Mock team 001")).toBeInTheDocument();
     expect(within(rows[1]).getByText("350 / 400")).toBeInTheDocument();
-    expect(within(rows[72]).getByText("Mock team 072")).toBeInTheDocument();
     expect(table.parentElement).toHaveClass("overflow-x-auto");
+    expect(screen.getByRole("button", { name: "Poprzednia" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Następna" }));
+    await screen.findByText("Mock team 021");
+    await user.click(screen.getByRole("button", { name: "Następna" }));
+    await screen.findByText("Mock team 041");
+    await user.click(screen.getByRole("button", { name: "Następna" }));
+    await screen.findByText("Mock team 072");
+    rows = within(screen.getByRole("table")).getAllByRole("row");
+    expect(rows).toHaveLength(13);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Następna" })).toBeDisabled());
+    expect(pages).toEqual([0, 1, 2, 3]);
+    await user.click(screen.getByRole("button", { name: "Ranking serii lub suma I etapu" }));
+    expect(screen.queryByRole("option", { name: /Niepubliczny/ })).not.toBeInTheDocument();
 });

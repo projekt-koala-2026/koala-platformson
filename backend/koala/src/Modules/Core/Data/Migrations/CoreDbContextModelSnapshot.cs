@@ -30,6 +30,10 @@ namespace koala.src.Modules.Core.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("AreRankingsPublic")
+                        .HasColumnType("boolean")
+                        .HasColumnName("are_rankings_public");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -44,6 +48,22 @@ namespace koala.src.Modules.Core.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("state");
 
+                    b.Property<string>("TaskFileExtension")
+                        .HasColumnType("text")
+                        .HasColumnName("task_file_extension");
+
+                    b.Property<Guid?>("TaskFileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_file_id");
+
+                    b.Property<DateTime?>("TaskPdfFileClose")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("task_file_close");
+
+                    b.Property<DateTime?>("TaskPdfFileOpen")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("task_file_open");
+
                     b.Property<DateTime>("TeamRegisterClose")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("team_register_close");
@@ -51,6 +71,14 @@ namespace koala.src.Modules.Core.Data.Migrations
                     b.Property<DateTime>("TeamRegisterOpen")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("team_register_open");
+
+                    b.Property<Guid>("Tier1RankingTotalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tier1_ranking_total_id");
+
+                    b.Property<Guid>("Tier2RankingTotalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tier2_ranking_total_id");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -62,10 +90,19 @@ namespace koala.src.Modules.Core.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("editions", "core");
+                    b.HasIndex("Tier1RankingTotalId")
+                        .IsUnique();
+
+                    b.HasIndex("Tier2RankingTotalId")
+                        .IsUnique();
+
+                    b.ToTable("editions", "core", t =>
+                        {
+                            t.HasCheckConstraint("CK_editions_distinct_total_rankings", "tier1_ranking_total_id <> tier2_ranking_total_id");
+                        });
                 });
 
-            modelBuilder.Entity("koala.src.Modules.Core.Entities.SubEdition", b =>
+            modelBuilder.Entity("koala.src.Modules.Core.Entities.Etap1Series", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -80,6 +117,10 @@ namespace koala.src.Modules.Core.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("answer_open");
 
+                    b.Property<bool>("AreRankingsPublic")
+                        .HasColumnType("boolean")
+                        .HasColumnName("are_rankings_public");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -93,14 +134,18 @@ namespace koala.src.Modules.Core.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("name");
 
-                    b.Property<bool>("RankingPublished")
-                        .HasColumnType("boolean")
-                        .HasColumnName("ranking_published");
-
                     b.Property<string>("State")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("state");
+
+                    b.Property<Guid>("Tier1RankingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tier1_ranking_id");
+
+                    b.Property<Guid>("Tier2RankingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tier2_ranking_id");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -114,10 +159,106 @@ namespace koala.src.Modules.Core.Data.Migrations
 
                     b.HasIndex("EditionId");
 
-                    b.ToTable("subeditions", "core");
+                    b.HasIndex("Tier1RankingId")
+                        .IsUnique();
+
+                    b.HasIndex("Tier2RankingId")
+                        .IsUnique();
+
+                    b.ToTable("etap1series", "core", t =>
+                        {
+                            t.HasCheckConstraint("CK_etap1series_distinct_rankings", "tier1_ranking_id <> tier2_ranking_id");
+                        });
                 });
 
-            modelBuilder.Entity("koala.src.Modules.Core.Entities.TaskAnswer", b =>
+            modelBuilder.Entity("koala.src.Modules.Core.Entities.TaskItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("Etap1SeriesId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("Etap1Series_id");
+
+                    b.Property<bool>("IsPrimarySchoolTask")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_primary_school_task");
+
+                    b.Property<bool>("IsSecondarySchoolTask")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_secondary_school_task");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Etap1SeriesId");
+
+                    b.ToTable("tasks", "core");
+                });
+
+            modelBuilder.Entity("koala.src.Modules.Core.Entities.TaskPart", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<int>("MaxSubmissionLength")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_submission_length");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("TaskItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_item_id");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskItemId");
+
+                    b.ToTable("task_parts", "core");
+                });
+
+            modelBuilder.Entity("koala.src.Modules.Core.Entities.TaskPartAnswer", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -133,9 +274,9 @@ namespace koala.src.Modules.Core.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
-                    b.Property<Guid>("TaskItemId")
+                    b.Property<Guid>("TaskPartId")
                         .HasColumnType("uuid")
-                        .HasColumnName("task_item_id");
+                        .HasColumnName("task_part_id");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -146,73 +287,20 @@ namespace koala.src.Modules.Core.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TaskItemId");
+                    b.HasIndex("TaskPartId");
 
                     b.ToTable("task_answers", "core");
                 });
 
-            modelBuilder.Entity("koala.src.Modules.Core.Entities.TaskItem", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<string>("ContentJson")
-                        .IsRequired()
-                        .HasColumnType("jsonb")
-                        .HasColumnName("content_json");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<Guid?>("ImageId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("image_id");
-
-                    b.Property<string>("ImageType")
-                        .HasColumnType("text")
-                        .HasColumnName("image_type");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("name");
-
-                    b.Property<Guid>("SubEditionId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("subedition_id");
-
-                    b.Property<string>("Tier")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("tier");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.Property<int>("Version")
-                        .HasColumnType("integer")
-                        .HasColumnName("version");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("SubEditionId");
-
-                    b.ToTable("tasks", "core");
-                });
-
-            modelBuilder.Entity("koala.src.Modules.Core.Entities.TaskSubmission", b =>
+            modelBuilder.Entity("koala.src.Modules.Core.Entities.TaskPartSubmission", b =>
                 {
                     b.Property<Guid>("TeamId")
                         .HasColumnType("uuid")
                         .HasColumnName("team_id");
 
-                    b.Property<Guid>("TaskId")
+                    b.Property<Guid>("TaskPartId")
                         .HasColumnType("uuid")
-                        .HasColumnName("task_id");
+                        .HasColumnName("task_part_id");
 
                     b.Property<bool?>("AutoReviewState")
                         .HasColumnType("boolean")
@@ -257,14 +345,44 @@ namespace koala.src.Modules.Core.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("version");
 
-                    b.HasKey("TeamId", "TaskId");
+                    b.HasKey("TeamId", "TaskPartId");
 
-                    b.HasIndex("TaskId");
+                    b.HasIndex("TaskPartId");
 
                     b.ToTable("task_submissions", "core");
                 });
 
             modelBuilder.Entity("koala.src.Modules.Core.Ranking", b =>
+                {
+                    b.Property<Guid>("RankingId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("ranking_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("RankingId");
+
+                    b.ToTable("rankings", "core");
+                });
+
+            modelBuilder.Entity("koala.src.Modules.Core.RankingData", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -275,41 +393,41 @@ namespace koala.src.Modules.Core.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
-                    b.Property<int>("Points")
+                    b.Property<bool>("HasQualifiedToNextEtap")
+                        .HasColumnType("boolean")
+                        .HasColumnName("has_qualified_to_next_etap");
+
+                    b.Property<int>("PointsAchived")
                         .HasColumnType("integer")
-                        .HasColumnName("points");
+                        .HasColumnName("points_achived");
 
                     b.Property<int>("PointsMax")
                         .HasColumnType("integer")
                         .HasColumnName("points_max");
 
-                    b.Property<Guid>("SubeditionId")
+                    b.Property<Guid>("RankingId")
                         .HasColumnType("uuid")
-                        .HasColumnName("subedition_id");
+                        .HasColumnName("ranking_id");
 
                     b.Property<string>("TeamName")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("team_name");
 
-                    b.Property<string>("Tier")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("tier");
-
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
                     b.Property<int>("Version")
+                        .IsConcurrencyToken()
                         .HasColumnType("integer")
                         .HasColumnName("version");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SubeditionId");
+                    b.HasIndex("RankingId");
 
-                    b.ToTable("rankings", "core");
+                    b.ToTable("ranking_datas", "core");
                 });
 
             modelBuilder.Entity("koala.src.Modules.Core.School", b =>
@@ -386,21 +504,67 @@ namespace koala.src.Modules.Core.Data.Migrations
                     b.ToTable("schools", "core");
                 });
 
-            modelBuilder.Entity("koala.src.Modules.Core.Entities.SubEdition", b =>
+            modelBuilder.Entity("koala.src.Modules.Core.Entities.Edition", b =>
+                {
+                    b.HasOne("koala.src.Modules.Core.Ranking", "Tier1RankingTotal")
+                        .WithOne()
+                        .HasForeignKey("koala.src.Modules.Core.Entities.Edition", "Tier1RankingTotalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("koala.src.Modules.Core.Ranking", "Tier2RankingTotal")
+                        .WithOne()
+                        .HasForeignKey("koala.src.Modules.Core.Entities.Edition", "Tier2RankingTotalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Tier1RankingTotal");
+
+                    b.Navigation("Tier2RankingTotal");
+                });
+
+            modelBuilder.Entity("koala.src.Modules.Core.Entities.Etap1Series", b =>
                 {
                     b.HasOne("koala.src.Modules.Core.Entities.Edition", "Edition")
-                        .WithMany("SubEditions")
+                        .WithMany("Etap1Series")
                         .HasForeignKey("EditionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("koala.src.Modules.Core.Ranking", "Tier1Ranking")
+                        .WithOne()
+                        .HasForeignKey("koala.src.Modules.Core.Entities.Etap1Series", "Tier1RankingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("koala.src.Modules.Core.Ranking", "Tier2Ranking")
+                        .WithOne()
+                        .HasForeignKey("koala.src.Modules.Core.Entities.Etap1Series", "Tier2RankingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Edition");
+
+                    b.Navigation("Tier1Ranking");
+
+                    b.Navigation("Tier2Ranking");
                 });
 
-            modelBuilder.Entity("koala.src.Modules.Core.Entities.TaskAnswer", b =>
+            modelBuilder.Entity("koala.src.Modules.Core.Entities.TaskItem", b =>
+                {
+                    b.HasOne("koala.src.Modules.Core.Entities.Etap1Series", "Etap1Series")
+                        .WithMany("TaskItems")
+                        .HasForeignKey("Etap1SeriesId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Etap1Series");
+                });
+
+            modelBuilder.Entity("koala.src.Modules.Core.Entities.TaskPart", b =>
                 {
                     b.HasOne("koala.src.Modules.Core.Entities.TaskItem", "TaskItem")
-                        .WithMany("TaskAnswers")
+                        .WithMany("TaskParts")
                         .HasForeignKey("TaskItemId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -408,56 +572,64 @@ namespace koala.src.Modules.Core.Data.Migrations
                     b.Navigation("TaskItem");
                 });
 
-            modelBuilder.Entity("koala.src.Modules.Core.Entities.TaskItem", b =>
+            modelBuilder.Entity("koala.src.Modules.Core.Entities.TaskPartAnswer", b =>
                 {
-                    b.HasOne("koala.src.Modules.Core.Entities.SubEdition", "SubEdition")
-                        .WithMany("TaskItems")
-                        .HasForeignKey("SubEditionId")
+                    b.HasOne("koala.src.Modules.Core.Entities.TaskPart", "TaskPart")
+                        .WithMany("TaskAnswers")
+                        .HasForeignKey("TaskPartId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("SubEdition");
+                    b.Navigation("TaskPart");
                 });
 
-            modelBuilder.Entity("koala.src.Modules.Core.Entities.TaskSubmission", b =>
+            modelBuilder.Entity("koala.src.Modules.Core.Entities.TaskPartSubmission", b =>
                 {
-                    b.HasOne("koala.src.Modules.Core.Entities.TaskItem", "TaskItem")
+                    b.HasOne("koala.src.Modules.Core.Entities.TaskPart", "TaskPart")
                         .WithMany("TaskSubmissions")
-                        .HasForeignKey("TaskId")
+                        .HasForeignKey("TaskPartId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("TaskItem");
+                    b.Navigation("TaskPart");
                 });
 
-            modelBuilder.Entity("koala.src.Modules.Core.Ranking", b =>
+            modelBuilder.Entity("koala.src.Modules.Core.RankingData", b =>
                 {
-                    b.HasOne("koala.src.Modules.Core.Entities.SubEdition", "SubEdition")
-                        .WithMany("Rankings")
-                        .HasForeignKey("SubeditionId")
+                    b.HasOne("koala.src.Modules.Core.Ranking", "Ranking")
+                        .WithMany("RankingDatas")
+                        .HasForeignKey("RankingId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("SubEdition");
+                    b.Navigation("Ranking");
                 });
 
             modelBuilder.Entity("koala.src.Modules.Core.Entities.Edition", b =>
                 {
-                    b.Navigation("SubEditions");
+                    b.Navigation("Etap1Series");
                 });
 
-            modelBuilder.Entity("koala.src.Modules.Core.Entities.SubEdition", b =>
+            modelBuilder.Entity("koala.src.Modules.Core.Entities.Etap1Series", b =>
                 {
-                    b.Navigation("Rankings");
-
                     b.Navigation("TaskItems");
                 });
 
             modelBuilder.Entity("koala.src.Modules.Core.Entities.TaskItem", b =>
                 {
+                    b.Navigation("TaskParts");
+                });
+
+            modelBuilder.Entity("koala.src.Modules.Core.Entities.TaskPart", b =>
+                {
                     b.Navigation("TaskAnswers");
 
                     b.Navigation("TaskSubmissions");
+                });
+
+            modelBuilder.Entity("koala.src.Modules.Core.Ranking", b =>
+                {
+                    b.Navigation("RankingDatas");
                 });
 #pragma warning restore 612, 618
         }

@@ -15,6 +15,13 @@
   </PropertyGroup>
 
 	<ItemGroup>
+	  <Content Include="src/**/Assets/*" Exclude="src/Modules/**/Tests/**;**/bin/**;**/obj/**">
+  		  	<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+  		  	<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+  		</Content>
+	</ItemGroup>
+
+	<ItemGroup>
 		<Compile Remove="src/**/Tests/**/*.cs" />
     </ItemGroup>
 

@@ -4,10 +4,10 @@ import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import type {
     ApiAdminTeam,
-    ApiCompetitionTask,
     ApiEdition,
     ApiSubedition,
-    ApiTaskSubmission,
+    ApiTaskItem,
+    ApiTaskPartSubmission,
     ApiTeam,
 } from "../../types/models";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
@@ -147,7 +147,7 @@ const PanelScreen = () => {
                         (item) => item.state === "ACTIVE"
                     )) {
                         activeSubeditionFound = true;
-                        const taskList = await apiListRequestResult<ApiCompetitionTask>(
+                        const taskList = await apiListRequestResult<ApiTaskItem>(
                             `${apiEndpoints.competitionTasks(edition.id, subedition.id)}?${firstPage}`,
                             null,
                             "GET",
@@ -155,11 +155,12 @@ const PanelScreen = () => {
                         );
                         if (!taskList.data) throw new Error("Tasks unavailable");
                         for (const task of taskList.data) {
-                            expectedSubmissions += (teams.data ?? []).filter(
-                                (team) =>
-                                    team.tier === "TIER_2" ||
-                                    (team.tier === "TIER_1" && task.tier === "TIER_1")
-                            ).length;
+                            expectedSubmissions +=
+                                (teams.data ?? []).filter(
+                                    (team) =>
+                                        task.isPrimarySchoolTask ||
+                                        (team.tier === "TIER_2" && task.isSecondarySchoolTask)
+                                ).length * (task.taskPartDtos?.length ?? 0);
                             const result = await apiRequestResult<ReviewProgress>(
                                 apiEndpoints.taskReviewProgress(task.id),
                                 null,
@@ -170,12 +171,13 @@ const PanelScreen = () => {
                             submissions += result.data.totalSubmissions;
                             requiredSlots += result.data.totalSubmissions * 2;
                             unassigned += result.data.unassigned + result.data.incomplete;
-                            const taskSubmissions = await apiListRequestResult<ApiTaskSubmission>(
-                                apiEndpoints.taskSubmissions(task.id),
-                                null,
-                                "GET",
-                                navigate
-                            );
+                            const taskSubmissions =
+                                await apiListRequestResult<ApiTaskPartSubmission>(
+                                    apiEndpoints.taskSubmissions(task.id),
+                                    null,
+                                    "GET",
+                                    navigate
+                                );
                             if (!taskSubmissions.data) throw new Error("Submissions unavailable");
                             reviewedSlots += taskSubmissions.data.reduce(
                                 (count, submission) =>
