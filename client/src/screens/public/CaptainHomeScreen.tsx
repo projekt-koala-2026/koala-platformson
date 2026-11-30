@@ -290,7 +290,6 @@ const CaptainHomeScreen = () => {
     );
 
     const isCaptain = team?.teamCaptain?.id === currentUserId;
-    const isGuardian = team?.teamGuardian?.id === currentUserId;
 
     const submitTeam = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -674,22 +673,25 @@ const CaptainHomeScreen = () => {
                         <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
                             Panel drużyn
                         </p>
-                        {isCaptain && (
+                        {roles.isCaptain && (
                             <>
                                 <h1 className="mt-2 text-3xl font-bold text-ink-heading">
                                     Twoja drużyna
                                 </h1>
                                 <p className="mt-3 max-w-2xl text-ink-secondary">
-                                    Utwórz drużynę, zarządzaj jej nazwą, członkami oraz kodem
-                                    dołączenia.
+                                    {team
+                                        ? "Zarządzaj nazwą drużyny, jej członkami oraz kodem dołączenia opiekuna."
+                                        : "Nie masz jeszcze drużyny. Utwórz ją, wybierz szkołę i dodaj uczestników konkursu."}
                                 </p>
-                                <h4 className="mt-3 max-w-2xl text-sm text-ink-secondary">
-                                    Wygeneruj kod i przekaż go wybranemu przez Twoją drużynę
-                                    opiekunowi.
-                                </h4>
+                                {team && !team.teamGuardian && (
+                                    <p className="mt-3 max-w-2xl text-sm text-ink-secondary">
+                                        Wygeneruj kod i przekaż go wybranemu przez Twoją drużynę
+                                        opiekunowi.
+                                    </p>
+                                )}
                             </>
                         )}
-                        {isGuardian && (
+                        {roles.isGuardian && (
                             <>
                                 <h1 className="mt-2 text-3xl font-bold text-ink-heading">
                                     Twoje drużyny

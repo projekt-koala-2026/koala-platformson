@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { FaEdit, FaPlus, FaTrash } from "react-icons/fa";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
@@ -45,7 +45,9 @@ const nextPartName = (parts: readonly { name: string }[]) => {
     for (let index = 0; ; index++) {
         const name = index < 26 ? `${String.fromCharCode(97 + index)})` : `Pole ${index + 1}`;
         if (
-            !parts.some((part) => part.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase())
+            !parts.some((part) =>
+                part.name.trim().toLocaleLowerCase().startsWith(name.toLocaleLowerCase())
+            )
         )
             return name;
     }
@@ -74,6 +76,7 @@ const answersOf = (value: string) => [
 
 export default function CompetitionTasksScreen() {
     const navigate = useNavigate();
+    const taskFormId = useId();
     const [params] = useSearchParams();
     const [editions, setEditions] = useState<ApiEdition[]>([]);
     const [editionId, setEditionId] = useState("");
@@ -561,10 +564,46 @@ export default function CompetitionTasksScreen() {
                         setError("");
                     }
                 }}
+                footer={
+                    <div className="flex flex-wrap justify-end gap-3">
+                        <button
+                            type="button"
+                            className={actionClass}
+                            disabled={busy}
+                            onClick={() => {
+                                setMode(null);
+                                setError("");
+                            }}
+                        >
+                            Anuluj
+                        </button>
+                        <Button
+                            text={
+                                busy
+                                    ? "Zapisywanie…"
+                                    : mode?.type.startsWith("delete")
+                                      ? "Potwierdź usunięcie"
+                                      : "Zapisz"
+                            }
+                            type="submit"
+                            form={taskFormId}
+                            disabled={busy || confirmSingle}
+                            className={
+                                mode?.type.startsWith("delete")
+                                    ? "bg-danger hover:bg-danger-hover"
+                                    : ""
+                            }
+                        />
+                    </div>
+                }
                 title={simplePart ? "Ustawienia odpowiedzi" : titleFor(mode)}
                 maxWidth="xl"
             >
-                <form onSubmit={(event) => void submit(event)} className="space-y-5">
+                <form
+                    id={taskFormId}
+                    onSubmit={(event) => void submit(event)}
+                    className="space-y-5"
+                >
                     {error && (
                         <p role="alert" className="app-status-danger rounded-xl border p-3">
                             {error}
@@ -700,7 +739,11 @@ export default function CompetitionTasksScreen() {
                                                 {(mode?.type === "create-task" && !multiple) ||
                                                 simplePart
                                                     ? "Odpowiedź na zadanie"
-                                                    : `Podpunkt ${index + 1}`}
+                                                    : mode?.type === "edit-part"
+                                                      ? `Podpunkt — ${mode.part.name}`
+                                                      : mode?.type === "create-part"
+                                                        ? "Nowy podpunkt"
+                                                        : `Podpunkt ${index + 1}`}
                                             </h3>
                                             {!(
                                                 (mode?.type === "create-task" && !multiple) ||
@@ -819,34 +862,6 @@ export default function CompetitionTasksScreen() {
                                 )}
                             </>
                         )}
-                        <div className="flex flex-wrap justify-end gap-3 border-t border-line pt-5">
-                            <button
-                                type="button"
-                                className={actionClass}
-                                onClick={() => {
-                                    setMode(null);
-                                    setError("");
-                                }}
-                            >
-                                Anuluj
-                            </button>
-                            <Button
-                                text={
-                                    busy
-                                        ? "Zapisywanie…"
-                                        : mode?.type.startsWith("delete")
-                                          ? "Potwierdź usunięcie"
-                                          : "Zapisz"
-                                }
-                                type="submit"
-                                disabled={busy || confirmSingle}
-                                className={
-                                    mode?.type.startsWith("delete")
-                                        ? "bg-danger hover:bg-danger-hover"
-                                        : ""
-                                }
-                            />
-                        </div>
                     </fieldset>
                 </form>
             </Modal>
