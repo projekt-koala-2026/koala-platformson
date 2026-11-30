@@ -5,6 +5,7 @@ import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import EditionTaskFilePanel from "../../components/EditionTaskFilePanel";
 import Modal from "../../components/Modal";
+import RecordDates from "../../components/RecordDates";
 import SelectListbox from "../../components/SelectListbox";
 import TaskPartAnswersModal from "../../components/TaskPartAnswersModal";
 import type { ApiEdition, ApiSubedition, ApiTaskItem, ApiTaskPart } from "../../types/models";
@@ -459,6 +460,11 @@ export default function CompetitionTasksScreen() {
                                                         {" · "}Wzorce odpowiedzi:{" "}
                                                         {part.taskAnswerDtos?.length ?? 0}
                                                     </p>
+                                                    <RecordDates
+                                                        createdAt={task.createdAt}
+                                                        updatedAt={task.updatedAt}
+                                                        className="mt-2"
+                                                    />
                                                 </div>
                                                 <div
                                                     className={`flex flex-wrap items-center gap-3 ${single ? "mt-4" : "border-t border-line px-5 py-3"}`}

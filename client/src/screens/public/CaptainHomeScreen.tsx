@@ -16,9 +16,12 @@ import KoalaIllustration from "../../components/KoalaIllustration";
 import Modal from "../../components/Modal";
 import PublicFooter from "../../components/PublicFooter";
 import PublicHeader from "../../components/PublicHeader";
+import RecordDates from "../../components/RecordDates";
 import SchoolsTable from "../../components/SchoolsTable";
 import type {
+    ApiEdition,
     ApiSchool,
+    ApiSubedition,
     ApiTeam,
     ApiTeamJoinCode,
     ApiTeamMember,
@@ -65,6 +68,8 @@ const CaptainHomeScreen = () => {
     } | null>(null);
     const [captainRodoRevision, setCaptainRodoRevision] = useState(0);
     const [captainRodo, setCaptainRodo] = useState<ApiTeamMember | null>(null);
+    const [allStagesFinished, setAllStagesFinished] = useState(false);
+    const [teamRegistrationOpen, setTeamRegistrationOpen] = useState(false);
     const [createError, setCreateError] = useState("");
     const [saving, setSaving] = useState(false);
     const [feedback, setFeedback] = useState<Feedback>(null);
@@ -146,6 +151,73 @@ const CaptainHomeScreen = () => {
     const captainId = team?.teamCaptain?.id;
 
     useEffect(() => {
+        if (!team?.editionId) {
+            setTeamRegistrationOpen(false);
+            return;
+        }
+
+        let active = true;
+        let timeout: number | undefined;
+        setTeamRegistrationOpen(false);
+        void apiListRequestResult<ApiEdition>(
+            `${apiEndpoints.editions}?${firstPage}`,
+            null,
+            "GET",
+            navigate
+        ).then(({ data }) => {
+            if (!active) return;
+            const edition = data?.find((item) => item.id === team.editionId);
+            const registrationClose = edition ? Date.parse(edition.teamRegisterClose) : NaN;
+            const remaining = registrationClose - Date.now();
+            if (Number.isFinite(remaining) && remaining > 0) {
+                setTeamRegistrationOpen(true);
+                const updateRegistrationStatus = () => {
+                    const timeLeft = registrationClose - Date.now();
+                    if (timeLeft <= 0) setTeamRegistrationOpen(false);
+                    else
+                        timeout = window.setTimeout(
+                            updateRegistrationStatus,
+                            Math.min(timeLeft, 2_147_000_000)
+                        );
+                };
+                timeout = window.setTimeout(updateRegistrationStatus, remaining);
+            }
+        });
+
+        return () => {
+            active = false;
+            if (timeout !== undefined) window.clearTimeout(timeout);
+        };
+    }, [navigate, team?.editionId]);
+
+    useEffect(() => {
+        if (!team?.editionId || !roles.isGuardian) {
+            setAllStagesFinished(false);
+            return;
+        }
+
+        let active = true;
+        setAllStagesFinished(false);
+        void apiListRequestResult<ApiSubedition>(
+            `${apiEndpoints.subeditions(team.editionId)}?${firstPage}`,
+            null,
+            "GET",
+            navigate
+        ).then(({ data }) => {
+            if (active) {
+                setAllStagesFinished(
+                    Boolean(data?.length) &&
+                        data!.every((subedition) => subedition.state === "CLOSED")
+                );
+            }
+        });
+
+        return () => {
+            active = false;
+        };
+    }, [navigate, roles.isGuardian, team?.editionId]);
+
+    useEffect(() => {
         setRodoCapitan(false);
         setCaptainRodo(null);
         if (!teamId || !captainId || !roles.isGuardian) return;
@@ -218,9 +290,11 @@ const CaptainHomeScreen = () => {
     );
 
     const isCaptain = team?.teamCaptain?.id === currentUserId;
+    const isGuardian = team?.teamGuardian?.id === currentUserId;
 
     const submitTeam = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
+        if (team && !teamRegistrationOpen) return;
         const normalizedName = teamName.trim();
         if (!normalizedName) {
             if (team) setFeedback({ tone: "error", message: "Podaj nazwę drużyny." });
@@ -368,7 +442,8 @@ const CaptainHomeScreen = () => {
     };
 
     const removeMember = async (memberId: string) => {
-        if (!team || !window.confirm("Usunąć tego członka z drużyny?")) return;
+        if (!team || !teamRegistrationOpen || !window.confirm("Usunąć tego członka z drużyny?"))
+            return;
         setSaving(true);
         const { status } = await apiRequestResult<null>(
             `${apiEndpoints.teams}/${team.id}/member/${memberId}`,
@@ -413,7 +488,7 @@ const CaptainHomeScreen = () => {
 
     const addMember = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        if (!team) return;
+        if (!team || !teamRegistrationOpen) return;
 
         const membersToAdd = newMembers
             .map((member) => ({
@@ -497,6 +572,13 @@ const CaptainHomeScreen = () => {
 
     const addRodo = async (memberId: string, file?: File) => {
         if (!team || !file) return;
+        if (roles.isGuardian && !allStagesFinished) {
+            setFeedback({
+                tone: "error",
+                message: "Zgody RODO będzie można wysłać po zakończeniu wszystkich etapów edycji.",
+            });
+            return;
+        }
         const allowedTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
         if (!allowedTypes.includes(file.type) || file.size > 4 * 1024 * 1024) {
             setFeedback({
@@ -592,10 +674,38 @@ const CaptainHomeScreen = () => {
                         <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
                             Panel drużyn
                         </p>
-                        <h1 className="mt-2 text-3xl font-bold text-ink-heading">Twoje drużyny</h1>
-                        <p className="mt-3 max-w-2xl text-ink-secondary">
-                            Utwórz drużynę, zarządzaj jej nazwą, członkami oraz kodem dołączenia.
-                        </p>
+                        {isCaptain && (
+                            <>
+                                <h1 className="mt-2 text-3xl font-bold text-ink-heading">
+                                    Twoja drużyna
+                                </h1>
+                                <p className="mt-3 max-w-2xl text-ink-secondary">
+                                    Utwórz drużynę, zarządzaj jej nazwą, członkami oraz kodem
+                                    dołączenia.
+                                </p>
+                                <h4 className="mt-3 max-w-2xl text-sm text-ink-secondary">
+                                    Wygeneruj kod i przekaż go wybranemu przez Twoją drużynę
+                                    opiekunowi.
+                                </h4>
+                            </>
+                        )}
+                        {isGuardian && (
+                            <>
+                                <h1 className="mt-2 text-3xl font-bold text-ink-heading">
+                                    Twoje drużyny
+                                </h1>
+                                <p className="mt-3 max-w-2xl text-ink-secondary">
+                                    Otrzymaj kod dołączenia od kapitana i użyj go, aby zaopiekować
+                                    się drużyną. Po dołączeniu będziesz mógł zarządzać dokumentami
+                                    RODO jej członków.
+                                </p>
+                                <h4 className="mt-3 max-w-2xl text-sm text-ink-secondary">
+                                    Kod dołączenia ma ograniczony czas ważności, więc jeśli nie
+                                    możesz dołączyć do drużyny, poproś kapitana o wygenerowanie
+                                    nowego kodu.
+                                </h4>
+                            </>
+                        )}
                     </div>
                     <KoalaIllustration
                         src={`${import.meta.env.BASE_URL}images/koala/koala_mis2b.png`}
@@ -627,9 +737,7 @@ const CaptainHomeScreen = () => {
                         onSubmit={joinTeam}
                         className="mb-6 rounded-2xl border border-line bg-surface p-5 shadow-sm"
                     >
-                        <h2 className="font-semibold text-ink-heading">
-                            Dołącz do kolejnej drużyny
-                        </h2>
+                        <h2 className="font-semibold text-ink-heading">Zaopiekuj się drużyną</h2>
                         <div className="mt-3 flex flex-col gap-3 sm:flex-row">
                             <input
                                 value={joinCode}
@@ -641,7 +749,7 @@ const CaptainHomeScreen = () => {
                             />
                             <Button
                                 type="submit"
-                                text={saving ? "Dołączanie…" : "Dołącz"}
+                                text={saving ? "Zaopiekowanie…" : "Zaopiekuj się"}
                                 disabled={saving}
                             />
                         </div>
@@ -670,7 +778,7 @@ const CaptainHomeScreen = () => {
                                             className={inputClass}
                                             value={teamName}
                                             onChange={(event) => setTeamName(event.target.value)}
-                                            disabled={saving}
+                                            disabled={saving || !teamRegistrationOpen}
                                             required
                                         />
                                     </label>
@@ -678,7 +786,7 @@ const CaptainHomeScreen = () => {
                                         <Button
                                             type="submit"
                                             text={saving ? "Zapisywanie…" : "Zapisz nazwę"}
-                                            disabled={saving}
+                                            disabled={saving || !teamRegistrationOpen}
                                         />
                                         <button
                                             type="button"
@@ -715,6 +823,7 @@ const CaptainHomeScreen = () => {
                                                 text="Edytuj nazwę"
                                                 icon={<FaEdit />}
                                                 onClick={() => setEditingName(true)}
+                                                disabled={!teamRegistrationOpen}
                                                 className="mt-5"
                                             />
                                             <Button
@@ -722,7 +831,9 @@ const CaptainHomeScreen = () => {
                                                 icon={<FaPlus />}
                                                 onClick={() => setAddingMember(true)}
                                                 disabled={
-                                                    saving || (team.teamMembers?.length ?? 0) >= 3
+                                                    saving ||
+                                                    !teamRegistrationOpen ||
+                                                    (team.teamMembers?.length ?? 0) >= 3
                                                 }
                                                 className="mt-5"
                                             />
@@ -733,29 +844,67 @@ const CaptainHomeScreen = () => {
                         </section>
                         <section className="rounded-2xl border border-line bg-surface p-6 shadow-sm">
                             <h2 className="text-lg font-semibold text-ink-heading">
-                                Kod dołączenia
+                                {roles.isGuardian
+                                    ? "Kontakt do kapitana"
+                                    : team.teamGuardian
+                                      ? "Opiekun drużyny"
+                                      : "Kod dołączenia"}
                             </h2>
-                            {team.joinCode ? (
-                                <div className="mt-4 rounded-xl bg-brand-soft p-4 text-center">
-                                    <p className="font-mono text-2xl font-bold tracking-widest text-brand-text-strong">
-                                        {team.joinCode.joinCode}
+                            {roles.isGuardian ? (
+                                <div className="mt-4 rounded-xl bg-brand-soft p-4">
+                                    <p className="font-semibold text-brand-text-strong">
+                                        {[team.teamCaptain?.nameFirst, team.teamCaptain?.nameLast]
+                                            .filter(Boolean)
+                                            .join(" ")}
                                     </p>
-                                    <p className="mt-2 text-xs text-brand-text">
-                                        Ważny do{" "}
-                                        {new Date(team.joinCode.expiresAt).toLocaleString("pl-PL")}
+                                    <p className="mt-1 break-all text-sm text-brand-text">
+                                        {team.teamCaptain?.email ?? "Brak adresu e-mail kapitana."}
+                                    </p>
+                                </div>
+                            ) : team.teamGuardian ? (
+                                <div className="mt-4 rounded-xl bg-brand-soft p-4">
+                                    <p className="font-semibold text-brand-text-strong">
+                                        {[team.teamGuardian.nameFirst, team.teamGuardian.nameLast]
+                                            .filter(Boolean)
+                                            .join(" ")}
+                                    </p>
+                                    <p className="mt-1 break-all text-sm text-brand-text">
+                                        {team.teamGuardian.email}
                                     </p>
                                 </div>
                             ) : (
-                                <p className="mt-3 text-sm text-ink-muted">Brak aktywnego kodu.</p>
-                            )}
-                            {isCaptain && (
-                                <Button
-                                    text={team.joinCode ? "Wygeneruj nowy kod" : "Wygeneruj kod"}
-                                    icon={<FaSyncAlt />}
-                                    onClick={() => void generateJoinCode()}
-                                    disabled={saving}
-                                    className="mt-4"
-                                />
+                                <>
+                                    {team.joinCode ? (
+                                        <div className="mt-4 rounded-xl bg-brand-soft p-4 text-center">
+                                            <p className="font-mono text-2xl font-bold tracking-widest text-brand-text-strong">
+                                                {team.joinCode.joinCode}
+                                            </p>
+                                            <p className="mt-2 text-xs text-brand-text">
+                                                Ważny do{" "}
+                                                {new Date(team.joinCode.expiresAt).toLocaleString(
+                                                    "pl-PL"
+                                                )}
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        <p className="mt-3 text-sm text-ink-muted">
+                                            Brak aktywnego kodu.
+                                        </p>
+                                    )}
+                                    {isCaptain && (
+                                        <Button
+                                            text={
+                                                team.joinCode
+                                                    ? "Wygeneruj nowy kod"
+                                                    : "Wygeneruj kod"
+                                            }
+                                            icon={<FaSyncAlt />}
+                                            onClick={() => void generateJoinCode()}
+                                            disabled={saving}
+                                            className="mt-4"
+                                        />
+                                    )}
+                                </>
                             )}
                         </section>
                         <section className="rounded-2xl border border-line bg-surface p-6 shadow-sm lg:col-span-2">
@@ -766,6 +915,15 @@ const CaptainHomeScreen = () => {
                                 <p className="mt-2 text-sm text-ink-muted">
                                     Usuwanie zgód jest chwilowo niedostępne. Dokument możesz
                                     zastąpić nowym plikiem.
+                                </p>
+                            )}
+                            {roles.isGuardian && !allStagesFinished && (
+                                <p
+                                    role="status"
+                                    className="app-status-info mt-3 rounded-xl border p-3 text-sm"
+                                >
+                                    Zgody RODO będzie można wysłać lub zastąpić po zakończeniu
+                                    wszystkich etapów edycji.
                                 </p>
                             )}
                             <ul className="mt-4 divide-y divide-slate-100">
@@ -780,7 +938,7 @@ const CaptainHomeScreen = () => {
                                             Kapitan drużyny
                                         </p>
                                     </div>
-                                    <div className="text-center">
+                                    <div className="invisible text-center" aria-hidden="true">
                                         {roles.isGuardian &&
                                             captainRodoReady &&
                                             rodoStatusFor(team.teamCaptain?.id ?? "") && (
@@ -794,6 +952,20 @@ const CaptainHomeScreen = () => {
                                                 </span>
                                             )}
                                     </div>
+                                    {roles.isGuardian &&
+                                        captainRodoReady &&
+                                        rodoStatusFor(team.teamCaptain?.id ?? "") && (
+                                            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center">
+                                                <span
+                                                    className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${rodoStatusFor(team.teamCaptain?.id ?? "")!.className}`}
+                                                >
+                                                    {
+                                                        rodoStatusFor(team.teamCaptain?.id ?? "")!
+                                                            .label
+                                                    }
+                                                </span>
+                                            </div>
+                                        )}
 
                                     {roles.isGuardian && !captainRodoReady && (
                                         <div role="status" className="text-sm text-ink-secondary">
@@ -819,14 +991,22 @@ const CaptainHomeScreen = () => {
                                         </div>
                                     )}
                                     {roles.isGuardian && captainRodoReady && !rodoCapitan && (
-                                        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-brand-soft px-4 py-2 text-xs font-semibold text-brand-text hover:bg-brand-muted">
+                                        <label
+                                            className={`inline-flex cursor-pointer items-center gap-2 rounded-lg bg-brand-soft px-4 py-2 text-xs font-semibold text-brand-text ${allStagesFinished ? "cursor-pointer hover:bg-brand-muted" : "pointer-events-none cursor-not-allowed opacity-50"}`}
+                                            aria-disabled={!allStagesFinished}
+                                            title={
+                                                !allStagesFinished
+                                                    ? "Dostępne po zakończeniu wszystkich etapów edycji."
+                                                    : undefined
+                                            }
+                                        >
                                             <FaUpload />
                                             <span>Zgoda RODO</span>
                                             <input
                                                 type="file"
                                                 accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
                                                 className="sr-only"
-                                                disabled={saving}
+                                                disabled={saving || !allStagesFinished}
                                                 onChange={(event) => {
                                                     const file = event.currentTarget.files?.[0];
                                                     if (file)
@@ -865,7 +1045,7 @@ const CaptainHomeScreen = () => {
 
                                             <button
                                                 type="button"
-                                                disabled={saving}
+                                                disabled={saving || !allStagesFinished}
                                                 onClick={() =>
                                                     document
                                                         .getElementById(
@@ -883,7 +1063,7 @@ const CaptainHomeScreen = () => {
                                                 type="file"
                                                 accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
                                                 className="sr-only"
-                                                disabled={saving}
+                                                disabled={saving || !allStagesFinished}
                                                 onChange={(event) => {
                                                     const file = event.currentTarget.files?.[0];
                                                     if (file)
@@ -907,8 +1087,14 @@ const CaptainHomeScreen = () => {
                                                 {member.nameFist} {member.nameLast}
                                             </p>
                                             <p className="text-xs text-ink-muted">Uczestnik</p>
+                                            <RecordDates
+                                                createdAt={member.createdAt}
+                                                updatedAt={member.updatedAt}
+                                                className="mt-1"
+                                                dateOnly
+                                            />
                                         </div>
-                                        <div className="text-center">
+                                        <div className="invisible text-center" aria-hidden="true">
                                             {roles.isGuardian &&
                                                 rodoStatusFor(member.teamMemberId) && (
                                                     <span
@@ -918,10 +1104,19 @@ const CaptainHomeScreen = () => {
                                                     </span>
                                                 )}
                                         </div>
+                                        {roles.isGuardian && rodoStatusFor(member.teamMemberId) && (
+                                            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center">
+                                                <span
+                                                    className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${rodoStatusFor(member.teamMemberId)!.className}`}
+                                                >
+                                                    {rodoStatusFor(member.teamMemberId)!.label}
+                                                </span>
+                                            </div>
+                                        )}
                                         {isCaptain && (
                                             <button
                                                 type="button"
-                                                disabled={saving}
+                                                disabled={saving || !teamRegistrationOpen}
                                                 onClick={() =>
                                                     void removeMember(member.teamMemberId)
                                                 }
@@ -932,14 +1127,22 @@ const CaptainHomeScreen = () => {
                                         )}
                                         {roles.isGuardian &&
                                             rodoByMember[member.teamMemberId] === false && (
-                                                <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-brand-soft px-4 py-2 text-xs font-semibold text-brand-text hover:bg-brand-muted">
+                                                <label
+                                                    className={`inline-flex cursor-pointer items-center gap-2 rounded-lg bg-brand-soft px-4 py-2 text-xs font-semibold text-brand-text ${allStagesFinished ? "cursor-pointer hover:bg-brand-muted" : "pointer-events-none cursor-not-allowed opacity-50"}`}
+                                                    aria-disabled={!allStagesFinished}
+                                                    title={
+                                                        !allStagesFinished
+                                                            ? "Dostępne po zakończeniu wszystkich etapów edycji."
+                                                            : undefined
+                                                    }
+                                                >
                                                     <FaUpload />
                                                     <span>Zgoda RODO</span>
                                                     <input
                                                         type="file"
                                                         accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
                                                         className="sr-only"
-                                                        disabled={saving}
+                                                        disabled={saving || !allStagesFinished}
                                                         onChange={(event) => {
                                                             const file =
                                                                 event.currentTarget.files?.[0];
@@ -980,7 +1183,7 @@ const CaptainHomeScreen = () => {
 
                                                     <button
                                                         type="button"
-                                                        disabled={saving}
+                                                        disabled={saving || !allStagesFinished}
                                                         onClick={() =>
                                                             document
                                                                 .getElementById(
@@ -998,7 +1201,7 @@ const CaptainHomeScreen = () => {
                                                         type="file"
                                                         accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
                                                         className="sr-only"
-                                                        disabled={saving}
+                                                        disabled={saving || !allStagesFinished}
                                                         onChange={(event) => {
                                                             const file =
                                                                 event.currentTarget.files?.[0];
@@ -1014,35 +1217,6 @@ const CaptainHomeScreen = () => {
                                             )}
                                     </li>
                                 ))}
-                                {team.teamGuardian &&
-                                    team.teamGuardian.id !== team.teamCaptain?.id && (
-                                        <li className="flex flex-wrap items-center justify-between gap-3 py-3">
-                                            <div>
-                                                <p className="font-mono text-sm text-ink">
-                                                    {team.teamGuardian?.nameFirst}{" "}
-                                                    {team.teamGuardian?.nameLast}
-                                                </p>
-                                                <p className="text-xs font-semibold uppercase tracking-wide text-brand-text">
-                                                    Opiekun drużyny
-                                                </p>
-                                            </div>
-                                            {isCaptain && (
-                                                <button
-                                                    type="button"
-                                                    // Brakuje endpointu do usuwania opiekuna drużyny, więc przycisk jest disabled
-                                                    disabled
-                                                    onClick={() =>
-                                                        void removeMember(
-                                                            team.teamGuardian?.id ?? ""
-                                                        )
-                                                    }
-                                                    className="inline-flex items-center gap-2 rounded-lg bg-danger-soft px-3 py-2 text-xs font-semibold text-danger-text hover:bg-danger-muted disabled:opacity-50"
-                                                >
-                                                    <FaTrash aria-hidden="true" /> Usuń z drużyny
-                                                </button>
-                                            )}
-                                        </li>
-                                    )}
                             </ul>
                             {isCaptain && (
                                 <Button
@@ -1200,7 +1374,7 @@ const CaptainHomeScreen = () => {
                                             )
                                         )
                                     }
-                                    disabled={saving}
+                                    disabled={saving || !teamRegistrationOpen}
                                     autoFocus={index === 0}
                                 />
                             </label>
@@ -1218,7 +1392,7 @@ const CaptainHomeScreen = () => {
                                             )
                                         )
                                     }
-                                    disabled={saving}
+                                    disabled={saving || !teamRegistrationOpen}
                                 />
                             </label>
                         </fieldset>
@@ -1241,7 +1415,7 @@ const CaptainHomeScreen = () => {
                             type="submit"
                             text={saving ? "Dodawanie…" : "Dodaj osoby"}
                             icon={<FaPlus />}
-                            disabled={saving}
+                            disabled={saving || !teamRegistrationOpen}
                         />
                     </div>
                 </form>

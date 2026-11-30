@@ -9,6 +9,9 @@ public class UpdateSponsorRequestDtoValidationTests
     private const string ValidContent = "{\"sponsor_web_url\":\"https://example.test\",\"sponsor_logo_image_url\":\"/logo.svg\",\"body_pl\":\"Opis\",\"version\":\"1\"}";
     private static UpdateSponsorRequestDtoValidator Validator => new();
     private static UpdateSponsorRequestDto Model(string name = "Sponsor", string? content = null, int version = 1) => new(name, content ?? ValidContent, true, version);
+    private static string RequiredPropertyMessage(string key) => key is "sponsor_web_url" or "sponsor_logo_image_url"
+        ? $"ContentJson filed must contain valid string or null for '{key}'!"
+        : $"ContentJson filed must contain valid '{key}' field!";
 
     [Fact] public void AcceptsValidDto() => ValidationAssertions.IsValid(Validator, Model());
     [Theory]
@@ -50,21 +53,31 @@ public class UpdateSponsorRequestDtoValidationTests
     {
         var fields = new Dictionary<string, string> { ["sponsor_web_url"] = "url", ["sponsor_logo_image_url"] = "logo", ["body_pl"] = "body", ["version"] = "1" };
         fields.Remove(key);
-        ValidationAssertions.HasError(Validator, Model(content: System.Text.Json.JsonSerializer.Serialize(fields)), code, $"ContentJson filed must contain valid '{label}' field!");
+        ValidationAssertions.HasError(Validator, Model(content: System.Text.Json.JsonSerializer.Serialize(fields)), code, RequiredPropertyMessage(label));
     }
     [Theory]
-    [InlineData("sponsor_web_url", "null")] [InlineData("sponsor_web_url", "1")] [InlineData("sponsor_web_url", "{}")] [InlineData("sponsor_web_url", "[]")]
-    [InlineData("sponsor_logo_image_url", "null")] [InlineData("sponsor_logo_image_url", "1")] [InlineData("sponsor_logo_image_url", "{}")] [InlineData("sponsor_logo_image_url", "[]")]
+    [InlineData("sponsor_web_url", "1")] [InlineData("sponsor_web_url", "{}")] [InlineData("sponsor_web_url", "[]")]
+    [InlineData("sponsor_logo_image_url", "1")] [InlineData("sponsor_logo_image_url", "{}")] [InlineData("sponsor_logo_image_url", "[]")]
     [InlineData("body_pl", "null")] [InlineData("body_pl", "1")] [InlineData("body_pl", "{}")] [InlineData("body_pl", "[]")]
     [InlineData("version", "null")] [InlineData("version", "1")] [InlineData("version", "{}")] [InlineData("version", "[]")]
-    public void RequiresStringJsonValues(string key, string encoded)
+    public void RejectsInvalidJsonValueTypes(string key, string encoded)
     {
-        var json = $"{{\"sponsor_web_url\":\"url\",\"sponsor_logo_image_url\":\"logo\",\"body_pl\":\"body\",\"version\":\"1\",\"{key}\":{encoded}}}";
+        var fields = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(ValidContent)!;
+        fields[key] = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(encoded);
+        var json = System.Text.Json.JsonSerializer.Serialize(fields);
         var code = key switch { "sponsor_web_url" => KoalaValidationErrorCodes.ContentJsonSponsorWebUrlFieldInvalid, "sponsor_logo_image_url" => KoalaValidationErrorCodes.ContentJsonSponsorLogoImageUrlFieldInvalid, "body_pl" => KoalaValidationErrorCodes.ContentJsonBodyPLFieldInvalid, _ => KoalaValidationErrorCodes.ContentJsonVersionFieldInvalid };
-        ValidationAssertions.HasError(Validator, Model(content: json), code, $"ContentJson filed must contain valid '{key}' field!");
+        ValidationAssertions.HasError(Validator, Model(content: json), code, RequiredPropertyMessage(key));
     }
     [Theory]
-    [InlineData("sponsor_web_url", "")] [InlineData("sponsor_web_url", " ")] [InlineData("sponsor_logo_image_url", "")] [InlineData("sponsor_logo_image_url", " ")]
+    [InlineData("sponsor_web_url", null)] [InlineData("sponsor_web_url", "")] [InlineData("sponsor_web_url", " ")]
+    [InlineData("sponsor_logo_image_url", null)] [InlineData("sponsor_logo_image_url", "")] [InlineData("sponsor_logo_image_url", " ")]
+    public void AcceptsOptionalUrls(string key, string? value)
+    {
+        var fields = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(ValidContent)!;
+        fields[key] = value;
+        ValidationAssertions.IsValid(Validator, Model(content: System.Text.Json.JsonSerializer.Serialize(fields)));
+    }
+    [Theory]
     [InlineData("body_pl", "")] [InlineData("body_pl", " ")] [InlineData("version", "")] [InlineData("version", " ")]
     public void RejectsBlankJsonString(string key, string value)
     {

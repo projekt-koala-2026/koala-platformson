@@ -11,6 +11,7 @@ import { apiEndpoints, firstPage } from "../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult, apiUrl } from "../utils/apiFetcher";
 import { sortTaskParts } from "../utils/taskPartOrder";
 import Button from "./Button";
+import RecordDates from "./RecordDates";
 import SelectListbox from "./SelectListbox";
 
 type Draft = { value: string; version: number; loaded: boolean; error: string; saved: boolean };
@@ -306,6 +307,11 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                                         {draft?.value.length ?? 0} / {part.maxSubmissionLength}{" "}
                                         znaków
                                     </p>
+                                    <RecordDates
+                                        createdAt={part.createdAt}
+                                        updatedAt={part.updatedAt}
+                                        className="mt-2"
+                                    />
                                     {draft?.error && (
                                         <p
                                             role="alert"

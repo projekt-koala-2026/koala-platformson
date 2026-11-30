@@ -14,7 +14,7 @@
         <Compile Remove="**/*" />
         <Compile Include="./*.cs" />
         <Compile Include="./UnitTests/**/*.cs" />
-        <Compile Remove="./UnitTests/**/bin/**/*.cs;./UnitTests/**/obj/**/*.cs" />
+        <Compile Remove="**/obj/**/*.cs;**/bin/**/*.cs" />
     </ItemGroup>
 
 	<ItemGroup>

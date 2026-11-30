@@ -29,7 +29,6 @@ namespace koala.src.Modules.Account.Services
         private readonly ICoreModule _coreModule;
         private readonly IBackgroundJobClient _backgroundJobClient;
         private readonly AccountDbContext _db;
-        private readonly byte[] _headerImageBytes;
         private readonly string _emailSender;
         private readonly string _smtpHost;
         private readonly int _smtpPort;         
@@ -81,20 +80,6 @@ namespace koala.src.Modules.Account.Services
             _backgroundJobClient = backgroundJobClient;
             _db = db;
 
-            var headerImagePath = Path.Combine(
-                AppContext.BaseDirectory,
-                "src",
-                "Modules",
-                "Account",
-                "Assets",
-                "header_image.png"
-            );
-
-            if (!File.Exists(headerImagePath))
-                throw new KoalaException(KoalaErrorCodes.FileNotFound ,$"Email header image {headerImagePath} not found.");
-
-            _headerImageBytes = File.ReadAllBytes(headerImagePath);
-
             _frontEndUrl = _configuration["Urls:Frontend"] ?? "http://localhost:5173";
             _emailSender = _configuration["EmailSettings:SenderEmail"] ?? "noreply-koala@project.local";
             _smtpUser = _configuration["EmailSettings:SmtpUser"] ?? "localUser";
@@ -127,13 +112,6 @@ namespace koala.src.Modules.Account.Services
                                                         <div style=""margin-top:5px; font-size:12px; font-weight:bold; color:#047857;"">
                                                             Kombinatoryka · Algorytmika · Logika
                                                         </div>
-                                                    </td>
-                                                    <td align=""right"" valign=""middle"" width=""64"" style=""width:64px;"">
-                                                        <img src=""cid:header-image-png@proj-koala.projektstudencki.pl""
-                                                             alt=""Koala""
-                                                             width=""56""
-                                                             height=""80""
-                                                             style=""display:block; width:80px; height:80px; max-width:56px; border-radius:12px;"" />
                                                     </td>
                                                 </tr>
                                             </table>
@@ -176,17 +154,6 @@ namespace koala.src.Modules.Account.Services
                 HtmlBody = _htmlHeader+htmlMessage+_htmlFooter,
                 TextBody = txtMessage
             };
-
-            if (_headerImageBytes.Length > 0)
-            {
-                var image = builder.LinkedResources.Add("avatar.png", _headerImageBytes, ContentType.Parse("image/png"));
-                image.ContentId = "header-image-png@proj-koala.projektstudencki.pl";
-                image.ContentDisposition = new ContentDisposition(ContentDisposition.Inline)
-                {
-                    Size = _headerImageBytes.Length
-                };
-                image.IsAttachment = false;
-            }
 
             message.Body = builder.ToMessageBody();
 
@@ -301,6 +268,47 @@ namespace koala.src.Modules.Account.Services
             BackgroundJob.Enqueue<EmailService>("critical", x => x.SendEmailAsync(toEmail, "Zaproszenie do wzięcia udziału w konkursie Koala", htmlMessage, textMessage, true));
             await Task.CompletedTask;
         }
+/*        string htmlMessage = $@"
+                <h1 style=""margin:0 0 16px; font-size:24px; line-height:1.3; color:#0f172a;"">
+                    Dołącz do Konkursu Koala!
+                </h1>
+                <p style=""margin:0 0 16px; font-size:16px; line-height:1.6; color:#334155;"">
+                    Otrzymaliśmy prośbę o rejestrację konta powiązanego z tym adresem e-mail.
+                </p>
+                <p style=""margin:0 0 24px; font-size:16px; line-height:1.6; color:#334155;"">
+                    Utwórz konto, jeśli chcesz zaopiekować się grupami uczniów i pomóc im odczuć radość i satysfakcję z rozwiązywania zadań matematycznych,
+                    szczególnie tych rozwijających logiczne myślenie, algorytmikę i umiejętność rozwiązywania problemów.
+                    Zignoruj tę wiadomość, jeśli nie jesteś zainteresowany(-a) tak ciekawymi wyzwaniami 
+                    lub po prostu nie prosiłeś(-aś) o rejestrację tego konta.
+                </p>
+                <table role=""presentation"" cellspacing=""0"" cellpadding=""0"">
+                    <tr>
+                        <td align=""center"" style=""border-radius:10px; background-color:#059669;"">
+                            <a href=""{registerLink}""
+                               style=""display:inline-block; padding:14px 24px; border:1px solid #059669; border-radius:10px; color:#ffffff; font-size:16px; font-weight:bold; text-decoration:none;"">
+                                Zarejestruj się
+                            </a>
+                        </td>
+                    </tr>
+                </table>
+                <p style=""margin:24px 0 8px; font-size:13px; line-height:1.5; color:#64748b;"">
+                    Jeśli przycisk nie działa, skopiuj ten link i wklej go do przeglądarki:
+                </p>
+                <p style=""margin:0; font-size:13px; line-height:1.5; word-break:break-all;"">
+                    <a href=""{registerLink}"" style=""color:#047857;"">{registerLink}</a>
+                </p>";
+            string textMessage = $@"
+                Dołącz do Konkursu Koala!
+
+                Otrzymaliśmy prośbę o rejestrację konta powiązanego z tym adresem e-mail.
+
+                Utwórz konto, jeśli chcesz zaopiekować się grupami uczniów i pomóc im odczuć radość i satysfakcję z rozwiązywania zadań matematycznych,
+                szczególnie tych rozwijających logiczne myślenie, algorytmikę i umiejętność rozwiązywania problemów.
+                Zignoruj tę wiadomość, jeśli nie jesteś zainteresowany(-a) tak ciekawymi wyzwaniami 
+                lub po prostu nie prosiłeś(-aś) o rejestrację tego konta.
+                
+                Skopiuj ten link i wklej go do przeglądarki:
+                {registerLink}";*/
 
         public async Task SendBulkEmailToSchoolsAsync(ClaimsPrincipal? claimsPrincipal, EmailSendRequestDto requestDto)
         {
