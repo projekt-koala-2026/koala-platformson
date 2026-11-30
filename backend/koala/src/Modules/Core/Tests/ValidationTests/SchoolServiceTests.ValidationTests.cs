@@ -175,7 +175,7 @@ public partial class SchoolServiceTests
         {
             await using var db = CoreTestDatabase.Create();
             var csv = string.Join('\n',
-                "Numer RSPO;Nazwa;WojewÃ³dztwo;MiejscowoÅ›Ä‡;Ulica;Numer budynku;Typ;E-mail",
+                "Numer RSPO;Nazwa;Wojew\u00f3dztwo;Miejscowo\u015b\u0107;Ulica;Numer budynku;Typ;E-mail",
                 $"rspo-1;Valid School;State;City;Road;12;{SchoolTypes.TYPE_3_TIER_1};school@example.test",
                 $"rspo-1;Duplicate School;State;City;Road;13;{SchoolTypes.TYPE_3_TIER_1};duplicate@example.test",
                 "rspo-2;Unsupported School;State;City;Road;14;unknown;unsupported@example.test");
@@ -199,7 +199,7 @@ public partial class SchoolServiceTests
             var service = new SchoolService(db);
             await service.CreateSchoolAsync(CoreTestDatabase.Admin(), Request("Existing-RSPO"));
             var csv = string.Join('\n',
-                "Numer RSPO;Nazwa;WojewÃƒÂ³dztwo;MiejscowoÃ…â€ºÃ„â€¡;Ulica;Numer budynku;Typ;E-mail",
+                "Numer RSPO;Nazwa;Wojew\u00f3dztwo;Miejscowo\u015b\u0107;Ulica;Numer budynku;Typ;E-mail",
                 $" existing-rspo ;Duplicate;State;City;Road;1;{SchoolTypes.TYPE_3_TIER_1};duplicate@example.test",
                 $"new-rspo;Imported;State;City;Road;2;{SchoolTypes.TYPE_3_TIER_1};new@example.test");
             var bytes = Encoding.UTF8.GetBytes(csv);
@@ -219,9 +219,9 @@ public partial class SchoolServiceTests
         {
             await using var db = CoreTestDatabase.Create();
             var csv = string.Join('\n',
-                "Numer RSPO;Nazwa;WojewÃƒÂ³dztwo;MiejscowoÅ…â€ºÃ„â€¡;Ulica;Numer budynku;Typ;E-mail",
+                "Numer RSPO;Nazwa;Wojew\u00f3dztwo;Miejscowo\u015b\u0107;Ulica;Numer budynku;Typ;E-mail",
                 $"   ;No identifier;State;City;Road;1;{SchoolTypes.TYPE_3_TIER_1};empty@example.test",
-                $"quoted-building;Imported;State;City;Road;=\"12A\";{SchoolTypes.TYPE_3_TIER_2};valid@example.test");
+                $"quoted-building;Imported;State;City;Road;\"=\"\"12A\"\"\";{SchoolTypes.TYPE_3_TIER_2};valid@example.test");
             var bytes = Encoding.UTF8.GetBytes(csv);
             using var stream = new MemoryStream(bytes);
             var file = new FormFile(stream, 0, stream.Length, "File", "schools.csv");

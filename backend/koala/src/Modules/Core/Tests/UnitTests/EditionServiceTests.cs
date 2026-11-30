@@ -10,13 +10,11 @@ namespace koala.src.Modules.Core.Tests.UnitTests;
 
 public partial class EditionServiceTests
 {
-    private static EditionService CreateService(koala.src.Modules.Core.Data.CoreDbContext db) =>
-        new(db, null!, string.Empty);
 
     [Fact]
     public async Task CreateEdition_RejectsAnonymousCaller()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).CreateEditionAsync(null,
             new EditionCreateDto("New", DateTime.UtcNow, DateTime.UtcNow.AddDays(1))));
         Assert.Equal(KoalaErrorCodes.Unauthenticated, error.ErrorCode);
@@ -25,7 +23,7 @@ public partial class EditionServiceTests
     [Fact]
     public async Task CreateEdition_RejectsAuthenticatedNonAdmin()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var user = CoreTestDatabase.Principal(RoleNames.NAME_ORGANIZATION_REVIEWER);
         var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).CreateEditionAsync(user,
             new EditionCreateDto("New", DateTime.UtcNow, DateTime.UtcNow.AddDays(1))));
@@ -39,7 +37,7 @@ public partial class EditionServiceTests
     [Fact]
     public async Task CreateEdition_CreatesInactiveEditionWithInitialVersion()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var now = DateTime.UtcNow;
 
         var result = await CreateService(db).CreateEditionAsync(CoreTestDatabase.Admin(),
@@ -58,7 +56,7 @@ public partial class EditionServiceTests
     [Fact]
     public async Task UpdateEdition_RejectsUnknownId()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var open = DateTime.UtcNow.AddDays(1);
 
         var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).UpdateEditionAsync(CoreTestDatabase.Admin(), Guid.NewGuid(),
@@ -72,7 +70,7 @@ public partial class EditionServiceTests
     [Fact]
     public async Task UpdateEdition_RequiresOrganizationAdmin()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         db.Editions.Add(edition);
         await db.SaveChangesAsync();
@@ -90,7 +88,7 @@ public partial class EditionServiceTests
     [Fact]
     public async Task UpdateEdition_UpdatesEditionAndIncrementsVersion()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         db.Editions.Add(edition);
         await db.SaveChangesAsync();
@@ -106,7 +104,7 @@ public partial class EditionServiceTests
     [Fact]
     public async Task UpdateEdition_AllowsKeepingItsExistingName()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition(name: "Keep this name");
         db.Editions.Add(edition);
         await db.SaveChangesAsync();
@@ -123,7 +121,7 @@ public partial class EditionServiceTests
     [Fact]
     public async Task ActivateEdition_RejectsWhenAnotherEditionIsActive()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var active = CoreTestDatabase.Edition(state: LifecycleStates.STATE_ACTIVE);
         var inactive = CoreTestDatabase.Edition();
         db.Editions.AddRange(active, inactive);
@@ -138,7 +136,7 @@ public partial class EditionServiceTests
     [Fact]
     public async Task ActivateEdition_ChangesInactiveEditionToActive()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         db.Editions.Add(edition);
         await db.SaveChangesAsync();
@@ -152,7 +150,7 @@ public partial class EditionServiceTests
     [Fact]
     public async Task ActivateEdition_RejectsClosedEdition()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition(state: LifecycleStates.STATE_CLOSED);
         db.Editions.Add(edition);
         await db.SaveChangesAsync();
@@ -166,7 +164,7 @@ public partial class EditionServiceTests
     [Fact]
     public async Task CloseEdition_RejectsEditionThatIsNotActive()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition(state: LifecycleStates.STATE_INACTIVE);
         db.Editions.Add(edition);
         await db.SaveChangesAsync();
@@ -178,27 +176,23 @@ public partial class EditionServiceTests
     }
 
     [Fact]
-    public async Task CloseEdition_RemovesTaskDataDeletesImageAndNotifiesAccountModule()
+    public async Task CloseEdition_RemovesTaskPartsAndSubmissionsAndNotifiesAccountModule()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition(state: LifecycleStates.STATE_ACTIVE);
         var subedition = NewSubedition(edition, "Round one");
-        var imageId = Guid.NewGuid();
-        var task = new TaskItem
-        {
-            Id = Guid.NewGuid(), SubEditionId = subedition.Id, SubEdition = subedition, Name = "Image task",
-            Tier = CompetitionTiers.TIER_1, ContentJson = "{}", ImageId = imageId, ImageType = ".png",
-            CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 1
-        };
+        var task = CoreTestDatabase.Task(subedition);
+        var part = CoreTestDatabase.Part(task);
+        task.TaskParts.Add(part);
         subedition.TaskItems.Add(task);
-        db.TaskAnswers.Add(new TaskAnswer
+        db.TaskAnswers.Add(new TaskPartAnswer
         {
-            Id = Guid.NewGuid(), TaskItemId = task.Id, TaskItem = task, Answer = "expected",
+            Id = Guid.NewGuid(), TaskPartId = part.Id, TaskPart = part, Answer = "expected",
             CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 1
         });
-        db.TaskSubmissions.Add(new TaskSubmission
+        db.TaskSubmissions.Add(new TaskPartSubmission
         {
-            TaskId = task.Id, TaskItem = task, TeamId = Guid.NewGuid(), Submission = "answer", State = "SUBMITTED",
+            TaskPartId = part.Id, TaskPart = part, TeamId = Guid.NewGuid(), Submission = "answer", State = "SUBMITTED",
             CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 1
         });
         await db.SaveChangesAsync();
@@ -206,8 +200,6 @@ public partial class EditionServiceTests
         var account = new Mock<IAccountModule>();
         account.Setup(module => module.Internal_DeleteUserAndTeamDataAfterEditionCloses(edition.Id)).Returns(Task.CompletedTask);
         var files = new Mock<ITaskItemFileOperations>();
-        var imagePath = Path.Combine("private-files", $"{imageId}.png");
-        files.Setup(operations => operations.Exists(imagePath)).Returns(true);
 
         var result = await new EditionService(db, account.Object, "private-files", files.Object)
             .EditionCloseAsync(CoreTestDatabase.Admin(), edition.Id);
@@ -216,14 +208,14 @@ public partial class EditionServiceTests
         Assert.Empty(db.TaskItems);
         Assert.Empty(db.TaskAnswers);
         Assert.Empty(db.TaskSubmissions);
-        files.Verify(operations => operations.Delete(imagePath), Times.Once);
+        Assert.Empty(db.TaskParts);
         account.Verify(module => module.Internal_DeleteUserAndTeamDataAfterEditionCloses(edition.Id), Times.Once);
     }
 
     [Fact]
     public async Task GetEditions_FiltersStatesAndReturnsTotalCount()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         db.Editions.AddRange(
             CoreTestDatabase.Edition(state: LifecycleStates.STATE_ACTIVE),
             CoreTestDatabase.Edition(state: LifecycleStates.STATE_INACTIVE),
@@ -241,7 +233,7 @@ public partial class EditionServiceTests
     [Fact]
     public async Task GetEditions_EmptyStateFilterIncludesAllEditions()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         db.Editions.AddRange(CoreTestDatabase.Edition(state: LifecycleStates.STATE_ACTIVE), CoreTestDatabase.Edition(state: LifecycleStates.STATE_CLOSED));
         await db.SaveChangesAsync();
 
@@ -256,7 +248,7 @@ public partial class EditionServiceTests
     [Fact]
     public async Task GetActiveEdition_ReturnsTheActiveEdition()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var active = CoreTestDatabase.Edition(state: LifecycleStates.STATE_ACTIVE);
         db.Editions.AddRange(active, CoreTestDatabase.Edition());
         await db.SaveChangesAsync();
@@ -270,7 +262,7 @@ public partial class EditionServiceTests
     [Fact]
     public async Task GetActiveEdition_ThrowsWhenThereIsNoActiveEdition()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         db.Editions.Add(CoreTestDatabase.Edition());
         await db.SaveChangesAsync();
 
@@ -280,16 +272,16 @@ public partial class EditionServiceTests
     }
 
     [Fact]
-    public async Task CreateSubEdition_CreatesInactiveSubeditionForEdition()
+    public async Task CreateEtap1Series_CreatesInactiveSubeditionForEdition()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         db.Editions.Add(edition);
         await db.SaveChangesAsync();
         var open = DateTime.UtcNow.AddDays(1);
 
-        var result = await CreateService(db).CreateSubEditionAsync(CoreTestDatabase.Admin(), edition.Id,
-            new SubEditionCreateDto("Round one", open, open.AddDays(2)));
+        var result = await CreateService(db).CreateEtap1SeriesAsync(CoreTestDatabase.Admin(), edition.Id,
+            new Etap1SeriesCreateDto("Round one", open, open.AddDays(2)));
 
         Assert.Equal(edition.Id, result.EditionId);
         Assert.Equal("Round one", result.Name);
@@ -300,28 +292,28 @@ public partial class EditionServiceTests
 
 
     [Fact]
-    public async Task CreateSubEdition_RejectsUnknownEdition()
+    public async Task CreateEtap1Series_RejectsUnknownEdition()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var open = DateTime.UtcNow.AddDays(1);
 
-        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).CreateSubEditionAsync(CoreTestDatabase.Admin(), Guid.NewGuid(),
-            new SubEditionCreateDto("Round one", open, open.AddDays(1))));
+        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).CreateEtap1SeriesAsync(CoreTestDatabase.Admin(), Guid.NewGuid(),
+            new Etap1SeriesCreateDto("Round one", open, open.AddDays(1))));
 
         Assert.Equal(KoalaErrorCodes.EditionNotFound, error.ErrorCode);
     }
 
     [Fact]
-    public async Task CreateSubEdition_RejectsClosedEdition()
+    public async Task CreateEtap1Series_RejectsClosedEdition()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition(state: LifecycleStates.STATE_CLOSED);
         db.Editions.Add(edition);
         await db.SaveChangesAsync();
         var open = DateTime.UtcNow.AddDays(1);
 
-        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).CreateSubEditionAsync(CoreTestDatabase.Admin(), edition.Id,
-            new SubEditionCreateDto("Round one", open, open.AddDays(1))));
+        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).CreateEtap1SeriesAsync(CoreTestDatabase.Admin(), edition.Id,
+            new Etap1SeriesCreateDto("Round one", open, open.AddDays(1))));
 
         Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
     }
@@ -329,37 +321,38 @@ public partial class EditionServiceTests
 
 
     [Fact]
-    public async Task CreateSubEdition_AllowsSameNameInDifferentEdition()
+    public async Task CreateEtap1Series_AllowsSameNameInDifferentEdition()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var targetEdition = CoreTestDatabase.Edition(name: "Target");
         var otherEdition = CoreTestDatabase.Edition(name: "Other");
-        db.SubEditions.Add(NewSubedition(otherEdition, "Round one"));
+        db.Editions.Add(targetEdition);
+        db.Etap1Series.Add(NewSubedition(otherEdition, "Round one"));
         await db.SaveChangesAsync();
         var open = DateTime.UtcNow.AddDays(1);
 
-        var result = await CreateService(db).CreateSubEditionAsync(CoreTestDatabase.Admin(), targetEdition.Id,
-            new SubEditionCreateDto("Round one", open, open.AddDays(1)));
+        var result = await CreateService(db).CreateEtap1SeriesAsync(CoreTestDatabase.Admin(), targetEdition.Id,
+            new Etap1SeriesCreateDto("Round one", open, open.AddDays(1)));
 
         Assert.Equal(targetEdition.Id, result.EditionId);
         Assert.Equal("Round one", result.Name);
-        Assert.Equal(2, db.SubEditions.Count());
+        Assert.Equal(2, db.Etap1Series.Count());
     }
 
 
 
     [Fact]
-    public async Task UpdateSubEdition_UpdatesNameAndIncrementsVersion()
+    public async Task UpdateEtap1Series_UpdatesNameAndIncrementsVersion()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         var subedition = NewSubedition(edition, "Round one");
-        db.SubEditions.Add(subedition);
+        db.Etap1Series.Add(subedition);
         await db.SaveChangesAsync();
         var open = DateTime.UtcNow.AddDays(1);
 
-        var result = await CreateService(db).UpdateSubEditionAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new SubEditionUpdateDto("Renamed", open, open.AddDays(2), subedition.Version));
+        var result = await CreateService(db).UpdateEtap1SeriesAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
+            new Etap1SeriesUpdateDto("Renamed", open, open.AddDays(2), subedition.Version));
 
         Assert.Equal("Renamed", result.Name);
         Assert.Equal(2, result.Version);
@@ -370,166 +363,164 @@ public partial class EditionServiceTests
 
 
     [Fact]
-    public async Task UpdateSubEdition_RejectsClosedParentEdition()
+    public async Task UpdateEtap1Series_RejectsClosedParentEdition()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition(state: LifecycleStates.STATE_CLOSED);
         var subedition = NewSubedition(edition, "Round one");
-        db.SubEditions.Add(subedition);
+        db.Etap1Series.Add(subedition);
         await db.SaveChangesAsync();
         var open = DateTime.UtcNow.AddDays(1);
 
-        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).UpdateSubEditionAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new SubEditionUpdateDto("Renamed", open, open.AddDays(1), subedition.Version)));
+        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).UpdateEtap1SeriesAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
+            new Etap1SeriesUpdateDto("Renamed", open, open.AddDays(1), subedition.Version)));
 
         Assert.Equal(KoalaErrorCodes.EditionNotFound, error.ErrorCode);
     }
 
     [Fact]
-    public async Task DeleteSubEdition_RejectsWrongEditionId()
+    public async Task DeleteEtap1Series_RejectsWrongEditionId()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         var subedition = NewSubedition(edition, "Round one");
-        db.SubEditions.Add(subedition);
+        db.Etap1Series.Add(subedition);
         await db.SaveChangesAsync();
 
-        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).DeleteSubEditionAsync(
+        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).DeleteEtap1SeriesAsync(
             CoreTestDatabase.Admin(), Guid.NewGuid(), subedition.Id));
 
-        Assert.Equal(KoalaErrorCodes.SubEditionNotFound, error.ErrorCode);
-        Assert.Single(db.SubEditions);
+        Assert.Equal(KoalaErrorCodes.Etap1SeriesNotFound, error.ErrorCode);
+        Assert.Single(db.Etap1Series);
     }
 
     [Fact]
-    public async Task ActivateSubEdition_ChangesInactiveSubeditionToActive()
+    public async Task ActivateEtap1Series_ChangesInactiveSubeditionToActive()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         var subedition = NewSubedition(edition, "Round one");
-        db.SubEditions.Add(subedition);
+        db.Etap1Series.Add(subedition);
         await db.SaveChangesAsync();
 
-        var result = await CreateService(db).ActivateSubEditionAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id);
+        var result = await CreateService(db).ActivateEtap1SeriesAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id);
 
         Assert.Equal(LifecycleStates.STATE_ACTIVE, result.State);
         Assert.Equal(LifecycleStates.STATE_ACTIVE, subedition.State);
     }
 
     [Fact]
-    public async Task ActivateSubEdition_RejectsClosedSubedition()
+    public async Task ActivateEtap1Series_RejectsClosedSubedition()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         var subedition = NewSubedition(edition, "Closed round");
         subedition.State = LifecycleStates.STATE_CLOSED;
-        db.SubEditions.Add(subedition);
+        db.Etap1Series.Add(subedition);
         await db.SaveChangesAsync();
 
-        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).ActivateSubEditionAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id));
+        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).ActivateEtap1SeriesAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id));
 
-        Assert.Equal(KoalaErrorCodes.SubEditionNotFound, error.ErrorCode);
+        Assert.Equal(KoalaErrorCodes.Etap1SeriesNotFound, error.ErrorCode);
     }
 
     [Fact]
-    public async Task CloseSubEdition_RejectsBeforeAnswerDeadline()
+    public async Task CloseEtap1Series_RejectsBeforeAnswerDeadline()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         var subedition = NewSubedition(edition, "Round one");
         subedition.State = LifecycleStates.STATE_ACTIVE;
-        db.SubEditions.Add(subedition);
+        db.Etap1Series.Add(subedition);
         await db.SaveChangesAsync();
 
-        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).CloseSubEditionAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id));
+        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).CloseEtap1SeriesAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id));
 
         Assert.Equal(KoalaErrorCodes.Conflict, error.ErrorCode);
         Assert.Equal(LifecycleStates.STATE_ACTIVE, subedition.State);
     }
 
     [Fact]
-    public async Task CloseSubEdition_RejectsInactiveSubedition()
+    public async Task CloseEtap1Series_RejectsInactiveSubedition()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         var subedition = NewSubedition(edition, "Inactive round");
         subedition.AnswerClose = DateTime.UtcNow.AddDays(-1);
-        db.SubEditions.Add(subedition);
+        db.Etap1Series.Add(subedition);
         await db.SaveChangesAsync();
 
-        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).CloseSubEditionAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id));
+        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).CloseEtap1SeriesAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id));
 
-        Assert.Equal(KoalaErrorCodes.SubEditionNotFound, error.ErrorCode);
+        Assert.Equal(KoalaErrorCodes.Etap1SeriesNotFound, error.ErrorCode);
     }
 
     [Fact]
-    public async Task CloseSubEdition_ClosesAfterDeadlineAndIncrementsVersion()
+    public async Task CloseEtap1Series_ClosesAfterDeadlineAndIncrementsVersion()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         var subedition = NewSubedition(edition, "Round one");
         subedition.State = LifecycleStates.STATE_ACTIVE;
         subedition.AnswerClose = DateTime.UtcNow.AddDays(-1);
-        db.SubEditions.Add(subedition);
+        db.Etap1Series.Add(subedition);
         await db.SaveChangesAsync();
 
-        var result = await CreateService(db).CloseSubEditionAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id);
+        var result = await CreateService(db).CloseEtap1SeriesAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id);
 
         Assert.Equal(LifecycleStates.STATE_CLOSED, result.State);
         Assert.Equal(2, result.Version);
     }
 
     [Fact]
-    public async Task CloseSubEdition_RejectsSubmissionWithoutFinalReviews()
+    public async Task CloseEtap1Series_RejectsSubmissionWithoutFinalReviews()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         var subedition = NewSubedition(edition, "Round one");
         subedition.State = LifecycleStates.STATE_ACTIVE;
         subedition.AnswerClose = DateTime.UtcNow.AddDays(-1);
-        var task = new TaskItem
-        {
-            Id = Guid.NewGuid(), SubEditionId = subedition.Id, SubEdition = subedition, Name = "Task",
-            Tier = CompetitionTiers.TIER_1, ContentJson = "{}", CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 1
-        };
+        var task = CoreTestDatabase.Task(subedition);
+        var part = CoreTestDatabase.Part(task);
+        task.TaskParts.Add(part);
         subedition.TaskItems.Add(task);
-        db.TaskSubmissions.Add(new TaskSubmission
+        db.TaskSubmissions.Add(new TaskPartSubmission
         {
-            TaskId = task.Id, TaskItem = task, TeamId = Guid.NewGuid(), Submission = "answer", State = "SUBMITTED",
+            TaskPartId = part.Id, TaskPart = part, TeamId = Guid.NewGuid(), Submission = "answer", State = "SUBMITTED",
             CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 1
         });
         await db.SaveChangesAsync();
 
-        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).CloseSubEditionAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id));
+        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).CloseEtap1SeriesAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id));
 
         Assert.Equal(KoalaErrorCodes.Conflict, error.ErrorCode);
         Assert.Equal(LifecycleStates.STATE_ACTIVE, subedition.State);
     }
 
     [Fact]
-    public async Task GetSubEdition_ThrowsWhenEditionDoesNotMatch()
+    public async Task GetEtap1Series_ThrowsWhenEditionDoesNotMatch()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         var subedition = NewSubedition(edition, "Round one");
-        db.SubEditions.Add(subedition);
+        db.Etap1Series.Add(subedition);
         await db.SaveChangesAsync();
 
-        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).GetSubEditionAsync(null, Guid.NewGuid(), subedition.Id));
+        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).GetEtap1SeriesAsync(null, Guid.NewGuid(), subedition.Id));
 
-        Assert.Equal(KoalaErrorCodes.SubEditionNotFound, error.ErrorCode);
+        Assert.Equal(KoalaErrorCodes.Etap1SeriesNotFound, error.ErrorCode);
     }
 
     [Fact]
-    public async Task GetSubEdition_ReturnsSubeditionDetails()
+    public async Task GetEtap1Series_ReturnsSubeditionDetails()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         var subedition = NewSubedition(edition, "Round details", version: 3);
-        db.SubEditions.Add(subedition);
+        db.Etap1Series.Add(subedition);
         await db.SaveChangesAsync();
 
-        var result = await CreateService(db).GetSubEditionAsync(null, edition.Id, subedition.Id);
+        var result = await CreateService(db).GetEtap1SeriesAsync(null, edition.Id, subedition.Id);
 
         Assert.Equal(subedition.Id, result.Id);
         Assert.Equal(edition.Id, result.EditionId);
@@ -541,15 +532,15 @@ public partial class EditionServiceTests
     }
 
     [Fact]
-    public async Task GetSubEditions_FiltersByEditionAndReturnsCount()
+    public async Task GetEtap1Series_FiltersByEditionAndReturnsCount()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         var otherEdition = CoreTestDatabase.Edition();
-        db.SubEditions.AddRange(NewSubedition(edition, "Round one"), NewSubedition(edition, "Round two"), NewSubedition(otherEdition, "Other round"));
+        db.Etap1Series.AddRange(NewSubedition(edition, "Round one"), NewSubedition(edition, "Round two"), NewSubedition(otherEdition, "Other round"));
         await db.SaveChangesAsync();
 
-        var (results, pagination) = await CreateService(db).GetSubEditionsAsync(null, edition.Id, new PageQueryDto(0, 1));
+        var (results, pagination) = await CreateService(db).GetEtap1SeriesAsync(null, edition.Id, new PageQueryDto(0, 1));
 
         Assert.Single(results);
         Assert.Equal(2, pagination.TotalNumber);
@@ -557,14 +548,14 @@ public partial class EditionServiceTests
     }
 
     [Fact]
-    public async Task GetSubEditions_ReturnsEmptyPageWhenOffsetIsPastEnd()
+    public async Task GetEtap1Series_ReturnsEmptyPageWhenOffsetIsPastEnd()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
-        db.SubEditions.Add(NewSubedition(edition, "Only round"));
+        db.Etap1Series.Add(NewSubedition(edition, "Only round"));
         await db.SaveChangesAsync();
 
-        var (results, pagination) = await CreateService(db).GetSubEditionsAsync(null, edition.Id, new PageQueryDto(3, 2));
+        var (results, pagination) = await CreateService(db).GetEtap1SeriesAsync(null, edition.Id, new PageQueryDto(3, 2));
 
         Assert.Empty(results);
         Assert.Equal(1, pagination.TotalNumber);
@@ -573,48 +564,48 @@ public partial class EditionServiceTests
     }
 
     [Fact]
-    public async Task GetSubEditions_ReturnsNoResultsForUnknownEdition()
+    public async Task GetEtap1Series_ReturnsNoResultsForUnknownEdition()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
-        db.SubEditions.Add(NewSubedition(edition, "Orphaned context"));
+        db.Etap1Series.Add(NewSubedition(edition, "Orphaned context"));
         await db.SaveChangesAsync();
 
-        var (results, pagination) = await CreateService(db).GetSubEditionsAsync(null, Guid.NewGuid(), new PageQueryDto(0, 10));
+        var (results, pagination) = await CreateService(db).GetEtap1SeriesAsync(null, Guid.NewGuid(), new PageQueryDto(0, 10));
 
         Assert.Empty(results);
         Assert.Equal(0, pagination.TotalNumber);
     }
 
     [Fact]
-    public async Task ActivateSubEdition_RejectsSubeditionFromAnotherEdition()
+    public async Task ActivateEtap1Series_RejectsSubeditionFromAnotherEdition()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         var otherEdition = CoreTestDatabase.Edition();
         var subedition = NewSubedition(otherEdition, "Other round");
-        db.SubEditions.Add(subedition);
+        db.Etap1Series.Add(subedition);
         await db.SaveChangesAsync();
 
-        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).ActivateSubEditionAsync(
+        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).ActivateEtap1SeriesAsync(
             CoreTestDatabase.Admin(), edition.Id, subedition.Id));
 
-        Assert.Equal(KoalaErrorCodes.SubEditionNotFound, error.ErrorCode);
+        Assert.Equal(KoalaErrorCodes.Etap1SeriesNotFound, error.ErrorCode);
         Assert.Equal(LifecycleStates.STATE_INACTIVE, subedition.State);
     }
 
     [Fact]
-    public async Task UpdateSubEdition_AllowsKeepingItsCurrentName()
+    public async Task UpdateEtap1Series_AllowsKeepingItsCurrentName()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         var subedition = NewSubedition(edition, "Keep this round name");
-        db.SubEditions.Add(subedition);
+        db.Etap1Series.Add(subedition);
         await db.SaveChangesAsync();
         var open = DateTime.UtcNow.AddDays(4);
 
-        var result = await CreateService(db).UpdateSubEditionAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new SubEditionUpdateDto(subedition.Name, open, open.AddDays(1), subedition.Version));
+        var result = await CreateService(db).UpdateEtap1SeriesAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
+            new Etap1SeriesUpdateDto(subedition.Name, open, open.AddDays(1), subedition.Version));
 
         Assert.Equal("Keep this round name", result.Name);
         Assert.Equal(2, result.Version);
@@ -622,89 +613,77 @@ public partial class EditionServiceTests
     }
 
     [Fact]
-    public async Task UpdateSubEdition_RejectsSubeditionFromAnotherEdition()
+    public async Task UpdateEtap1Series_RejectsSubeditionFromAnotherEdition()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         var otherEdition = CoreTestDatabase.Edition();
         var subedition = NewSubedition(otherEdition, "Other round");
-        db.SubEditions.Add(subedition);
+        db.Etap1Series.Add(subedition);
+        db.Editions.Add(edition);
         await db.SaveChangesAsync();
         var open = DateTime.UtcNow.AddDays(1);
 
-        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).UpdateSubEditionAsync(
+        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).UpdateEtap1SeriesAsync(
             CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new SubEditionUpdateDto("Changed", open, open.AddDays(1), subedition.Version)));
+            new Etap1SeriesUpdateDto("Changed", open, open.AddDays(1), subedition.Version)));
 
-        Assert.Equal(KoalaErrorCodes.SubEditionNotFound, error.ErrorCode);
+        Assert.Equal(KoalaErrorCodes.Etap1SeriesNotFound, error.ErrorCode);
         Assert.Equal("Other round", subedition.Name);
     }
 
     [Fact]
-    public async Task DeleteSubEdition_DeletesInactiveSubedition()
+    public async Task DeleteEtap1Series_DeletesInactiveSubedition()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         var subedition = NewSubedition(edition, "Round one");
-        db.SubEditions.Add(subedition);
+        db.Etap1Series.Add(subedition);
         await db.SaveChangesAsync();
 
-        await CreateService(db).DeleteSubEditionAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id);
+        await CreateService(db).DeleteEtap1SeriesAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id);
 
-        Assert.Empty(db.SubEditions);
+        Assert.Empty(db.Etap1Series);
     }
 
     [Fact]
-    public async Task DeleteSubEdition_CascadesToChildTasksAndAnswers()
+    public async Task DeleteEtap1Series_CascadesToChildTasksAndAnswers()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         var subedition = NewSubedition(edition, "Round with task");
-        var task = new TaskItem
-        {
-            Id = Guid.NewGuid(), SubEditionId = subedition.Id, SubEdition = subedition, Name = "Child task",
-            Tier = CompetitionTiers.TIER_1, ContentJson = "{}", CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 1
-        };
+        var task = CoreTestDatabase.Task(subedition);
+        var part = CoreTestDatabase.Part(task);
+        task.TaskParts.Add(part);
         subedition.TaskItems.Add(task);
-        db.TaskAnswers.Add(new TaskAnswer
+        db.TaskAnswers.Add(new TaskPartAnswer
         {
-            Id = Guid.NewGuid(), TaskItemId = task.Id, TaskItem = task, Answer = "answer",
+            Id = Guid.NewGuid(), TaskPartId = part.Id, TaskPart = part, Answer = "answer",
             CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 1
         });
         await db.SaveChangesAsync();
 
-        await CreateService(db).DeleteSubEditionAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id);
+        await CreateService(db).DeleteEtap1SeriesAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id);
 
-        Assert.Empty(db.SubEditions);
+        Assert.Empty(db.Etap1Series);
         Assert.Empty(db.TaskItems);
         Assert.Empty(db.TaskAnswers);
     }
 
     [Fact]
-    public async Task DeleteSubEdition_RejectsActiveSubedition()
+    public async Task DeleteEtap1Series_RejectsActiveSubedition()
     {
-        await using var db = CoreTestDatabase.Create();
+        await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         var subedition = NewSubedition(edition, "Round one");
         subedition.State = LifecycleStates.STATE_ACTIVE;
-        db.SubEditions.Add(subedition);
+        db.Etap1Series.Add(subedition);
         await db.SaveChangesAsync();
 
-        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).DeleteSubEditionAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id));
+        var error = await Assert.ThrowsAsync<KoalaException>(() => CreateService(db).DeleteEtap1SeriesAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id));
 
-        Assert.Equal(KoalaErrorCodes.SubEditionNotFound, error.ErrorCode);
-        Assert.Single(db.SubEditions);
+        Assert.Equal(KoalaErrorCodes.Etap1SeriesNotFound, error.ErrorCode);
+        Assert.Single(db.Etap1Series);
     }
 
-    private static SubEdition NewSubedition(Edition edition, string name, int version = 1)
-    {
-        var open = DateTime.UtcNow.AddDays(1);
-        return new SubEdition
-        {
-            Id = Guid.NewGuid(), EditionId = edition.Id, Edition = edition, Name = name,
-            State = LifecycleStates.STATE_INACTIVE, AnswerOpen = open, AnswerClose = open.AddDays(2),
-            CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = version
-        };
-    }
 }
-

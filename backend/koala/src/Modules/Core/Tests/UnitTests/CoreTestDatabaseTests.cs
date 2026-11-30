@@ -55,10 +55,10 @@ public class CoreTestDatabaseTests
         using var db = CoreTestDatabase.Create();
 
         Assert.NotNull(db.Model.FindEntityType(typeof(Edition)));
-        Assert.NotNull(db.Model.FindEntityType(typeof(SubEdition)));
+        Assert.NotNull(db.Model.FindEntityType(typeof(Etap1Series)));
         Assert.NotNull(db.Model.FindEntityType(typeof(TaskItem)));
-        Assert.NotNull(db.Model.FindEntityType(typeof(TaskAnswer)));
-        Assert.NotNull(db.Model.FindEntityType(typeof(TaskSubmission)));
+        Assert.NotNull(db.Model.FindEntityType(typeof(TaskPartAnswer)));
+        Assert.NotNull(db.Model.FindEntityType(typeof(TaskPartSubmission)));
         Assert.NotNull(db.Model.FindEntityType(typeof(School)));
         Assert.NotNull(db.Model.FindEntityType(typeof(Ranking)));
     }
@@ -77,10 +77,10 @@ public class CoreTestDatabaseTests
         using var db = CoreTestDatabase.Create();
 
         Assert.Equal("editions", db.Model.FindEntityType(typeof(Edition))?.GetTableName());
-        Assert.Equal("subeditions", db.Model.FindEntityType(typeof(SubEdition))?.GetTableName());
+        Assert.Equal("etap1series", db.Model.FindEntityType(typeof(Etap1Series))?.GetTableName());
         Assert.Equal("tasks", db.Model.FindEntityType(typeof(TaskItem))?.GetTableName());
-        Assert.Equal("task_answers", db.Model.FindEntityType(typeof(TaskAnswer))?.GetTableName());
-        Assert.Equal("task_submissions", db.Model.FindEntityType(typeof(TaskSubmission))?.GetTableName());
+        Assert.Equal("task_answers", db.Model.FindEntityType(typeof(TaskPartAnswer))?.GetTableName());
+        Assert.Equal("task_submissions", db.Model.FindEntityType(typeof(TaskPartSubmission))?.GetTableName());
         Assert.Equal("schools", db.Model.FindEntityType(typeof(School))?.GetTableName());
         Assert.Equal("rankings", db.Model.FindEntityType(typeof(Ranking))?.GetTableName());
     }
@@ -112,12 +112,12 @@ public class CoreTestDatabaseTests
     public void Create_ConfiguresCompositeTaskSubmissionKey()
     {
         using var db = CoreTestDatabase.Create();
-        var entity = db.Model.FindEntityType(typeof(TaskSubmission));
+        var entity = db.Model.FindEntityType(typeof(TaskPartSubmission));
 
         Assert.NotNull(entity);
         var key = entity.FindPrimaryKey();
         Assert.NotNull(key);
-        Assert.Equal(new[] { nameof(TaskSubmission.TeamId), nameof(TaskSubmission.TaskId) },
+        Assert.Equal(new[] { nameof(TaskPartSubmission.TeamId), nameof(TaskPartSubmission.TaskPartId) },
             key.Properties.Select(property => property.Name));
     }
 
@@ -125,9 +125,9 @@ public class CoreTestDatabaseTests
     public void Create_ConfiguresTaskSubmissionVersionAsConcurrencyToken()
     {
         using var db = CoreTestDatabase.Create();
-        var entity = db.Model.FindEntityType(typeof(TaskSubmission));
+        var entity = db.Model.FindEntityType(typeof(TaskPartSubmission));
         Assert.NotNull(entity);
-        var version = entity.FindProperty(nameof(TaskSubmission.Version));
+        var version = entity.FindProperty(nameof(TaskPartSubmission.Version));
         Assert.NotNull(version);
 
         Assert.True(version.IsConcurrencyToken);
@@ -304,8 +304,8 @@ public class CoreTestDatabaseTests
     {
         var edition = CoreTestDatabase.Edition();
 
-        Assert.NotNull(edition.SubEditions);
-        Assert.Empty(edition.SubEditions);
+        Assert.NotNull(edition.Etap1Series);
+        Assert.Empty(edition.Etap1Series);
     }
 
     [Fact]
@@ -313,10 +313,10 @@ public class CoreTestDatabaseTests
     {
         var first = CoreTestDatabase.Edition();
         var second = CoreTestDatabase.Edition();
-        first.SubEditions.Add(new SubEdition { Id = Guid.NewGuid(), Name = "Only on first" });
+        first.Etap1Series.Add(new Etap1Series { Id = Guid.NewGuid(), Name = "Only on first" });
 
-        Assert.Single(first.SubEditions);
-        Assert.Empty(second.SubEditions);
+        Assert.Single(first.Etap1Series);
+        Assert.Empty(second.Etap1Series);
     }
 
     [Fact]

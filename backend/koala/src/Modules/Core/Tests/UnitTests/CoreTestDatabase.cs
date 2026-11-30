@@ -16,6 +16,17 @@ internal static class CoreTestDatabase
         return new CoreDbContext(options);
     }
 
+    public static CoreDbContext CreateRelational()
+    {
+        var options = new DbContextOptionsBuilder<CoreDbContext>()
+            .UseSqlite("Data Source=:memory:")
+            .Options;
+        var context = new CoreDbContext(options);
+        context.Database.OpenConnection();
+        context.Database.EnsureCreated();
+        return context;
+    }
+
     public static ClaimsPrincipal Admin() => Principal(RoleNames.NAME_ORGANIZATION_ADMIN);
 
     public static ClaimsPrincipal Principal(params string[] roles) => new(
@@ -28,7 +39,39 @@ internal static class CoreTestDatabase
         {
             Id = id ?? Guid.NewGuid(), Name = name, State = state,
             TeamRegisterOpen = now.AddDays(1), TeamRegisterClose = now.AddDays(2),
-            CreatedAt = now, UpdatedAt = now, Version = version
+            CreatedAt = now, UpdatedAt = now, Version = version,
+            Tier1RankingTotal = Ranking(name + " primary total"),
+            Tier2RankingTotal = Ranking(name + " secondary total")
         };
     }
+
+    public static Ranking Ranking(string name = "Test ranking") => new()
+    {
+        RankingId = Guid.NewGuid(), Name = name, CreatedAt = DateTime.UtcNow,
+        UpdatedAt = DateTime.UtcNow, Version = 1
+    };
+
+    public static Etap1Series Series(Edition edition, string state = LifecycleStates.STATE_ACTIVE,
+        bool expired = false, string name = "Test series") => new()
+    {
+        Id = Guid.NewGuid(), EditionId = edition.Id, Edition = edition, Name = name, State = state,
+        AnswerOpen = DateTime.UtcNow.AddDays(-2),
+        AnswerClose = DateTime.UtcNow.AddDays(expired ? -1 : 1),
+        CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 1,
+        Tier1Ranking = Ranking(name + " primary"), Tier2Ranking = Ranking(name + " secondary")
+    };
+
+    public static TaskItem Task(Etap1Series series, bool primary = true, bool secondary = true,
+        string name = "Test task") => new()
+    {
+        Id = Guid.NewGuid(), Etap1SeriesId = series.Id, Etap1Series = series, Name = name,
+        IsPrimarySchoolTask = primary, IsSecondarySchoolTask = secondary,
+        CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 1
+    };
+
+    public static TaskPart Part(TaskItem task, string name = "Answer", int maximum = 100) => new()
+    {
+        Id = Guid.NewGuid(), TaskItemId = task.Id, TaskItem = task, Name = name, Description = "Test field",
+        MaxSubmissionLength = maximum, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 1
+    };
 }

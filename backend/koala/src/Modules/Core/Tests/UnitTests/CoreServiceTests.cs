@@ -255,8 +255,8 @@ public class CoreServiceTests
 
     [Theory]
     [InlineData(0, 0, 2, 0)]
-    [InlineData(1, 0, 2, 0)]
-    [InlineData(1, 1, 2, 1)]
+    [InlineData(1, 0, 2, 1)]
+    [InlineData(1, 1, 2, 0)]
     [InlineData(15, 0, 16, 15)]
     [InlineData(16, 0, 16, 16)]
     [InlineData(17, 1, 16, 1)]

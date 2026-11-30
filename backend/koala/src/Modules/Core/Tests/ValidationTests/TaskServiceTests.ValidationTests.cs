@@ -16,7 +16,7 @@ public partial class TaskServiceTests
         [Fact]
         public async Task AssignReviewers_RejectsSameReviewerInBothSlots()
         {
-            await using var db = CoreTestDatabase.Create();
+            await using var db = CoreTestDatabase.CreateRelational();
             var subedition = AddSubedition(db, DateTime.UtcNow.AddDays(-1));
             await db.SaveChangesAsync();
             var reviewer = Guid.NewGuid();
@@ -30,7 +30,7 @@ public partial class TaskServiceTests
         [Fact]
         public async Task AssignReviewers_RejectsAssignmentBeforeAnswerDeadline()
         {
-            await using var db = CoreTestDatabase.Create();
+            await using var db = CoreTestDatabase.CreateRelational();
             var subedition = AddSubedition(db, DateTime.UtcNow.AddDays(1));
             await db.SaveChangesAsync();
             var reviewer1 = Guid.NewGuid();
@@ -48,7 +48,7 @@ public partial class TaskServiceTests
         [InlineData(3)]
         public async Task AssignReviewers_RejectsReviewerResultCountOtherThanTwo(int verifiedCount)
         {
-            await using var db = CoreTestDatabase.Create();
+            await using var db = CoreTestDatabase.CreateRelational();
             var subedition = AddSubedition(db, DateTime.UtcNow.AddDays(-1));
             await db.SaveChangesAsync();
             var reviewer1 = Guid.NewGuid();
@@ -68,7 +68,7 @@ public partial class TaskServiceTests
         [Fact]
         public async Task UpdateAssignedReviewer_RejectsSameOldAndNewReviewer()
         {
-            await using var db = CoreTestDatabase.Create();
+            await using var db = CoreTestDatabase.CreateRelational();
             var subedition = AddSubedition(db, DateTime.UtcNow.AddDays(-1));
             await db.SaveChangesAsync();
             var reviewer = Guid.NewGuid();
@@ -84,7 +84,7 @@ public partial class TaskServiceTests
         [InlineData(2)]
         public async Task UpdateAssignedReviewer_RejectsReplacementReviewerResultCountOtherThanOne(int verifiedCount)
         {
-            await using var db = CoreTestDatabase.Create();
+            await using var db = CoreTestDatabase.CreateRelational();
             var subedition = AddSubedition(db, DateTime.UtcNow.AddDays(-1));
             await db.SaveChangesAsync();
             var replacementReviewer = Guid.NewGuid();
@@ -102,12 +102,12 @@ public partial class TaskServiceTests
         [Fact]
         public async Task CreateTaskAnswer_RejectsDuplicateAnswerForSameTask()
         {
-            await using var db = CoreTestDatabase.Create();
+            await using var db = CoreTestDatabase.CreateRelational();
             var subedition = AddSubedition(db, DateTime.UtcNow.AddDays(-1));
             var task = AddTask(subedition);
-            db.TaskAnswers.Add(new TaskAnswer
+            db.TaskAnswers.Add(new TaskPartAnswer
             {
-                Id = Guid.NewGuid(), TaskItemId = task.Id, TaskItem = task, Answer = "answer",
+                Id = Guid.NewGuid(), TaskPartId = task.Id, TaskPart = task, Answer = "answer",
                 CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 1
             });
             await db.SaveChangesAsync();
@@ -124,12 +124,12 @@ public partial class TaskServiceTests
         [InlineData(3)]
         public async Task UpdateTaskAnswer_RejectsVersionWhenItDoesNotMatch(int requestVersion)
         {
-            await using var db = CoreTestDatabase.Create();
+            await using var db = CoreTestDatabase.CreateRelational();
             var subedition = AddSubedition(db, DateTime.UtcNow.AddDays(-1));
             var task = AddTask(subedition);
-            var answer = new TaskAnswer
+            var answer = new TaskPartAnswer
             {
-                Id = Guid.NewGuid(), TaskItemId = task.Id, TaskItem = task, Answer = "current",
+                Id = Guid.NewGuid(), TaskPartId = task.Id, TaskPart = task, Answer = "current",
                 CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 2
             };
             db.TaskAnswers.Add(answer);
@@ -145,17 +145,17 @@ public partial class TaskServiceTests
         [Fact]
         public async Task UpdateTaskAnswer_RejectsDuplicateAnswerText()
         {
-            await using var db = CoreTestDatabase.Create();
+            await using var db = CoreTestDatabase.CreateRelational();
             var subedition = AddSubedition(db, DateTime.UtcNow.AddDays(-1));
             var task = AddTask(subedition);
-            var current = new TaskAnswer
+            var current = new TaskPartAnswer
             {
-                Id = Guid.NewGuid(), TaskItemId = task.Id, TaskItem = task, Answer = "current",
+                Id = Guid.NewGuid(), TaskPartId = task.Id, TaskPart = task, Answer = "current",
                 CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 1
             };
-            var duplicate = new TaskAnswer
+            var duplicate = new TaskPartAnswer
             {
-                Id = Guid.NewGuid(), TaskItemId = task.Id, TaskItem = task, Answer = "already used",
+                Id = Guid.NewGuid(), TaskPartId = task.Id, TaskPart = task, Answer = "already used",
                 CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 1
             };
             db.TaskAnswers.AddRange(current, duplicate);
@@ -170,26 +170,29 @@ public partial class TaskServiceTests
         [Fact]
         public async Task AutoCheck_RejectsBeforeAnswerPeriodEnds()
         {
-            await using var db = CoreTestDatabase.Create();
+            await using var db = CoreTestDatabase.CreateRelational();
             var subedition = AddSubedition(db, DateTime.UtcNow.AddDays(1));
             await db.SaveChangesAsync();
 
-            var error = await Assert.ThrowsAsync<KoalaException>(() => new TaskService(db, null!).AutoCheckSubeditionSubmissionsAsync(CoreTestDatabase.Admin(), subedition.Id));
+            var error = await Assert.ThrowsAsync<KoalaException>(() => new TaskService(db, null!).AutoCheckEtap1SeriesubmissionsAsync(CoreTestDatabase.Admin(), subedition.Id));
 
             Assert.Equal(KoalaErrorCodes.Conflict, error.ErrorCode);
         }
 
         [Fact]
-        public async Task AutoCheck_RejectsSubeditionWithoutAnswerKeys()
+        public async Task AutoCheck_SkipsFieldsWithoutAnswerKeys()
         {
-            await using var db = CoreTestDatabase.Create();
+            await using var db = CoreTestDatabase.CreateRelational();
             var subedition = AddSubedition(db, DateTime.UtcNow.AddDays(-1));
-            AddTask(subedition);
+            var part = AddTask(subedition);
+            var submission = AddSubmission(part, "manual answer", Guid.NewGuid());
+            db.TaskSubmissions.Add(submission);
             await db.SaveChangesAsync();
 
-            var error = await Assert.ThrowsAsync<KoalaException>(() => new TaskService(db, null!).AutoCheckSubeditionSubmissionsAsync(CoreTestDatabase.Admin(), subedition.Id));
+            await new TaskService(db, null!).AutoCheckEtap1SeriesubmissionsAsync(CoreTestDatabase.Admin(), subedition.Id);
 
-            Assert.Equal(KoalaErrorCodes.TaskAnswerNotFound, error.ErrorCode);
+            Assert.Null(submission.AutoReviewState);
+            Assert.Equal(1, submission.Version);
         }
 
         [Theory]
@@ -199,7 +202,7 @@ public partial class TaskServiceTests
         [InlineData(3)]
         public async Task UpdateTeamSubmission_RejectsVersionWhenItDoesNotMatch(int requestVersion)
         {
-            await using var db = CoreTestDatabase.Create();
+            await using var db = CoreTestDatabase.CreateRelational();
             var captainId = Guid.NewGuid();
             var teamId = Guid.NewGuid();
             var subedition = AddSubedition(db, DateTime.UtcNow.AddDays(1));
@@ -226,7 +229,7 @@ public partial class TaskServiceTests
         [InlineData(false)]
         public async Task UpdateTeamSubmission_RejectsOutsideAnswerWindow(bool beforeOpening)
         {
-            await using var db = CoreTestDatabase.Create();
+            await using var db = CoreTestDatabase.CreateRelational();
             var captainId = Guid.NewGuid();
             var teamId = Guid.NewGuid();
             var now = DateTime.UtcNow;
@@ -248,7 +251,7 @@ public partial class TaskServiceTests
         [Fact]
         public async Task UpdateTeamSubmission_RejectsTeamFromAnotherEdition()
         {
-            await using var db = CoreTestDatabase.Create();
+            await using var db = CoreTestDatabase.CreateRelational();
             var captainId = Guid.NewGuid();
             var teamId = Guid.NewGuid();
             var subedition = AddSubedition(db, DateTime.UtcNow.AddDays(1));

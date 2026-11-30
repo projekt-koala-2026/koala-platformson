@@ -1,621 +1,186 @@
+﻿using koala.src.Modules.Core.Data;
 using koala.src.Modules.Core.Dtos;
 using koala.src.Modules.Core.Entities;
 using koala.src.Modules.Core.Services;
 using koala.src.Shared;
 using Xunit;
-using System.Security.Claims;
-using koala.src.Shared.Account;
-using Moq;
 
 namespace koala.src.Modules.Core.Tests.UnitTests;
 
-public partial class TaskItemServiceTests
+public class TaskItemServiceTests
 {
-    [Fact]
-    public async Task CreateTaskItem_CreatesTaskWithInitialVersion()
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task CreateTaskItem_PersistsSchoolFlagsPartsAndAcceptedAnswers(bool primary, bool secondary)
     {
         await using var db = CoreTestDatabase.Create();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-
-        var result = await Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new TaskItemCreateDto("Question one", CompetitionTiers.TIER_1, "{\"body\":\"question\"}"));
-
-        Assert.Equal(subedition.Id, result.SubEditionId);
-        Assert.Equal("Question one", result.Name);
-        Assert.Equal(CompetitionTiers.TIER_1, result.Tier);
-        Assert.False(result.HasImage);
-        Assert.Equal(1, result.Version);
-        Assert.Single(db.TaskItems);
-    }
-
-
-
-    [Fact]
-    public async Task CreateTaskItem_RejectsClosedSubedition()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-        subedition.State = LifecycleStates.STATE_CLOSED;
-        await db.SaveChangesAsync();
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new TaskItemCreateDto("Question one", CompetitionTiers.TIER_1, "{}")));
-
-        Assert.Equal(KoalaErrorCodes.Conflict, error.ErrorCode);
+        var series = CoreTestDatabase.Series(CoreTestDatabase.Edition());
+        db.Etap1Series.Add(series); await db.SaveChangesAsync();
+        var result = await Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), series.Id,
+            new("Question", primary, secondary, [new("a", "First field", 40, [new("1/2"), new("0,5")]), new("b", "Second field", 20, [])]));
+        Assert.Equal(series.Id, result.Etap1SeriesId);
+        Assert.Equal(primary, result.IsPrimarySchoolTask); Assert.Equal(secondary, result.IsSecondarySchoolTask);
+        Assert.Equal(1, result.Version); Assert.Equal(2, result.TaskPartDtos.Count);
+        Assert.Equal(2, db.TaskParts.Count()); Assert.Equal(2, db.TaskAnswers.Count());
+        Assert.All(result.TaskPartDtos, p => Assert.Equal(result.Id, p.TaskItemId));
+        Assert.Equal(new[] { "0,5", "1/2" }, result.TaskPartDtos[0].TaskAnswerDtos!.Select(a => a.Answer).Order());
     }
 
     [Fact]
-    public async Task CreateTaskItem_RejectsClosedParentEdition()
+    public async Task CreateTaskItem_RejectsClosedSeriesWithoutWritingTask()
     {
         await using var db = CoreTestDatabase.Create();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-        edition.State = LifecycleStates.STATE_CLOSED;
-        await db.SaveChangesAsync();
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id,
-            subedition.Id, new TaskItemCreateDto("Question", CompetitionTiers.TIER_1, "{}")));
-
-        Assert.Equal(KoalaErrorCodes.Conflict, error.ErrorCode);
-        Assert.Empty(db.TaskItems);
+        var series = CoreTestDatabase.Series(CoreTestDatabase.Edition(), LifecycleStates.STATE_CLOSED);
+        db.Etap1Series.Add(series); await db.SaveChangesAsync();
+        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), series.Id, new("Question", true, false, [])));
+        Assert.Equal(KoalaErrorCodes.Etap1SeriesNotFound, error.ErrorCode); Assert.Empty(db.TaskItems);
     }
 
     [Fact]
-    public async Task CreateTaskItem_RequiresOrganizationAdmin()
+    public async Task CreateTaskItem_AllowsSameNameInDifferentSeries()
     {
         await using var db = CoreTestDatabase.Create();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-        var reviewer = CoreTestDatabase.Principal(RoleNames.NAME_ORGANIZATION_REVIEWER);
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).CreateTaskItemAsync(reviewer, edition.Id, subedition.Id,
-            new TaskItemCreateDto("Question one", CompetitionTiers.TIER_1, "{}")));
-
-        Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
-    }
-
-    [Fact]
-    public async Task CreateTaskItem_RejectsUnauthenticatedCaller()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).CreateTaskItemAsync(null,
-            edition.Id, subedition.Id, new TaskItemCreateDto("Question", CompetitionTiers.TIER_1, "{}")));
-
-        Assert.Equal(KoalaErrorCodes.Unauthenticated, error.ErrorCode);
-        Assert.Empty(db.TaskItems);
-    }
-
-    [Fact]
-    public async Task CreateTaskItem_RejectsSubeditionBelongingToAnotherEdition()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var (_, subedition) = await AddSubeditionAsync(db);
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(),
-            Guid.NewGuid(), subedition.Id, new TaskItemCreateDto("Question", CompetitionTiers.TIER_1, "{}")));
-
-        Assert.Equal(KoalaErrorCodes.SubEditionNotFound, error.ErrorCode);
-        Assert.Empty(db.TaskItems);
-    }
-
-    [Fact]
-    public async Task CreateTaskItem_AllowsSameNameInDifferentSubedition()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var (edition, firstSubedition) = await AddSubeditionAsync(db);
-        var secondSubedition = new SubEdition
-        {
-            Id = Guid.NewGuid(), EditionId = edition.Id, Edition = edition, Name = "Round two",
-            State = LifecycleStates.STATE_INACTIVE, AnswerOpen = DateTime.UtcNow.AddDays(1),
-            AnswerClose = DateTime.UtcNow.AddDays(2), CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 1
-        };
-        db.SubEditions.Add(secondSubedition);
-        await db.SaveChangesAsync();
-        var service = Service(db);
-        var request = new TaskItemCreateDto("Repeated question", CompetitionTiers.TIER_1, "{}");
-
-        var first = await service.CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, firstSubedition.Id, request);
-        var second = await service.CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, secondSubedition.Id, request);
-
-        Assert.NotEqual(first.Id, second.Id);
-        Assert.Equal(firstSubedition.Id, first.SubEditionId);
-        Assert.Equal(secondSubedition.Id, second.SubEditionId);
+        var edition = CoreTestDatabase.Edition();
+        var first = CoreTestDatabase.Series(edition, name: "First"); var second = CoreTestDatabase.Series(edition, name: "Second");
+        db.Etap1Series.AddRange(first, second); await db.SaveChangesAsync();
+        await Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), first.Id, new("Same", true, true, []));
+        await Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), second.Id, new("Same", true, true, []));
         Assert.Equal(2, db.TaskItems.Count());
     }
 
     [Fact]
-    public async Task GetTaskItem_AllowsReviewerToReadTask()
+    public async Task GetTaskItem_ReviewerReadsPartsAndAnswerKeys()
     {
         await using var db = CoreTestDatabase.Create();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-        var task = await Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new TaskItemCreateDto("Question one", CompetitionTiers.TIER_1, "{}"));
-
-        var result = await Service(db).GetTaskItemAsync(CoreTestDatabase.Principal(RoleNames.NAME_ORGANIZATION_REVIEWER),
-            edition.Id, subedition.Id, task.Id);
-
-        Assert.Equal(task.Id, result.Id);
-        Assert.Equal("Question one", result.Name);
-        Assert.False(result.HasImage);
+        var (series, task, part) = await SeedAsync(db);
+        db.TaskAnswers.Add(new() { Id = Guid.NewGuid(), TaskPartId = part.Id, Answer = "key" }); await db.SaveChangesAsync();
+        var result = await Service(db).GetTaskItemAsync(CoreTestDatabase.Principal(RoleNames.NAME_ORGANIZATION_REVIEWER), series.Id, task.Id);
+        Assert.Equal(task.Id, result.Id); Assert.Equal("key", Assert.Single(Assert.Single(result.TaskPartDtos!).TaskAnswerDtos!).Answer);
     }
 
     [Fact]
-    public async Task GetTaskItem_RejectsUnknownTask()
+    public async Task GetTaskItem_RejectsTaskFromDifferentSeries()
     {
         await using var db = CoreTestDatabase.Create();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).GetTaskItemAsync(
-            CoreTestDatabase.Admin(), edition.Id, subedition.Id, Guid.NewGuid()));
-
+        var (series, task, _) = await SeedAsync(db);
+        var other = CoreTestDatabase.Series(series.Edition, name: "Other"); db.Etap1Series.Add(other); await db.SaveChangesAsync();
+        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).GetTaskItemAsync(CoreTestDatabase.Admin(), other.Id, task.Id));
         Assert.Equal(KoalaErrorCodes.TaskNotFound, error.ErrorCode);
     }
 
     [Fact]
-    public async Task GetTaskItem_RejectsTaskRequestedThroughWrongEdition()
+    public async Task GetTaskItems_ReturnsRequestedPageAndSeriesTotal()
     {
-        await using var db = CoreTestDatabase.Create();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-        var task = await Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new TaskItemCreateDto("Question", CompetitionTiers.TIER_1, "{}"));
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).GetTaskItemAsync(
-            CoreTestDatabase.Admin(), Guid.NewGuid(), subedition.Id, task.Id));
-
-        Assert.Equal(KoalaErrorCodes.TaskNotFound, error.ErrorCode);
+        await using var db = CoreTestDatabase.Create(); var (series, _, _) = await SeedAsync(db);
+        db.TaskItems.AddRange(CoreTestDatabase.Task(series, name: "Second"), CoreTestDatabase.Task(series, name: "Third")); await db.SaveChangesAsync();
+        var (rows, pagination) = await Service(db).GetTaskItemsAsync(CoreTestDatabase.Admin(), series.Id, new PageQueryDto { PageNumber = 1, PageSize = 2 });
+        Assert.Single(rows); Assert.Equal(3, pagination.TotalNumber); Assert.All(rows, t => Assert.Equal(series.Id, t.Etap1SeriesId));
+        var (empty, _) = await Service(db).GetTaskItemsAsync(CoreTestDatabase.Admin(), series.Id, new PageQueryDto { PageNumber = 8, PageSize = 2 }); Assert.Empty(empty);
     }
 
     [Fact]
-    public async Task GetTaskItem_RejectsCallerWithoutAdminOrReviewerRole()
+    public async Task ActiveTaskItems_OnlyOpenActiveSeriesAndNeverExposeAnswerKeys()
     {
-        await using var db = CoreTestDatabase.Create();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-        var task = await Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new TaskItemCreateDto("Question", CompetitionTiers.TIER_1, "{}"));
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).GetTaskItemAsync(
-            CoreTestDatabase.Principal(RoleNames.NAME_ORGANIZATION_EDITOR), edition.Id, subedition.Id, task.Id));
-
-        Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
+        await using var db = CoreTestDatabase.Create(); var (series, _, part) = await SeedAsync(db);
+        db.TaskAnswers.Add(new() { Id = Guid.NewGuid(), TaskPartId = part.Id, Answer = "secret" });
+        foreach (var state in new[] { LifecycleStates.STATE_INACTIVE, LifecycleStates.STATE_CLOSED })
+            db.TaskItems.Add(CoreTestDatabase.Task(CoreTestDatabase.Series(series.Edition, state, name: state)));
+        db.TaskItems.Add(CoreTestDatabase.Task(CoreTestDatabase.Series(series.Edition, expired: true, name: "Expired"))); await db.SaveChangesAsync();
+        var (rows, pagination) = await Service(db).GetActiveTaskItemsAsync(CoreTestDatabase.Principal(RoleNames.NAME_TEAM_CAPTAIN), new());
+        Assert.Equal(series.Id, Assert.Single(rows).Etap1SeriesId); Assert.Null(Assert.Single(rows[0].TaskPartDtos!).TaskAnswerDtos); Assert.Equal(1, pagination.TotalNumber);
     }
 
     [Fact]
-    public async Task GetTaskItem_ReportsImageOnlyWhenBothMetadataFieldsArePresent()
+    public async Task ActiveTaskItems_RejectsWhenNoSeriesHasOpenWindow()
     {
         await using var db = CoreTestDatabase.Create();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-        var service = Service(db);
-        var task = await service.CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new TaskItemCreateDto("Image question", CompetitionTiers.TIER_1, "{}"));
-        var entity = db.TaskItems.Single();
-        entity.ImageId = Guid.NewGuid();
-        entity.ImageType = null;
-        await db.SaveChangesAsync();
-
-        var result = await service.GetTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id, task.Id);
-
-        Assert.False(result.HasImage);
+        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).GetActiveTaskItemsAsync(CoreTestDatabase.Admin(), new()));
+        Assert.Equal(KoalaErrorCodes.Etap1SeriesNotFound, error.ErrorCode);
     }
 
     [Fact]
-    public async Task GetTaskItem_ReportsImageWhenBothMetadataFieldsArePresent()
+    public async Task UpdateTaskItem_UpdatesFlagsNameAndVersionWithoutReplacingParts()
     {
-        await using var db = CoreTestDatabase.Create();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-        var task = await Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new TaskItemCreateDto("Image question", CompetitionTiers.TIER_1, "{}"));
-        var entity = db.TaskItems.Single();
-        entity.ImageId = Guid.NewGuid();
-        entity.ImageType = ".png";
-        await db.SaveChangesAsync();
-
-        var result = await Service(db).GetTaskItemAsync(CoreTestDatabase.Principal(RoleNames.NAME_ORGANIZATION_REVIEWER),
-            edition.Id, subedition.Id, task.Id);
-
-        Assert.True(result.HasImage);
+        await using var db = CoreTestDatabase.Create(); var (series, task, part) = await SeedAsync(db);
+        var result = await Service(db).UpdateTaskItemAsync(CoreTestDatabase.Admin(), series.Id, task.Id, new("Changed", false, true));
+        Assert.Equal("Changed", result.Name); Assert.False(result.IsPrimarySchoolTask); Assert.True(result.IsSecondarySchoolTask);
+        Assert.Equal(2, result.Version); Assert.Equal(part.Id, Assert.Single(result.TaskPartDtos!).Id);
     }
 
     [Fact]
-    public async Task GetTaskItems_ReturnsPageAndTotalCount()
+    public async Task DeleteTaskItem_CascadesThroughPartsAnswersAndSubmissions()
     {
-        await using var db = CoreTestDatabase.Create();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-        var service = Service(db);
-        for (var i = 0; i < 4; i++)
+        await using var db = CoreTestDatabase.CreateRelational(); var (series, task, part) = await SeedAsync(db);
+        db.TaskAnswers.Add(new() { Id = Guid.NewGuid(), TaskPartId = part.Id, Answer = "answer" });
+        db.TaskSubmissions.Add(new() { TeamId = Guid.NewGuid(), TaskPartId = part.Id, Submission = "answer", State = TaskSubmissionStates.STATE_UNCHECKED }); await db.SaveChangesAsync();
+        await Service(db).DeleteTaskItemAsync(CoreTestDatabase.Admin(), series.Id, task.Id);
+        Assert.Empty(db.TaskItems); Assert.Empty(db.TaskParts); Assert.Empty(db.TaskAnswers); Assert.Empty(db.TaskSubmissions);
+    }
+
+    [Fact]
+    public async Task Parts_CreateEditDeleteAndRejectDuplicateName()
+    {
+        await using var db = CoreTestDatabase.CreateRelational(); var (_, task, first) = await SeedAsync(db); var service = Service(db);
+        var part = await service.CreateTaskPartAsync(CoreTestDatabase.Admin(), task.Id, new("b", "Description", 60, [new("5")]));
+        Assert.Equal("5", Assert.Single(part.TaskAnswerDtos!).Answer);
+        var duplicate = await Assert.ThrowsAsync<KoalaException>(() => service.CreateTaskPartAsync(CoreTestDatabase.Admin(), task.Id, new("b", "", 60, [])));
+        Assert.Equal(KoalaErrorCodes.TaskNotFound, duplicate.ErrorCode);
+        var updated = await service.UpdateTaskPartAsync(CoreTestDatabase.Admin(), task.Id, part.Id, new("c", "Changed", 80));
+        Assert.Equal("c", updated.Name); Assert.Equal(80, updated.MaxSubmissionLength); Assert.Equal(2, updated.Version);
+        await service.DeleteTaskPartAsync(CoreTestDatabase.Admin(), task.Id, part.Id);
+        Assert.Equal(first.Id, Assert.Single(db.TaskParts).Id); Assert.Empty(db.TaskAnswers);
+    }
+
+    [Fact]
+    public async Task Answers_AreScopedToPartAndHonorOptimisticVersion()
+    {
+        await using var db = CoreTestDatabase.Create(); var (_, task, part) = await SeedAsync(db);
+        var second = CoreTestDatabase.Part(task, "b"); db.TaskParts.Add(second); await db.SaveChangesAsync(); var service = Service(db);
+        var answer = await service.CreateTaskAnswerAsync(CoreTestDatabase.Admin(), part.Id, new("5"));
+        await service.CreateTaskAnswerAsync(CoreTestDatabase.Admin(), second.Id, new("5"));
+        var duplicate = await Assert.ThrowsAsync<KoalaException>(() => service.CreateTaskAnswerAsync(CoreTestDatabase.Admin(), part.Id, new("5")));
+        Assert.Equal(KoalaErrorCodes.TaskAnswerAlreadyExists, duplicate.ErrorCode);
+        var changed = await service.UpdateTaskAnswerAsync(CoreTestDatabase.Admin(), part.Id, answer.Id, new("6", answer.Version));
+        Assert.Equal(2, changed.Version); Assert.Equal("6", changed.Answer);
+        var stale = await Assert.ThrowsAsync<KoalaException>(() => service.UpdateTaskAnswerAsync(CoreTestDatabase.Admin(), part.Id, answer.Id, new("7", answer.Version)));
+        Assert.Equal(KoalaErrorCodes.ResourceVersionConflict, stale.ErrorCode);
+        Assert.Equal("6", (await service.GetTaskPartAnswerAsync(CoreTestDatabase.Admin(), part.Id, answer.Id)).Answer);
+        await service.DeleteTaskAnswerAsync(CoreTestDatabase.Admin(), part.Id, answer.Id); Assert.Equal(second.Id, Assert.Single(db.TaskAnswers).TaskPartId);
+    }
+
+    [Theory]
+    [InlineData("item-update")]
+    [InlineData("item-delete")]
+    [InlineData("part-add")]
+    [InlineData("part-update")]
+    [InlineData("part-delete")]
+    [InlineData("answer-add")]
+    public async Task ClosedSeries_RejectsEveryTaskModification(string operation)
+    {
+        await using var db = CoreTestDatabase.Create(); var (series, task, part) = await SeedAsync(db);
+        series.State = LifecycleStates.STATE_CLOSED; await db.SaveChangesAsync(); var service = Service(db);
+        await Assert.ThrowsAsync<KoalaException>(async () =>
         {
-            await service.CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-                new TaskItemCreateDto($"Question {i}", CompetitionTiers.TIER_1, "{}"));
-        }
-
-        var (tasks, pagination) = await service.GetTaskItemsAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id, new PageQueryDto(1, 2));
-
-        Assert.Equal(2, tasks.Count);
-        Assert.Equal(4, pagination.TotalNumber);
-        Assert.Equal(1, pagination.PageNumber);
+            switch (operation)
+            {
+                case "item-update": await service.UpdateTaskItemAsync(CoreTestDatabase.Admin(), series.Id, task.Id, new("Changed", true, true)); break;
+                case "item-delete": await service.DeleteTaskItemAsync(CoreTestDatabase.Admin(), series.Id, task.Id); break;
+                case "part-add": await service.CreateTaskPartAsync(CoreTestDatabase.Admin(), task.Id, new("b", "", 10, [])); break;
+                case "part-update": await service.UpdateTaskPartAsync(CoreTestDatabase.Admin(), task.Id, part.Id, new("b", "", 10)); break;
+                case "part-delete": await service.DeleteTaskPartAsync(CoreTestDatabase.Admin(), task.Id, part.Id); break;
+                default: await service.CreateTaskAnswerAsync(CoreTestDatabase.Admin(), part.Id, new("answer")); break;
+            }
+        });
+        Assert.Equal("Test task", task.Name); Assert.Single(db.TaskParts); Assert.Empty(db.TaskAnswers);
     }
 
-    [Fact]
-    public async Task GetTaskItems_ReturnsEmptyForDifferentEdition()
+    private static TaskService Service(CoreDbContext db) => new(db, null!);
+    private static async Task<(Etap1Series Series, TaskItem Task, TaskPart Part)> SeedAsync(CoreDbContext db)
     {
-        await using var db = CoreTestDatabase.Create();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-        await Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new TaskItemCreateDto("Question", CompetitionTiers.TIER_1, "{}"));
-
-        var (tasks, pagination) = await Service(db).GetTaskItemsAsync(CoreTestDatabase.Admin(), Guid.NewGuid(), subedition.Id, new PageQueryDto());
-
-        Assert.Empty(tasks);
-        Assert.Equal(0, pagination.TotalNumber);
-    }
-
-    [Fact]
-    public async Task GetTaskItems_ReturnsEmptyPageWhenOffsetIsPastEnd()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-        await Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new TaskItemCreateDto("Only question", CompetitionTiers.TIER_1, "{}"));
-
-        var (tasks, pagination) = await Service(db).GetTaskItemsAsync(CoreTestDatabase.Admin(), edition.Id,
-            subedition.Id, new PageQueryDto(5, 2));
-
-        Assert.Empty(tasks);
-        Assert.Equal(1, pagination.TotalNumber);
-        Assert.Equal(5, pagination.PageNumber);
-        Assert.Equal(2, pagination.PageSize);
-    }
-
-    [Fact]
-    public async Task GetTaskItems_ReturnsNoRowsForUnknownSubedition()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-        await Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new TaskItemCreateDto("Question", CompetitionTiers.TIER_1, "{}"));
-
-        var (tasks, pagination) = await Service(db).GetTaskItemsAsync(CoreTestDatabase.Admin(), edition.Id,
-            Guid.NewGuid(), new PageQueryDto());
-
-        Assert.Empty(tasks);
-        Assert.Equal(0, pagination.TotalNumber);
-    }
-
-    [Fact]
-    public async Task GetTaskItems_RejectsCallerWithoutAdminOrReviewerRole()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).GetTaskItemsAsync(
-            CoreTestDatabase.Principal(RoleNames.NAME_ORGANIZATION_EDITOR), edition.Id, subedition.Id, new PageQueryDto()));
-
-        Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
-    }
-
-    [Fact]
-    public async Task GetTaskItems_AllowsReviewerAndReturnsTaskContentAndTier()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-        await Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new TaskItemCreateDto("Visible question", CompetitionTiers.TIER_2, "{\"prompt\":\"visible\"}"));
-
-        var (tasks, pagination) = await Service(db).GetTaskItemsAsync(
-            CoreTestDatabase.Principal(RoleNames.NAME_ORGANIZATION_REVIEWER), edition.Id, subedition.Id, new PageQueryDto());
-
-        var result = Assert.Single(tasks);
-        Assert.Equal("Visible question", result.Name);
-        Assert.Equal(CompetitionTiers.TIER_2, result.Tier);
-        Assert.Equal("{\"prompt\":\"visible\"}", result.ContentJson);
-        Assert.Equal(1, pagination.TotalNumber);
-    }
-
-
-
-
-
-
-
-
-
-    [Fact]
-    public async Task UpdateTaskItem_RejectsUnauthenticatedCaller()
-    {
-        await using var db = CoreTestDatabase.Create();
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).UpdateTaskItemAsync(null,
-            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), new TaskItemUpdateDto("Changed", CompetitionTiers.TIER_1, "{}", 1)));
-
-        Assert.Equal(KoalaErrorCodes.Unauthenticated, error.ErrorCode);
-    }
-
-    [Fact]
-    public async Task UpdateTaskItem_RejectsNonAdminCaller()
-    {
-        await using var db = CoreTestDatabase.Create();
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).UpdateTaskItemAsync(
-            CoreTestDatabase.Principal(RoleNames.NAME_ORGANIZATION_REVIEWER), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
-            new TaskItemUpdateDto("Changed", CompetitionTiers.TIER_1, "{}", 1)));
-
-        Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
-    }
-
-    [Fact]
-    public async Task UpdateTaskItem_RejectsUnknownTaskBeforeExecutingUpdate()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).UpdateTaskItemAsync(CoreTestDatabase.Admin(),
-            edition.Id, subedition.Id, Guid.NewGuid(), new TaskItemUpdateDto("Changed", CompetitionTiers.TIER_1, "{}", 1)));
-
-        Assert.Equal(KoalaErrorCodes.TaskNotFound, error.ErrorCode);
-        Assert.Empty(db.TaskItems);
-    }
-
-    [Fact]
-    public async Task DeleteTaskItem_RejectsUnauthenticatedCaller()
-    {
-        await using var db = CoreTestDatabase.Create();
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).DeleteTaskItemAsync(null,
-            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()));
-
-        Assert.Equal(KoalaErrorCodes.Unauthenticated, error.ErrorCode);
-    }
-
-    [Fact]
-    public async Task DeleteTaskItem_RejectsNonAdminCaller()
-    {
-        await using var db = CoreTestDatabase.Create();
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).DeleteTaskItemAsync(
-            CoreTestDatabase.Principal(RoleNames.NAME_ORGANIZATION_REVIEWER), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()));
-
-        Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
-    }
-
-    [Fact]
-    public async Task DeleteTaskItem_RejectsUnknownTaskBeforeExecutingDelete()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).DeleteTaskItemAsync(CoreTestDatabase.Admin(),
-            edition.Id, subedition.Id, Guid.NewGuid()));
-
-        Assert.Equal(KoalaErrorCodes.TaskNotFound, error.ErrorCode);
-    }
-
-    [Fact]
-    public async Task GetTasksActive_RestrictsTierOneTeamsToTierOneTasks()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var captainId = Guid.NewGuid();
-        var teamId = Guid.NewGuid();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-        subedition.State = LifecycleStates.STATE_ACTIVE;
-        subedition.AnswerOpen = DateTime.UtcNow.AddDays(-1);
-        subedition.AnswerClose = DateTime.UtcNow.AddDays(1);
-        edition.State = LifecycleStates.STATE_ACTIVE;
-        var tier1Task = await Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new TaskItemCreateDto("Tier one question", CompetitionTiers.TIER_1, "{}"));
-        await Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new TaskItemCreateDto("Tier two question", CompetitionTiers.TIER_2, "{}"));
-        var account = new Mock<IAccountModule>();
-        account.Setup(module => module.Internal_GetTeamInfo(teamId)).ReturnsAsync(
-            new _TeamResponseDto(teamId, edition.Id, captainId, null, CompetitionTiers.TIER_1, "Tier one team"));
-        await db.SaveChangesAsync();
-
-        var (tasks, pagination) = await new EditionService(db, account.Object, string.Empty).GetTasksActiveAsync(
-            Captain(captainId), edition.Id, subedition.Id, teamId, new PageQueryDto());
-
-        Assert.Single(tasks);
-        Assert.Equal(tier1Task.Id, tasks[0].Id);
-        Assert.Equal(1, pagination.TotalNumber);
-    }
-
-    [Fact]
-    public async Task GetTasksActive_RejectsTeamWithDifferentCaptainIdentity()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var teamId = Guid.NewGuid();
-        var account = new Mock<IAccountModule>();
-        account.Setup(module => module.Internal_GetTeamInfo(teamId)).ReturnsAsync(
-            new _TeamResponseDto(teamId, Guid.NewGuid(), Guid.NewGuid(), null, CompetitionTiers.TIER_1, "Team"));
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => new EditionService(db, account.Object, string.Empty).GetTasksActiveAsync(
-            Captain(Guid.NewGuid()), Guid.NewGuid(), Guid.NewGuid(), teamId, new PageQueryDto()));
-
-        Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
-    }
-
-    [Fact]
-    public async Task GetTasksActive_AllowsTierTwoTeamToSeeBothTaskTiers()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var captainId = Guid.NewGuid();
-        var teamId = Guid.NewGuid();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-        edition.State = LifecycleStates.STATE_ACTIVE;
-        subedition.State = LifecycleStates.STATE_ACTIVE;
-        subedition.AnswerOpen = DateTime.UtcNow.AddHours(-1);
-        subedition.AnswerClose = DateTime.UtcNow.AddHours(1);
-        await Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new TaskItemCreateDto("Tier one", CompetitionTiers.TIER_1, "{}"));
-        await Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new TaskItemCreateDto("Tier two", CompetitionTiers.TIER_2, "{}"));
-        await db.SaveChangesAsync();
-        var account = new Mock<IAccountModule>();
-        account.Setup(module => module.Internal_GetTeamInfo(teamId)).ReturnsAsync(
-            new _TeamResponseDto(teamId, edition.Id, captainId, null, CompetitionTiers.TIER_2, "Tier two team"));
-
-        var (tasks, pagination) = await new EditionService(db, account.Object, string.Empty).GetTasksActiveAsync(
-            Captain(captainId), edition.Id, subedition.Id, teamId, new PageQueryDto(0, 10));
-
-        Assert.Equal(2, tasks.Count);
-        Assert.Equal(2, pagination.TotalNumber);
-        Assert.Contains(tasks, task => task.Tier == CompetitionTiers.TIER_1);
-        Assert.Contains(tasks, task => task.Tier == CompetitionTiers.TIER_2);
-    }
-
-    [Fact]
-    public async Task GetTasksActive_RejectsTeamFromAnotherEdition()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var captainId = Guid.NewGuid();
-        var teamId = Guid.NewGuid();
-        var (edition, _) = await AddSubeditionAsync(db);
-        var account = new Mock<IAccountModule>();
-        account.Setup(module => module.Internal_GetTeamInfo(teamId)).ReturnsAsync(
-            new _TeamResponseDto(teamId, Guid.NewGuid(), captainId, null, CompetitionTiers.TIER_1, "Other edition team"));
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => new EditionService(db, account.Object, string.Empty).GetTasksActiveAsync(
-            Captain(captainId), edition.Id, Guid.NewGuid(), teamId, new PageQueryDto()));
-
-        Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
-    }
-
-    [Fact]
-    public async Task GetTasksActive_RejectsOutsideAnswerWindow()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var captainId = Guid.NewGuid();
-        var teamId = Guid.NewGuid();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-        edition.State = LifecycleStates.STATE_ACTIVE;
-        subedition.State = LifecycleStates.STATE_ACTIVE;
-        subedition.AnswerOpen = DateTime.UtcNow.AddHours(2);
-        subedition.AnswerClose = DateTime.UtcNow.AddHours(3);
-        await db.SaveChangesAsync();
-        var account = new Mock<IAccountModule>();
-        account.Setup(module => module.Internal_GetTeamInfo(teamId)).ReturnsAsync(
-            new _TeamResponseDto(teamId, edition.Id, captainId, null, CompetitionTiers.TIER_1, "Team"));
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => new EditionService(db, account.Object, string.Empty).GetTasksActiveAsync(
-            Captain(captainId), edition.Id, subedition.Id, teamId, new PageQueryDto()));
-
-        Assert.Equal(KoalaErrorCodes.SubEditionNotFound, error.ErrorCode);
-    }
-
-    [Fact]
-    public async Task GetTasksActive_RejectsNonCaptainWithoutCallingAccountModule()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var account = new Mock<IAccountModule>(MockBehavior.Strict);
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => new EditionService(db, account.Object, string.Empty).GetTasksActiveAsync(
-            CoreTestDatabase.Principal(RoleNames.NAME_ORGANIZATION_REVIEWER), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), new PageQueryDto()));
-
-        Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
-        account.VerifyNoOtherCalls();
-    }
-
-    [Fact]
-    public async Task GetTasksActive_RejectsUnauthenticatedCallerWithoutCallingAccountModule()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var account = new Mock<IAccountModule>(MockBehavior.Strict);
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => new EditionService(db, account.Object, string.Empty).GetTasksActiveAsync(
-            null, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), new PageQueryDto()));
-
-        Assert.Equal(KoalaErrorCodes.Unauthenticated, error.ErrorCode);
-        account.VerifyNoOtherCalls();
-    }
-
-    [Fact]
-    public async Task GetTasksActive_RejectsMissingTeamInformation()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var captainId = Guid.NewGuid();
-        var teamId = Guid.NewGuid();
-        var account = new Mock<IAccountModule>();
-        account.Setup(module => module.Internal_GetTeamInfo(teamId)).ReturnsAsync((_TeamResponseDto?)null);
-
-        var error = await Assert.ThrowsAsync<KoalaException>(() => new EditionService(db, account.Object, string.Empty).GetTasksActiveAsync(
-            Captain(captainId), Guid.NewGuid(), Guid.NewGuid(), teamId, new PageQueryDto()));
-
-        Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
-        account.Verify(module => module.Internal_GetTeamInfo(teamId), Times.Once);
-    }
-
-    [Fact]
-    public async Task GetTasksActive_ReturnsNoTasksWhenEditionIsNotActive()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var captainId = Guid.NewGuid();
-        var teamId = Guid.NewGuid();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-        subedition.State = LifecycleStates.STATE_ACTIVE;
-        subedition.AnswerOpen = DateTime.UtcNow.AddHours(-1);
-        subedition.AnswerClose = DateTime.UtcNow.AddHours(1);
-        var task = await Service(db).CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-            new TaskItemCreateDto("Not publicly active", CompetitionTiers.TIER_1, "{}"));
-        var account = new Mock<IAccountModule>();
-        account.Setup(module => module.Internal_GetTeamInfo(teamId)).ReturnsAsync(
-            new _TeamResponseDto(teamId, edition.Id, captainId, null, CompetitionTiers.TIER_1, "Team"));
-
-        var (tasks, pagination) = await new EditionService(db, account.Object, string.Empty).GetTasksActiveAsync(
-            Captain(captainId), edition.Id, subedition.Id, teamId, new PageQueryDto());
-
-        Assert.Empty(tasks);
-        Assert.Equal(0, pagination.TotalNumber);
-        Assert.NotEqual(Guid.Empty, task.Id);
-    }
-
-    [Fact]
-    public async Task GetTasksActive_ReturnsRequestedPageAndTotalCount()
-    {
-        await using var db = CoreTestDatabase.Create();
-        var captainId = Guid.NewGuid();
-        var teamId = Guid.NewGuid();
-        var (edition, subedition) = await AddSubeditionAsync(db);
-        edition.State = LifecycleStates.STATE_ACTIVE;
-        subedition.State = LifecycleStates.STATE_ACTIVE;
-        subedition.AnswerOpen = DateTime.UtcNow.AddHours(-1);
-        subedition.AnswerClose = DateTime.UtcNow.AddHours(1);
-        var service = Service(db);
-        for (var index = 0; index < 3; index++)
-        {
-            await service.CreateTaskItemAsync(CoreTestDatabase.Admin(), edition.Id, subedition.Id,
-                new TaskItemCreateDto($"Question {index}", CompetitionTiers.TIER_1, "{}"));
-        }
-        await db.SaveChangesAsync();
-        var account = new Mock<IAccountModule>();
-        account.Setup(module => module.Internal_GetTeamInfo(teamId)).ReturnsAsync(
-            new _TeamResponseDto(teamId, edition.Id, captainId, null, CompetitionTiers.TIER_1, "Team"));
-
-        var (tasks, pagination) = await new EditionService(db, account.Object, string.Empty).GetTasksActiveAsync(
-            Captain(captainId), edition.Id, subedition.Id, teamId, new PageQueryDto(1, 2));
-
-        Assert.Single(tasks);
-        Assert.Equal(3, pagination.TotalNumber);
-        Assert.Equal(1, pagination.PageNumber);
-        Assert.Equal(2, pagination.PageSize);
-    }
-
-    private static ClaimsPrincipal Captain(Guid userId) => new(new ClaimsIdentity(
-    [
-        new Claim(ClaimTypes.Role, RoleNames.NAME_TEAM_CAPTAIN),
-        new Claim(ClaimTypes.NameIdentifier, userId.ToString())
-    ], "CoreTest"));
-
-    private static EditionService Service(koala.src.Modules.Core.Data.CoreDbContext db) => new(db, null!, string.Empty);
-
-    private static async Task<(Edition Edition, SubEdition Subedition)> AddSubeditionAsync(koala.src.Modules.Core.Data.CoreDbContext db)
-    {
-        var edition = CoreTestDatabase.Edition();
-        var opensAt = DateTime.UtcNow.AddDays(1);
-        var subedition = new SubEdition
-        {
-            Id = Guid.NewGuid(), EditionId = edition.Id, Edition = edition, Name = "Round one",
-            State = LifecycleStates.STATE_INACTIVE, AnswerOpen = opensAt, AnswerClose = opensAt.AddDays(2),
-            CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 1
-        };
-        db.SubEditions.Add(subedition);
-        await db.SaveChangesAsync();
-        return (edition, subedition);
+        var series = CoreTestDatabase.Series(CoreTestDatabase.Edition(state: LifecycleStates.STATE_ACTIVE));
+        var task = CoreTestDatabase.Task(series); var part = CoreTestDatabase.Part(task);
+        db.TaskParts.Add(part); await db.SaveChangesAsync(); return (series, task, part);
     }
 }

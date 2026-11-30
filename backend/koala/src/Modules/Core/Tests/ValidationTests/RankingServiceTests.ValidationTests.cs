@@ -1,142 +1,149 @@
-using koala.src.Modules.Core.Entities;
-using koala.src.Modules.Core;
+﻿using System.Security.Claims;
+using koala.src.Modules.Core.Dtos;
 using koala.src.Modules.Core.Services;
 using koala.src.Shared;
 using Xunit;
-using Moq;
-using koala.src.Shared.Account;
 
 namespace koala.src.Modules.Core.Tests.UnitTests;
 
 public partial class RankingServiceTests
 {
-
-        [Theory]
-        [InlineData("TIER_3")]
-        [InlineData("tier_1")]
-        [InlineData("Tier_2")]
-        public async Task GetRanking_RejectsUnknownTier(string tier)
+    [Theory]
+    [InlineData("generate")]
+    [InlineData("total")]
+    [InlineData("publishSeries")]
+    [InlineData("hideSeries")]
+    [InlineData("publishTotal")]
+    [InlineData("hideTotal")]
+    [InlineData("upsert")]
+    [InlineData("delete")]
+    public async Task RankingMutations_RequireAdminBeforeAccessingDatabase(string operation)
+    {
+        await using var db = CoreTestDatabase.Create();
+        var service = new RankingService(db, null!);
+        foreach (var caller in new ClaimsPrincipal?[] { null, CoreTestDatabase.Principal(RoleNames.NAME_ORGANIZATION_EDITOR), CoreTestDatabase.Principal(RoleNames.NAME_ORGANIZATION_REVIEWER) })
         {
-            await using var db = CoreTestDatabase.Create();
-
-            var error = await Assert.ThrowsAsync<KoalaException>(() => new RankingService(db, null!).GetRankingAsync(Guid.NewGuid(), tier, new PageQueryDto()));
-
-            Assert.Equal(KoalaErrorCodes.BadRequest, error.ErrorCode);
-        }
-
-        [Fact]
-        public async Task GenerateRanking_RejectsTeamWithUnknownTier()
-        {
-            await using var db = CoreTestDatabase.Create();
-            var edition = CoreTestDatabase.Edition(state: LifecycleStates.STATE_CLOSED);
-            var subedition = NewSubedition(edition);
-            db.SubEditions.Add(subedition);
-            await db.SaveChangesAsync();
-            var account = new Mock<IAccountModule>();
-            account.Setup(module => module.Internal_GetTeamsForEditionAsync(edition.Id)).ReturnsAsync(
-            [new _TeamResponseDto(Guid.NewGuid(), edition.Id, Guid.NewGuid(), null, "INVALID_TIER", "Invalid team")]);
-
-            var error = await Assert.ThrowsAsync<KoalaException>(() => new RankingService(db, account.Object)
-                .GenereteRankingFromSubEdtionAsync(CoreTestDatabase.Admin(), subedition.Id));
-
-            Assert.Equal(KoalaErrorCodes.Conflict, error.ErrorCode);
-        }
-
-        [Fact]
-        public async Task GenerateRanking_RejectsSubmissionWithoutFinalMatchingScores()
-        {
-            await using var db = CoreTestDatabase.Create();
-            var edition = CoreTestDatabase.Edition(state: LifecycleStates.STATE_CLOSED);
-            var subedition = NewSubedition(edition);
-            var task = NewTask(subedition, CompetitionTiers.TIER_1);
-            var submission = new TaskSubmission
+            var id = Guid.NewGuid();
+            var error = await Assert.ThrowsAsync<KoalaException>(() => operation switch
             {
-                TaskId = task.Id, TaskItem = task, TeamId = Guid.NewGuid(), Submission = "answer", State = "SUBMITTED",
-                Reviewer1Id = Guid.NewGuid(), Reviewer2Id = Guid.NewGuid(), Review1Score = true, Review2Score = false,
-                AutoReviewState = null, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 1
-            };
-            db.SubEditions.Add(subedition);
-            db.TaskSubmissions.Add(submission);
-            await db.SaveChangesAsync();
-
-            var error = await Assert.ThrowsAsync<KoalaException>(() => new RankingService(db, null!).GenereteRankingFromSubEdtionAsync(CoreTestDatabase.Admin(), subedition.Id));
-
-            Assert.Equal(KoalaErrorCodes.Conflict, error.ErrorCode);
+                "generate" => service.CreateRankingsFromEtap1SeriesAsync(caller!, id, id),
+                "total" => service.GenereteEditionTotalRanking(caller!, id),
+                "publishSeries" => service.MakeSeriesRankingPublicAsync(caller!, id),
+                "hideSeries" => service.MakeSeriesRankingNotPublicAsync(caller!, id),
+                "publishTotal" => service.MakeTotalRankingPublicAsync(caller!, id),
+                "hideTotal" => service.MakeTotalRankingNotPublicAsync(caller!, id),
+                "upsert" => service.UpsertRankingDataAsync(caller!, id, id, new("Team", false, 1, 1, null)),
+                _ => service.DeleteRankingDataAsync(caller!, id, id)
+            });
+            Assert.Equal(caller == null ? KoalaErrorCodes.Unauthenticated : KoalaErrorCodes.Forbidden, error.ErrorCode);
         }
+        Assert.Empty(db.RankingDatas);
+    }
 
-        [Theory]
-        [InlineData("missing-reviewer-one")]
-        [InlineData("missing-reviewer-two")]
-        [InlineData("same-reviewer-twice")]
-        [InlineData("missing-score-one")]
-        [InlineData("missing-score-two")]
-        [InlineData("scores-disagree")]
-        [InlineData("missing-final-score")]
-        public async Task GenerateRanking_RejectsEachIncompleteReviewState(string invalidState)
+    [Theory]
+    [InlineData("unassigned")]
+    [InlineData("one reviewer")]
+    [InlineData("same reviewer")]
+    [InlineData("missing score")]
+    [InlineData("conflict")]
+    public async Task GenerateSeries_RejectsIncompleteReviewsWithoutReplacingRows(string invalid)
+    {
+        await using var db = CoreTestDatabase.CreateRelational();
+        var edition = CoreTestDatabase.Edition();
+        var series = CoreTestDatabase.Series(edition, LifecycleStates.STATE_CLOSED, true);
+        var part = CoreTestDatabase.Part(CoreTestDatabase.Task(series));
+        var submission = Reviewed(part, Guid.NewGuid(), true);
+        switch (invalid)
         {
-            await using var db = CoreTestDatabase.Create();
-            var edition = CoreTestDatabase.Edition(state: LifecycleStates.STATE_CLOSED);
-            var subedition = NewSubedition(edition);
-            var task = NewTask(subedition, CompetitionTiers.TIER_1);
-            var reviewer1 = Guid.NewGuid();
-            var reviewer2 = Guid.NewGuid();
-            var submission = new TaskSubmission
-            {
-                TaskId = task.Id, TaskItem = task, TeamId = Guid.NewGuid(), Submission = "answer", State = "SUBMITTED",
-                Reviewer1Id = reviewer1, Reviewer2Id = reviewer2, Review1Score = true, Review2Score = true,
-                AutoReviewState = true, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 1
-            };
-            switch (invalidState)
-            {
-                case "missing-reviewer-one": submission.Reviewer1Id = null; break;
-                case "missing-reviewer-two": submission.Reviewer2Id = null; break;
-                case "same-reviewer-twice": submission.Reviewer2Id = reviewer1; break;
-                case "missing-score-one": submission.Review1Score = null; break;
-                case "missing-score-two": submission.Review2Score = null; break;
-                case "scores-disagree": submission.Review2Score = false; break;
-                case "missing-final-score": submission.AutoReviewState = null; break;
-            }
-            db.SubEditions.Add(subedition);
-            db.TaskSubmissions.Add(submission);
-            await db.SaveChangesAsync();
-
-            var error = await Assert.ThrowsAsync<KoalaException>(() => new RankingService(db, null!)
-                .GenereteRankingFromSubEdtionAsync(CoreTestDatabase.Admin(), subedition.Id));
-
-            Assert.Equal(KoalaErrorCodes.Conflict, error.ErrorCode);
-            Assert.Empty(db.Rankings);
+            case "unassigned": submission.Reviewer1Id = null; submission.Reviewer2Id = null; break;
+            case "one reviewer": submission.Reviewer2Id = null; break;
+            case "same reviewer": submission.Reviewer2Id = submission.Reviewer1Id; break;
+            case "missing score": submission.Review2Score = null; break;
+            case "conflict": submission.Review2Score = false; break;
         }
+        db.TaskSubmissions.Add(submission);
+        var preserved = Row(series.Tier1Ranking, "Manual", 1, 1);
+        db.RankingDatas.Add(preserved);
+        await db.SaveChangesAsync();
+        var error = await Assert.ThrowsAsync<KoalaException>(() => new RankingService(db, null!)
+            .CreateRankingsFromEtap1SeriesAsync(CoreTestDatabase.Admin(), edition.Id, series.Id));
+        Assert.Equal(KoalaErrorCodes.Conflict, error.ErrorCode);
+        Assert.Equal(preserved.Id, Assert.Single(db.RankingDatas).Id);
+    }
 
-        [Fact]
-        public async Task GenerateRanking_RejectsEditionWithoutTeams()
-        {
-            await using var db = CoreTestDatabase.Create();
-            var edition = CoreTestDatabase.Edition(state: LifecycleStates.STATE_CLOSED);
-            var subedition = NewSubedition(edition);
-            db.SubEditions.Add(subedition);
-            await db.SaveChangesAsync();
-            var account = new Mock<IAccountModule>();
-            account.Setup(module => module.Internal_GetTeamsForEditionAsync(edition.Id)).ReturnsAsync([]);
+    [Theory]
+    [InlineData(LifecycleStates.STATE_INACTIVE)]
+    [InlineData(LifecycleStates.STATE_ACTIVE)]
+    public async Task GenerateRankings_RequiresEveryRelevantSeriesClosed(string state)
+    {
+        await using var db = CoreTestDatabase.Create();
+        var series = CoreTestDatabase.Series(CoreTestDatabase.Edition(), state);
+        db.Etap1Series.Add(series);
+        await db.SaveChangesAsync();
+        var service = new RankingService(db, null!);
+        var seriesError = await Assert.ThrowsAsync<KoalaException>(() => service.CreateRankingsFromEtap1SeriesAsync(CoreTestDatabase.Admin(), series.EditionId, series.Id));
+        var totalError = await Assert.ThrowsAsync<KoalaException>(() => service.GenereteEditionTotalRanking(CoreTestDatabase.Admin(), series.EditionId));
+        Assert.Equal(KoalaErrorCodes.Conflict, seriesError.ErrorCode);
+        Assert.Equal(KoalaErrorCodes.Conflict, totalError.ErrorCode);
+    }
 
-            var error = await Assert.ThrowsAsync<KoalaException>(() => new RankingService(db, account.Object)
-                .GenereteRankingFromSubEdtionAsync(CoreTestDatabase.Admin(), subedition.Id));
+    [Theory]
+    [InlineData("noTeams")]
+    [InlineData("invalidTier")]
+    [InlineData("noParts")]
+    [InlineData("noPrimaryTasks")]
+    public async Task GenerateSeries_RejectsInvalidSourceData(string invalid)
+    {
+        await using var db = CoreTestDatabase.CreateRelational();
+        var edition = CoreTestDatabase.Edition();
+        var series = CoreTestDatabase.Series(edition, LifecycleStates.STATE_CLOSED, true);
+        var task = CoreTestDatabase.Task(series, primary: invalid != "noPrimaryTasks");
+        db.TaskItems.Add(task);
+        if (invalid != "noParts") db.TaskParts.Add(CoreTestDatabase.Part(task));
+        await db.SaveChangesAsync();
+        var teams = invalid == "noTeams" ? Array.Empty<koala.src.Shared.Account._TeamResponseDto>()
+            : new[] { Team(edition.Id, invalid == "invalidTier" ? "UNKNOWN" : CompetitionTiers.TIER_1, "Team") };
+        var error = await Assert.ThrowsAsync<KoalaException>(() => new RankingService(db, Accounts(edition.Id, teams).Object)
+            .CreateRankingsFromEtap1SeriesAsync(CoreTestDatabase.Admin(), edition.Id, series.Id));
+        Assert.Equal(invalid == "noPrimaryTasks" ? KoalaErrorCodes.TaskNotFound : KoalaErrorCodes.Conflict, error.ErrorCode);
+        Assert.Empty(db.RankingDatas);
+    }
 
-            Assert.Equal(KoalaErrorCodes.Conflict, error.ErrorCode);
-        }
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task ManualEdit_RequiresCurrentRowVersion(int? version)
+    {
+        await using var db = CoreTestDatabase.Create();
+        var ranking = CoreTestDatabase.Ranking();
+        var row = Row(ranking, "Original", 1, 2);
+        db.RankingDatas.Add(row);
+        await db.SaveChangesAsync();
+        var error = await Assert.ThrowsAsync<KoalaException>(() => new RankingService(db, null!).UpsertRankingDataAsync(
+            CoreTestDatabase.Admin(), ranking.RankingId, row.Id, new("Changed", true, 2, 2, version)));
+        Assert.Equal(version == null ? KoalaErrorCodes.BadRequest : KoalaErrorCodes.ResourceVersionConflict, error.ErrorCode);
+        Assert.Equal("Original", row.TeamName);
+        Assert.Equal(1, row.Version);
+    }
 
-        [Fact]
-        public async Task GenerateRanking_RejectsBeforeAnswerDeadlineForOpenEdition()
-        {
-            await using var db = CoreTestDatabase.Create();
-            var edition = CoreTestDatabase.Edition(state: LifecycleStates.STATE_ACTIVE);
-            var subedition = NewSubedition(edition);
-            subedition.AnswerClose = DateTime.UtcNow.AddDays(1);
-            db.SubEditions.Add(subedition);
-            await db.SaveChangesAsync();
-
-            var error = await Assert.ThrowsAsync<KoalaException>(() => new RankingService(db, null!).GenereteRankingFromSubEdtionAsync(
-                CoreTestDatabase.Admin(), subedition.Id));
-
-            Assert.Equal(KoalaErrorCodes.Conflict, error.ErrorCode);
-        }
+    [Fact]
+    public async Task PublicReads_RejectHiddenOrForeignRankingAndDeleteHonorsOwnership()
+    {
+        await using var db = CoreTestDatabase.Create();
+        var edition = CoreTestDatabase.Edition();
+        var series = CoreTestDatabase.Series(edition);
+        var row = Row(series.Tier1Ranking, "Team", 1, 1);
+        db.Etap1Series.Add(series);
+        db.RankingDatas.Add(row);
+        await db.SaveChangesAsync();
+        var service = new RankingService(db, null!);
+        var hidden = await Assert.ThrowsAsync<KoalaException>(() => service.GetEtap1SeriesRankingDataAsync(null!, series.Tier1RankingId, series.Id, new()));
+        var foreign = await Assert.ThrowsAsync<KoalaException>(() => service.GetEditionRankingDataAsync(CoreTestDatabase.Admin(), series.Tier1RankingId, edition.Id, new()));
+        var deletion = await Assert.ThrowsAsync<KoalaException>(() => service.DeleteRankingDataAsync(CoreTestDatabase.Admin(), series.Tier2RankingId, row.Id));
+        Assert.Equal(KoalaErrorCodes.RankingNotFound, hidden.ErrorCode);
+        Assert.Equal(KoalaErrorCodes.RankingNotFound, foreign.ErrorCode);
+        Assert.Equal(KoalaErrorCodes.RankingDataNotFound, deletion.ErrorCode);
+        Assert.Single(db.RankingDatas);
+    }
 }
