@@ -36,7 +36,7 @@ namespace koala.src.Modules.Cms.Controllers
 
         [Authorize]
         [HttpPut("{id}/file")]
-        public async Task<IActionResult> UpdateFile([FromRoute] Guid id, [FromBody] CreatePublicFileRequestDto requestDto)
+        public async Task<IActionResult> UpdateFile([FromRoute] Guid id, [FromForm] CreatePublicFileRequestDto requestDto)
         {
             var result = await _publicFileService.UpdateFileAsync(User,id, requestDto);
             return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<PublicFileDto>(true, DateTime.UtcNow, null, null, result));
