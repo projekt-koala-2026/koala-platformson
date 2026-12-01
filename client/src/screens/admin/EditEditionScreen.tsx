@@ -9,6 +9,7 @@ import type { ApiEdition, Edition } from "../../types/models";
 import { adaptEdition } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
+import { localTimeHint, parseLocalDateTime, toDateTimeLocal } from "../../utils/localDateTime";
 
 const EDITIONS_ENDPOINT = apiEndpoints.editions;
 
@@ -29,13 +30,6 @@ const sortEditions = (editions: Edition[]) =>
         (first, second) =>
             new Date(second.startDate).getTime() - new Date(first.startDate).getTime()
     );
-
-const toDateTimeLocal = (value: string) => {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "";
-    const offset = date.getTimezoneOffset() * 60_000;
-    return new Date(date.getTime() - offset).toISOString().slice(0, 16);
-};
 
 const EditEditionScreen = () => {
     const navigate = useNavigate();
@@ -114,9 +108,15 @@ const EditEditionScreen = () => {
     const save = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         const title = form.title.trim();
-        const registerOpen = new Date(form.teamRegisterOpen);
-        const registerClose = new Date(form.teamRegisterClose);
         setModalError("");
+        let registerOpen: Date, registerClose: Date;
+        try {
+            registerOpen = parseLocalDateTime(form.teamRegisterOpen, editingEdition?.startDate);
+            registerClose = parseLocalDateTime(form.teamRegisterClose, editingEdition?.endDate);
+        } catch (error) {
+            setModalError((error as Error).message);
+            return;
+        }
         if (!title || title.length > 200) {
             setModalError("Tytuł jest wymagany i może mieć maksymalnie 200 znaków.");
             return;
@@ -406,6 +406,7 @@ const EditEditionScreen = () => {
                 maxWidth="md"
             >
                 <form onSubmit={save} className="space-y-4">
+                    <p className="text-xs text-ink-secondary">{localTimeHint}</p>
                     {modalError && (
                         <p role="alert" className="rounded-xl border p-3 text-sm app-status-danger">
                             {modalError}
