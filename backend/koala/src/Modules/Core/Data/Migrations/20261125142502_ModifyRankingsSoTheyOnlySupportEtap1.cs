@@ -105,6 +105,68 @@ namespace koala.src.Modules.Core.Data.Migrations
                 nullable: false,
                 defaultValue: new Guid("00000000-0000-0000-0000-000000000000"));
 
+            // Seed distinct ranking rows for existing editions and series before
+            // creating the unique indexes and foreign keys that reference them.
+            migrationBuilder.Sql("""
+                WITH seeded AS MATERIALIZED (
+                    SELECT e.id,
+                           e.name,
+                           gen_random_uuid() AS tier1_id,
+                           gen_random_uuid() AS tier2_id
+                    FROM core.editions AS e
+                ), inserted AS (
+                    INSERT INTO core.rankings (ranking_id, name, created_at, updated_at, version)
+                    SELECT tier1_id, name || ' - ranking suma serii szkoły podstawowe', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1
+                    FROM seeded
+                    UNION ALL
+                    SELECT tier2_id, name || ' - ranking suma serii szkoły ponadpodstawowe', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1
+                    FROM seeded
+                    RETURNING ranking_id
+                )
+                UPDATE core.editions AS e
+                SET tier1_ranking_total_id = seeded.tier1_id,
+                    tier2_ranking_total_id = seeded.tier2_id
+                FROM seeded
+                WHERE e.id = seeded.id
+                  AND seeded.tier1_id IN (SELECT ranking_id FROM inserted)
+                  AND seeded.tier2_id IN (SELECT ranking_id FROM inserted);
+
+                WITH seeded AS MATERIALIZED (
+                    SELECT s.id,
+                           s.name,
+                           gen_random_uuid() AS tier1_id,
+                           gen_random_uuid() AS tier2_id
+                    FROM core.etap1series AS s
+                ), inserted AS (
+                    INSERT INTO core.rankings (ranking_id, name, created_at, updated_at, version)
+                    SELECT tier1_id, name || '- szkoły podstawowe', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1
+                    FROM seeded
+                    UNION ALL
+                    SELECT tier2_id, name || '- szkoły ponad podstawowe', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1
+                    FROM seeded
+                    RETURNING ranking_id
+                )
+                UPDATE core.etap1series AS s
+                SET tier1_ranking_id = seeded.tier1_id,
+                    tier2_ranking_id = seeded.tier2_id
+                FROM seeded
+                WHERE s.id = seeded.id
+                  AND seeded.tier1_id IN (SELECT ranking_id FROM inserted)
+                  AND seeded.tier2_id IN (SELECT ranking_id FROM inserted);
+                """);
+
+            migrationBuilder.AddCheckConstraint(
+                name: "CK_etap1series_distinct_rankings",
+                schema: "core",
+                table: "etap1series",
+                sql: "tier1_ranking_id <> tier2_ranking_id");
+
+            migrationBuilder.AddCheckConstraint(
+                name: "CK_editions_distinct_total_rankings",
+                schema: "core",
+                table: "editions",
+                sql: "tier1_ranking_total_id <> tier2_ranking_total_id");
+
             migrationBuilder.CreateIndex(
                 name: "IX_etap1series_tier1_ranking_id",
                 schema: "core",
@@ -119,12 +181,6 @@ namespace koala.src.Modules.Core.Data.Migrations
                 column: "tier2_ranking_id",
                 unique: true);
 
-            migrationBuilder.AddCheckConstraint(
-                name: "CK_etap1series_distinct_rankings",
-                schema: "core",
-                table: "etap1series",
-                sql: "tier1_ranking_id <> tier2_ranking_id");
-
             migrationBuilder.CreateIndex(
                 name: "IX_editions_tier1_ranking_total_id",
                 schema: "core",
@@ -138,12 +194,6 @@ namespace koala.src.Modules.Core.Data.Migrations
                 table: "editions",
                 column: "tier2_ranking_total_id",
                 unique: true);
-
-            migrationBuilder.AddCheckConstraint(
-                name: "CK_editions_distinct_total_rankings",
-                schema: "core",
-                table: "editions",
-                sql: "tier1_ranking_total_id <> tier2_ranking_total_id");
 
             migrationBuilder.AddForeignKey(
                 name: "FK_editions_rankings_tier1_ranking_total_id",
