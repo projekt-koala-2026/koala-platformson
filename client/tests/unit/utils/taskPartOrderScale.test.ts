@@ -42,4 +42,19 @@ describe("sortTaskParts for large task sets", () => {
         expect(result[result.length - 1]?.name).toBe("czesc 1500");
         expect(sortTaskParts(null)).toEqual([]);
     });
+
+    it("sorts labels naturally despite surrounding whitespace and case", () => {
+        const input = ["  Punkt 100 ", "punkt 9", "PUNKT 12", " Punkt 2"].map((name, index) => ({
+            ...parts(1)[0],
+            id: `label-${index}`,
+            name,
+        }));
+
+        expect(sortTaskParts(input).map(({ name }) => name)).toEqual([
+            " Punkt 2",
+            "punkt 9",
+            "PUNKT 12",
+            "  Punkt 100 ",
+        ]);
+    });
 });

@@ -47,4 +47,31 @@ describe("static page problem data", () => {
             })
         ).toEqual({});
     });
+
+    it("parses a large legacy serialized body as well as the current object field", () => {
+        const editions = Object.fromEntries(
+            Array.from({ length: 240 }, (_, index) => [
+                `legacy-${index}`,
+                {
+                    Stage: [
+                        {
+                            id: `file-${index}`,
+                            title: `Legacy mock ${index}`,
+                            url: `/files/${index}.pdf`,
+                        },
+                    ],
+                },
+            ])
+        );
+        const adapted = staticPageProblems({
+            id: "legacy-page",
+            name: "TASKS_PAGE",
+            contentJson: JSON.stringify({ body_pl: JSON.stringify(editions) }),
+            updatedAt: "2026-01-01T00:00:00Z",
+            version: 1,
+        });
+
+        expect(Object.keys(adapted)).toHaveLength(240);
+        expect(adapted["legacy-239"]?.Stage?.[0]?.title).toBe("Legacy mock 239");
+    });
 });
