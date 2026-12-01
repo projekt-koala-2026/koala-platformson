@@ -8,6 +8,29 @@ namespace koala.src.Modules.Cms.Tests.UnitTests;
 
 public class PostServiceTests
 {
+    [Theory]
+    [InlineData("  SPOTKANIE  ")]
+    [InlineData("wewnetrzna")]
+    public async Task GetPosts_SearchesTitleAndNameBeforePagination(string search)
+    {
+        await using var db = await CmsTestDatabase.CreateSeededAsync();
+        var records = db.Posts.ToList();
+        for (var index = 0; index < records.Count; index++)
+        {
+            records[index].Name = "Wewnetrzna " + index;
+            records[index].ContentJson = "{\"title_pl\":\"Spotkanie konkursowe\"}";
+        }
+        await db.SaveChangesAsync();
+        var service = CreateService(db);
+        var principal = CmsTestPrincipal.Authenticated(roles: [RoleNames.NAME_ORGANIZATION_ADMIN]);
+        var (items, pagination) = await service.GetPostsAsync(principal, new PageQueryDto(1, 1), new PostQueryDto(null, null, null, search));
+        Assert.Single(items);
+        Assert.Equal(records.Count, pagination.TotalNumber);
+        var (missing, emptyPagination) = await service.GetPostsAsync(principal, new PageQueryDto(0, 10), new PostQueryDto(null, null, null, "nonexistent"));
+        Assert.Empty(missing);
+        Assert.Equal(0, emptyPagination.TotalNumber);
+    }
+
     [Fact]
     public async Task GetPosts_SortsNewestFirstBeforePagination()
     {

@@ -4,13 +4,14 @@ import { FaEdit, FaExternalLinkAlt, FaPlus, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
+import ImagePicker from "../../components/ImagePicker";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
 import SelectListbox from "../../components/SelectListbox";
 import type { ApiSponsor, Sponsor, SponsorType } from "../../types/models";
 import { adaptSponsor } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
-import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
+import { apiListRequestResult, apiRequestResult, resolveApiAssetUrl } from "../../utils/apiFetcher";
 import { sponsorTypeOptions } from "../../utils/sponsorTypes";
 
 interface SponsorForm {
@@ -48,6 +49,7 @@ const EditSponsorInfo = () => {
     const [modal, setModal] = useState<"create" | Sponsor | null>(null);
     const [form, setForm] = useState<SponsorForm>(emptyForm);
     const [saving, setSaving] = useState(false);
+    const [showImagePicker, setShowImagePicker] = useState(false);
     const [pendingId, setPendingId] = useState<string | null>(null);
     const [feedback, setFeedback] = useState<{ tone: "success" | "error"; message: string } | null>(
         null
@@ -351,7 +353,7 @@ const EditSponsorInfo = () => {
                 )}
             </main>
             <Modal
-                isOpen={modal !== null}
+                isOpen={modal !== null && !showImagePicker}
                 onClose={closeModal}
                 title={modal === "create" ? "Dodaj sponsora" : "Edytuj sponsora"}
                 maxWidth="lg"
@@ -412,6 +414,14 @@ const EditSponsorInfo = () => {
                     <p className="text-xs text-ink-muted">
                         Bez logo wyświetlimy nazwę. Bez adresu strony wpis nie będzie odnośnikiem.
                     </p>
+                    <button
+                        type="button"
+                        onClick={() => setShowImagePicker(true)}
+                        disabled={saving}
+                        className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-brand-text hover:bg-brand-soft"
+                    >
+                        Wybierz logo z biblioteki
+                    </button>
                     {form.logoUrl && isHttpUrl(form.logoUrl) && (
                         <div className="grid min-h-28 place-items-center rounded-xl border border-line bg-canvas p-4">
                             <img
@@ -468,6 +478,24 @@ const EditSponsorInfo = () => {
                         />
                     </div>
                 </form>
+            </Modal>
+            <Modal
+                isOpen={showImagePicker}
+                onClose={() => setShowImagePicker(false)}
+                title="Wybierz logo z biblioteki"
+                maxWidth="xl"
+            >
+                <ImagePicker
+                    navigate={navigate}
+                    onSelect={(image) => {
+                        const logoUrl = new URL(
+                            resolveApiAssetUrl(image.filePath),
+                            window.location.origin
+                        ).href;
+                        setForm((value) => ({ ...value, logoUrl }));
+                        setShowImagePicker(false);
+                    }}
+                />
             </Modal>
         </>
     );

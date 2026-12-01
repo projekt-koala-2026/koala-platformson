@@ -30,6 +30,40 @@ const post = (i: number) => ({
     version: 1,
 });
 
+it("wyszukuje przez API na wszystkich stronach i wraca do pierwszej strony wyników", async () => {
+    const requests: URLSearchParams[] = [];
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.editions}`, ({ request }) =>
+            HttpResponse.json({
+                data: new URL(request.url).searchParams.getAll("States").includes("ACTIVE")
+                    ? [edition]
+                    : [],
+            })
+        ),
+        http.get(`${apiUrl}${apiEndpoints.posts}`, ({ request }) => {
+            const params = new URL(request.url).searchParams;
+            requests.push(params);
+            return HttpResponse.json({
+                data: [post(params.get("Search") ? 42 : Number(params.get("PageNumber")))],
+                pagination: {
+                    pageNumber: Number(params.get("PageNumber")),
+                    pageSize: 10,
+                    totalNumber: params.get("Search") ? 1 : 21,
+                },
+            });
+        })
+    );
+    const { user } = renderWithRouter(<EditPostScreen />);
+    await user.click(await screen.findByRole("button", { name: "Wpisy (21)" }));
+    await user.click(screen.getByRole("button", { name: "Następna" }));
+    await screen.findByRole("heading", { name: "Tytuł 1" });
+    await user.type(screen.getByRole("searchbox", { name: "Wyszukaj wpis" }), "Spotkanie");
+    await screen.findByRole("heading", { name: "Tytuł 42" });
+    expect(requests[requests.length - 1]?.get("Search")).toBe("Spotkanie");
+    expect(requests[requests.length - 1]?.get("PageNumber")).toBe("0");
+    expect(screen.getByRole("button", { name: "Następna" })).toBeDisabled();
+});
+
 it("pobiera tylko wybraną stronę wpisów i zachowuje formularz przy zmianie strony", async () => {
     const requests: number[] = [];
     server.use(

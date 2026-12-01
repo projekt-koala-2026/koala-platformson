@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import Button from "../../components/Button";
 import PublicHeader from "../../components/PublicHeader";
@@ -19,7 +19,7 @@ const fieldClass =
     "mt-2 w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink-heading shadow-sm outline-none transition focus:border-brand-focus focus:ring-2 focus:ring-brand-muted disabled:cursor-not-allowed disabled:bg-surface-muted";
 
 type RegistrationRole = "TEAM_CAPTAIN" | "TEAM_GUARDIAN";
-type Mode = "login" | "register";
+type Mode = "login" | "register" | "registration-sent";
 
 const LoginScreen = () => {
     const navigate = useNavigate();
@@ -30,7 +30,7 @@ const LoginScreen = () => {
     const [registerEmail, setRegisterEmail] = useState("");
     const [registrationRole, setRegistrationRole] = useState<RegistrationRole>("TEAM_CAPTAIN");
     const [error, setError] = useState("");
-    const [notice, setNotice] = useState("");
+    const headingRef = useRef<HTMLHeadingElement>(null);
     const [submitting, setSubmitting] = useState(false);
 
     useEffect(() => {
@@ -38,17 +38,19 @@ const LoginScreen = () => {
         if (destination) navigate(destination, { replace: true });
     }, [navigate]);
 
+    useEffect(() => {
+        if (mode === "registration-sent") headingRef.current?.focus();
+    }, [mode]);
+
     const switchMode = (nextMode: Mode) => {
         setMode(nextMode);
         setError("");
-        setNotice("");
     };
 
     const login = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (submitting) return;
         setError("");
-        setNotice("");
         setSubmitting(true);
         startLoading();
         try {
@@ -84,7 +86,6 @@ const LoginScreen = () => {
         if (submitting) return;
         const normalizedEmail = registerEmail.trim().toLowerCase();
         setError("");
-        setNotice("");
         if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
             setError("Podaj prawidłowy adres e-mail.");
             return;
@@ -116,8 +117,7 @@ const LoginScreen = () => {
             setPassword("");
             setRegisterEmail("");
             setRegistrationRole("TEAM_CAPTAIN");
-            setMode("login");
-            setNotice("Wysłaliśmy wiadomość z linkiem umożliwiającym dokończenie rejestracji.");
+            setMode("registration-sent");
         } finally {
             setSubmitting(false);
             stopLoading();
@@ -132,13 +132,23 @@ const LoginScreen = () => {
                     <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
                         Konto uczestnika
                     </p>
-                    <h1 className="mt-2 text-2xl font-bold text-ink-heading">
-                        {mode === "register" ? "Utwórz konto" : "Zaloguj się"}
+                    <h1
+                        ref={headingRef}
+                        tabIndex={-1}
+                        className="mt-2 text-2xl font-bold text-ink-heading"
+                    >
+                        {mode === "registration-sent"
+                            ? "Sprawdź pocztę"
+                            : mode === "register"
+                              ? "Utwórz konto"
+                              : "Zaloguj się"}
                     </h1>
                     <p className="mt-2 text-sm text-ink-muted">
-                        {mode === "register"
-                            ? "Rejestracja jest dostępna dla kapitanów i opiekunów drużyn podczas aktywnej edycji konkursu."
-                            : "Użyj loginu lub adresu e-mail przypisanego do konta."}
+                        {mode === "registration-sent"
+                            ? "Aby dokończyć rejestrację, otwórz link otrzymany w wiadomości e-mail."
+                            : mode === "register"
+                              ? "Rejestracja jest dostępna dla kapitanów i opiekunów drużyn podczas aktywnej edycji konkursu."
+                              : "Użyj loginu lub adresu e-mail przypisanego do konta."}
                     </p>
 
                     {error && (
@@ -149,16 +159,28 @@ const LoginScreen = () => {
                             {error}
                         </p>
                     )}
-                    {notice && (
-                        <p
-                            role="status"
-                            className="mt-5 rounded-xl border p-3 text-sm app-status-success"
-                        >
-                            {notice}
-                        </p>
-                    )}
-
-                    {mode === "login" ? (
+                    {mode === "registration-sent" ? (
+                        <div className="mt-6 space-y-4">
+                            <p
+                                role="status"
+                                className="app-status-success rounded-xl border p-4 text-sm"
+                            >
+                                Wysłaliśmy link rejestracyjny na adres:
+                                <strong className="mt-1 block [overflow-wrap:anywhere]">
+                                    {email}
+                                </strong>
+                            </p>
+                            <p className="text-sm text-ink-secondary">
+                                Jeśli wiadomość nie dotarła, sprawdź folder spam lub poczekaj kilka
+                                minut. Zalogowanie będzie możliwe po dokończeniu rejestracji.
+                            </p>
+                            <Button
+                                text="Wróć do logowania"
+                                onClick={() => switchMode("login")}
+                                className="w-full"
+                            />
+                        </div>
+                    ) : mode === "login" ? (
                         <form onSubmit={login} className="mt-6 space-y-4">
                             <label className="block text-sm font-medium text-ink">
                                 Login lub e-mail

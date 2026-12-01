@@ -25,6 +25,35 @@ const sponsor = (id: string, type?: string, isVisible = true) => ({
     }),
 });
 
+it("wybiera logo z biblioteki i zachowuje dane edytowanego sponsora", async () => {
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.sponsors}`, () =>
+            HttpResponse.json({ data: [sponsor("a")] })
+        ),
+        http.get(`${apiUrl}${apiEndpoints.publicFiles}`, () =>
+            HttpResponse.json({
+                data: [
+                    {
+                        id: "logo",
+                        name: "Logo fundacji",
+                        path: "logo.png",
+                        type: ".png",
+                        version: 1,
+                    },
+                ],
+            })
+        )
+    );
+    const { user } = renderWithRouter(<EditSponsorInfo />);
+    await user.click(await screen.findByRole("button", { name: /Edytuj/ }));
+    await user.click(screen.getByRole("button", { name: "Wybierz logo z biblioteki" }));
+    await user.click(await screen.findByRole("button", { name: /Logo fundacji/ }));
+    expect(screen.getByLabelText("Adres logo (opcjonalnie)")).toHaveValue(
+        new URL(`${apiUrl}/api/koala/content/logo.png`, window.location.origin).href
+    );
+    expect(screen.getByRole("textbox", { name: /Nazwa/ })).toHaveValue("Firma a");
+});
+
 it("klasyfikuje stare wpisy i nieznany typ jako sponsorów", () => {
     expect(adaptSponsor(sponsor("a")).type).toBe("sponsor");
     expect(adaptSponsor(sponsor("a", "unknown")).type).toBe("sponsor");

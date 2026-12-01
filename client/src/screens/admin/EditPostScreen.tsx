@@ -38,6 +38,8 @@ const EditPostScreen = () => {
     const [postsLoading, setPostsLoading] = useState(true);
     const [postsError, setPostsError] = useState(false);
     const [postsRevision, setPostsRevision] = useState(0);
+    const [searchInput, setSearchInput] = useState("");
+    const [postsSearch, setPostsSearch] = useState("");
     const [postNames, setPostNames] = useState<Record<string, string>>({});
     const [postVersions, setPostVersions] = useState<Record<string, number>>({});
     const [editions, setEditions] = useState<Edition[]>([]);
@@ -89,9 +91,19 @@ const EditPostScreen = () => {
     }, [navigate]);
 
     useEffect(() => {
+        const timer = window.setTimeout(() => {
+            if (searchInput.trim() === postsSearch) return;
+            setPostsLoading(true);
+            setPostsSearch(searchInput.trim());
+            setPostsPage(0);
+        }, 300);
+        return () => window.clearTimeout(timer);
+    }, [searchInput, postsSearch]);
+
+    useEffect(() => {
         let active = true;
         void apiRequestResult<ApiPost[]>(
-            `${POSTS_ENDPOINT}?PageNumber=${postsPage}&PageSize=${POSTS_PAGE_SIZE}`,
+            `${POSTS_ENDPOINT}?PageNumber=${postsPage}&PageSize=${POSTS_PAGE_SIZE}&Search=${encodeURIComponent(postsSearch)}`,
             null,
             "GET",
             navigate
@@ -118,7 +130,7 @@ const EditPostScreen = () => {
         return () => {
             active = false;
         };
-    }, [navigate, postsPage, postsRevision]);
+    }, [navigate, postsPage, postsRevision, postsSearch]);
 
     const refreshPosts = (page = postsPage) => {
         setPostsLoading(true);
@@ -538,6 +550,18 @@ const EditPostScreen = () => {
                                 ))}
                             </div>
 
+                            {sidePanel === "posts" && (
+                                <label className="mb-4 block text-sm font-medium text-ink">
+                                    Wyszukaj wpis
+                                    <input
+                                        type="search"
+                                        value={searchInput}
+                                        onChange={(event) => setSearchInput(event.target.value)}
+                                        placeholder="Tytuł lub nazwa robocza…"
+                                        className="mt-2 w-full rounded-xl border border-line bg-surface px-3 py-2 text-ink-heading"
+                                    />
+                                </label>
+                            )}
                             {sidePanel === "preview" ? (
                                 <article className="max-h-[70dvh] overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6 xl:max-h-[calc(100dvh-10rem)]">
                                     <p className="text-xs font-semibold uppercase tracking-wide text-brand-text">
@@ -579,7 +603,9 @@ const EditPostScreen = () => {
                                 </div>
                             ) : posts.length === 0 ? (
                                 <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-ink-muted">
-                                    Brak wpisów.
+                                    {postsSearch
+                                        ? "Brak wpisów pasujących do wyszukiwania."
+                                        : "Brak wpisów."}
                                 </div>
                             ) : (
                                 <div
