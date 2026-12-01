@@ -139,4 +139,57 @@ describe("apiRequestResult", () => {
         );
         expect(result).toMatchObject({ data: null, status: 500 });
     });
+
+    it("retains custom filters while collecting all pages of a larger list", async () => {
+        const requestedPages: number[] = [];
+        server.use(
+            http.get(editionsUrl, ({ request }) => {
+                const url = new URL(request.url);
+                requestedPages.push(Number(url.searchParams.get("PageNumber")));
+                expect(url.searchParams.get("PageSize")).toBe("2");
+                expect(url.searchParams.get("Search")).toBe("mock edition");
+                expect(url.searchParams.getAll("States")).toEqual(["ACTIVE", "CLOSED"]);
+                const page = Number(url.searchParams.get("PageNumber"));
+                const data = page === 0 ? [{ id: "ed-1" }, { id: "ed-2" }] : [{ id: "ed-3" }];
+                return HttpResponse.json({
+                    data,
+                    pagination: { pageNumber: page, pageSize: 2, totalNumber: 3 },
+                });
+            })
+        );
+
+        const result = await apiListRequestResult<{ id: string }>(
+            `${apiEndpoints.editions}?PageSize=2&Search=mock+edition&States=ACTIVE&States=CLOSED`,
+            null,
+            "GET"
+        );
+
+        expect(result.data?.map(({ id }) => id)).toEqual(["ed-1", "ed-2", "ed-3"]);
+        expect(requestedPages).toEqual([0, 1]);
+    });
+
+    it("returns true for a successful no-content write response", async () => {
+        server.use(http.delete(editionsUrl, () => new HttpResponse(null, { status: 204 })));
+
+        const result = await apiRequestResult<boolean>(apiEndpoints.editions, null, "DELETE");
+
+        expect(result).toEqual({ data: true, status: 204 });
+    });
+
+    it("falls back to the HTTP status when an error response is not JSON", async () => {
+        server.use(
+            http.get(
+                editionsUrl,
+                () =>
+                    new HttpResponse("upstream failure", {
+                        status: 502,
+                        headers: { "content-type": "text/plain" },
+                    })
+            )
+        );
+
+        const result = await apiRequestResult(apiEndpoints.editions, null, "GET");
+
+        expect(result).toMatchObject({ data: null, status: 502, error: { message: "HTTP 502" } });
+    });
 });
