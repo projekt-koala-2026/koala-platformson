@@ -1,337 +1,407 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import type { ApiCompetitionTask, ApiSubedition, ApiTeam } from "../types/models";
+import type {
+    ApiEdition,
+    ApiSubedition,
+    ApiTaskItem,
+    ApiTaskPartSubmission,
+    ApiTeam,
+} from "../types/models";
 import { apiEndpoints, firstPage } from "../utils/apiEndpoints";
-import { apiListRequestResult, apiRequestResult } from "../utils/apiFetcher";
-import { decodeMultipleChoice, encodeMultipleChoice } from "../utils/competitionAnswers";
-import MarkdownRenderer from "./MarkdownRenderer";
+import { apiListRequestResult, apiRequestResult, apiUrl } from "../utils/apiFetcher";
+import { sortTaskParts } from "../utils/taskPartOrder";
+import Button from "./Button";
+import Modal from "./Modal";
+import RecordDates from "./RecordDates";
+import SelectListbox from "./SelectListbox";
 
-type Submission = { submission: string; version: number };
-type TaskContent = { body_pl?: string; answer_type?: string; [key: string]: unknown };
-const inputClass =
-    "mt-2 w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink-heading outline-none focus:border-brand-focus focus:ring-2 focus:ring-brand-muted";
-
+type Draft = {
+    value: string;
+    savedValue: string;
+    version: number;
+    loaded: boolean;
+    error: string;
+    saved: boolean;
+};
+type Selection = { kind: "series" | "task"; id: string };
 export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
     const navigate = useNavigate();
-    const [subeditions, setSubeditions] = useState<ApiSubedition[]>([]);
-    const [subeditionId, setSubeditionId] = useState("");
-    const [tasks, setTasks] = useState<ApiCompetitionTask[]>([]);
-    const [task, setTask] = useState<ApiCompetitionTask | null>(null);
-    const [submission, setSubmission] = useState<Submission | null>(null);
-    const [answer, setAnswer] = useState("");
+    const [edition, setEdition] = useState<ApiEdition | null>(null);
+    const [series, setSeries] = useState<ApiSubedition[]>([]);
+    const [seriesId, setSeriesId] = useState("");
+    const [tasks, setTasks] = useState<ApiTaskItem[]>([]);
+    const [taskId, setTaskId] = useState("");
+    const [drafts, setDrafts] = useState<Record<string, Draft>>({});
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState("");
-
-    useEffect(() => {
-        let active = true;
-        setLoading(true);
-        setSubeditions([]);
-        setSubeditionId("");
-        setTasks([]);
-        setTask(null);
-        void apiListRequestResult<ApiSubedition>(
-            `${apiEndpoints.subeditions(team.editionId)}?${firstPage}`,
-            null,
-            "GET",
-            navigate
-        ).then(({ data }) => {
-            if (!active) return;
-            const available = (data ?? []).filter((item) => item.state === "ACTIVE");
-            setSubeditions(available);
-            setSubeditionId(available[0]?.id ?? "");
-            if (!data) setMessage("Nie udało się pobrać etapów.");
-            setLoading(false);
-        });
-        return () => {
-            active = false;
-        };
-    }, [team.editionId, navigate]);
-
-    useEffect(() => {
-        if (!subeditionId) {
-            setTasks([]);
-            setTask(null);
-            return;
-        }
-        let active = true;
-        setLoading(true);
-        setTasks([]);
-        setTask(null);
-        setMessage("");
-        void apiListRequestResult<ApiCompetitionTask>(
-            `${apiEndpoints.activeTeamTasks(team.editionId, subeditionId, team.id)}?${firstPage}`,
-            null,
-            "GET",
-            navigate
-        ).then(({ data, error }) => {
-            if (!active) return;
-            setTasks(data ?? []);
-            if (!data)
-                setMessage(error?.message ?? "Zadania są dostępne tylko w wyznaczonym czasie.");
-            setLoading(false);
-        });
-        return () => {
-            active = false;
-        };
-    }, [team.editionId, team.id, subeditionId, navigate]);
-
-    useEffect(() => {
-        if (!task || !subeditionId) {
-            setSubmission(null);
-            setAnswer("");
-            return;
-        }
-        let active = true;
-        setSubmission(null);
-        setAnswer("");
-        setMessage("");
-        void apiRequestResult<Submission>(
-            apiEndpoints.teamTaskSubmission(task.id, team.id, subeditionId),
-            null,
-            "GET",
-            navigate
-        ).then((answerResult) => {
-            if (!active) return;
-            if (answerResult.data) {
-                setSubmission(answerResult.data);
-                setAnswer(answerResult.data.submission ?? "");
-            }
-        });
-        return () => {
-            active = false;
-        };
-    }, [task?.id, subeditionId, team.editionId, team.id, navigate]);
-
-    const content = useMemo<TaskContent>(() => {
-        try {
-            return JSON.parse(task?.contentJson ?? "{}") as TaskContent;
-        } catch {
-            return {};
-        }
-    }, [task?.contentJson]);
-    const answerType = (content.answer_type ?? "open").toLowerCase();
-    const isMultipleChoice = answerType === "multiple_choice";
-    const selectedOptions = useMemo(
-        () => (isMultipleChoice ? (decodeMultipleChoice(answer) ?? []) : []),
-        [answer, isMultipleChoice]
+    const [pendingSelection, setPendingSelection] = useState<Selection | null>(null);
+    const [now, setNow] = useState(() => Date.now());
+    const hasUnsavedChanges = Object.values(drafts).some(
+        (draft) => draft.loaded && draft.value !== draft.savedValue
     );
-    const options = useMemo(() => {
-        const raw = content.options ?? content.choices ?? content.answers;
-        if (Array.isArray(raw))
-            return raw.map((item, index) =>
-                typeof item === "string"
-                    ? { value: item, label: item }
-                    : {
-                          value: String(
-                              (item as Record<string, unknown>).value ??
-                                  (item as Record<string, unknown>).id ??
-                                  String.fromCharCode(65 + index)
-                          ),
-                          label: String(
-                              (item as Record<string, unknown>).label ??
-                                  (item as Record<string, unknown>).text ??
-                                  (item as Record<string, unknown>).value ??
-                                  String.fromCharCode(65 + index)
-                          ),
-                      }
-            );
-        if (answerType === "true_false" || answerType === "boolean" || answerType === "tf")
-            return [
-                { value: "true", label: "Prawda" },
-                { value: "false", label: "Fałsz" },
-            ];
-        if (["abcd", "single_choice", "choice", "multiple_choice"].includes(answerType))
-            return ["A", "B", "C", "D"].map((x) => ({ value: x, label: x }));
-        return [];
-    }, [content, answerType]);
-
-    const save = async (event: FormEvent) => {
-        event.preventDefault();
+    useEffect(() => {
+        if (!hasUnsavedChanges) return;
+        const preventUnload = (event: BeforeUnloadEvent) => {
+            event.preventDefault();
+            event.returnValue = "";
+        };
+        window.addEventListener("beforeunload", preventUnload);
+        return () => window.removeEventListener("beforeunload", preventUnload);
+    }, [hasUnsavedChanges]);
+    useEffect(() => {
+        const timer = setInterval(() => setNow(Date.now()), 1000);
+        return () => clearInterval(timer);
+    }, []);
+    useEffect(() => {
+        let active = true;
+        setLoading(true);
+        setMessage("");
+        setSeries([]);
+        setTasks([]);
+        setSeriesId("");
+        setTaskId("");
+        setEdition(null);
+        void Promise.all([
+            apiListRequestResult<ApiEdition>(
+                `${apiEndpoints.editions}?${firstPage}&States=ACTIVE&States=INACTIVE&States=CLOSED`,
+                null,
+                "GET",
+                navigate
+            ),
+            apiListRequestResult<ApiSubedition>(
+                `${apiEndpoints.subeditions(team.editionId)}?${firstPage}`,
+                null,
+                "GET",
+                navigate
+            ),
+            apiListRequestResult<ApiTaskItem>(
+                `${apiEndpoints.activeTaskItems}?${firstPage}`,
+                null,
+                "GET",
+                navigate
+            ),
+        ]).then(([editionResult, seriesResult, taskResult]) => {
+            if (!active) return;
+            const ownEdition = editionResult.data?.find((item) => item.id === team.editionId);
+            setEdition(ownEdition ?? null);
+            if (
+                !seriesResult.data ||
+                (!taskResult.data && taskResult.status !== 404) ||
+                !ownEdition
+            )
+                setMessage(
+                    "Nie udało się pobrać formularzy odpowiedzi. Odśwież stronę, aby spróbować ponownie."
+                );
+            else {
+                const available = seriesResult.data.filter(
+                    (s) =>
+                        ownEdition.state === "ACTIVE" &&
+                        s.state === "ACTIVE" &&
+                        Date.parse(s.answerOpen) <= Date.now() &&
+                        Date.parse(s.answerClose) > Date.now()
+                );
+                setSeries(available);
+                setSeriesId(available[0]?.id ?? "");
+                if (!taskResult.data && available.length)
+                    setMessage(
+                        "Nie udało się pobrać zadań dostępnej serii. Odśwież stronę, aby spróbować ponownie."
+                    );
+                setTasks(
+                    (taskResult.data ?? []).filter(
+                        (t) =>
+                            available.some((s) => s.id === t.etap1SeriesId) &&
+                            (t.isPrimarySchoolTask ||
+                                (team.tier === "TIER_2" && t.isSecondarySchoolTask))
+                    )
+                );
+            }
+            setLoading(false);
+        });
+        return () => {
+            active = false;
+        };
+    }, [team.id, team.editionId, team.tier, navigate]);
+    const availableSeries = series.filter((s) => Date.parse(s.answerClose) > now);
+    const selectedSeries = availableSeries.find((s) => s.id === seriesId);
+    const visibleTasks = selectedSeries ? tasks.filter((t) => t.etap1SeriesId === seriesId) : [];
+    const task = visibleTasks.find((t) => t.id === taskId) ?? visibleTasks[0];
+    useEffect(() => {
+        let active = true;
+        setDrafts({});
+        if (!task || !selectedSeries) return;
+        for (const part of task.taskPartDtos ?? []) {
+            void apiRequestResult<ApiTaskPartSubmission>(
+                apiEndpoints.teamTaskSubmission(part.id, team.id, selectedSeries.id),
+                null,
+                "GET",
+                navigate
+            ).then((result) => {
+                if (!active) return;
+                const loaded = result.data !== null || result.status === 404;
+                setDrafts((current) => ({
+                    ...current,
+                    [part.id]: {
+                        value: result.data?.submission ?? "",
+                        savedValue: result.data?.submission ?? "",
+                        version: result.data?.version ?? 0,
+                        loaded,
+                        saved: result.data !== null,
+                        error: loaded
+                            ? ""
+                            : (result.error?.message ??
+                              "Nie udało się pobrać odpowiedzi. Odśwież stronę przed zapisem."),
+                    },
+                }));
+            });
+        }
+        return () => {
+            active = false;
+        };
+    }, [task, selectedSeries, team.id, navigate]);
+    const save = async (partId: string) => {
+        const draft = drafts[partId];
+        const part = task?.taskPartDtos?.find((p) => p.id === partId);
         if (
-            !task ||
-            !subeditionId ||
-            !answer.trim() ||
-            (isMultipleChoice && selectedOptions.length === 0)
+            busy ||
+            !draft?.loaded ||
+            !selectedSeries ||
+            !part ||
+            now >= Date.parse(selectedSeries.answerClose)
         )
             return;
+        if (!draft.value.trim() || draft.value.length > part.maxSubmissionLength) {
+            setDrafts((current) => ({
+                ...current,
+                [partId]: { ...draft, error: "Wpisz odpowiedź mieszczącą się w limicie znaków." },
+            }));
+            return;
+        }
         setBusy(true);
-        setMessage("");
-        const result = await apiRequestResult<Submission>(
-            apiEndpoints.teamTaskSubmission(task.id, team.id, subeditionId),
-            { submission: answer.trim(), version: submission?.version ?? 0 },
+        const result = await apiRequestResult<ApiTaskPartSubmission>(
+            apiEndpoints.teamTaskSubmission(partId, team.id, selectedSeries.id),
+            { submission: draft.value, version: draft.version },
             "PUT",
             navigate
         );
-        if (result.data) {
-            setSubmission(result.data);
-            setAnswer(result.data.submission);
-            setMessage("Odpowiedź została zapisana.");
-        } else setMessage(result.error?.message ?? "Nie udało się zapisać odpowiedzi.");
+        if (result.data)
+            setDrafts((current) => ({
+                ...current,
+                [partId]: {
+                    value: result.data!.submission,
+                    savedValue: result.data!.submission,
+                    version: result.data!.version,
+                    loaded: true,
+                    saved: true,
+                    error: "",
+                },
+            }));
+        else
+            setDrafts((current) => ({
+                ...current,
+                [partId]: {
+                    ...draft,
+                    error:
+                        result.status === 409
+                            ? "Odpowiedź zmieniono w innym oknie. Skopiuj swoją treść i odśwież stronę przed ponownym zapisem."
+                            : (result.error?.message ??
+                              "Nie udało się zapisać odpowiedzi. Twoja treść pozostała w formularzu."),
+                },
+            }));
         setBusy(false);
     };
-
+    const applySelection = ({ kind, id }: Selection) => {
+        if (kind === "series") {
+            setSeriesId(id);
+            setTaskId("");
+        } else setTaskId(id);
+        setPendingSelection(null);
+    };
+    const requestSelection = (selection: Selection) => {
+        if (selection.id === (selection.kind === "series" ? seriesId : task?.id)) return;
+        if (hasUnsavedChanges) setPendingSelection(selection);
+        else applySelection(selection);
+    };
+    const fileAvailable =
+        edition?.hasTaskFile &&
+        edition.state !== "CLOSED" &&
+        Date.parse(edition.taskFileTimeWindowOpen ?? "") <= now &&
+        Date.parse(edition.taskFileTimeWindowClose ?? "") > now;
     return (
-        <section
-            className="mb-8 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-7"
-            aria-labelledby="captain-tasks-heading"
-        >
-            <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                    <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
-                        Panel gracza
-                    </p>
-                    <h2
-                        id="captain-tasks-heading"
-                        className="mt-1 text-2xl font-bold text-ink-heading"
-                    >
-                        Zadania drużyny
-                    </h2>
-                    <p className="mt-2 text-sm text-ink-secondary">
-                        Wybierz etap, aby zobaczyć zadania dostępne dla drużyny {team.name}.
-                    </p>
-                </div>
-                <label className="min-w-56 text-sm font-medium text-ink">
-                    Etap
-                    <select
-                        className={inputClass}
-                        value={subeditionId}
-                        onChange={(e) => setSubeditionId(e.target.value)}
-                        disabled={loading || !subeditions.length}
-                    >
-                        <option value="">{loading ? "Ładowanie…" : "Wybierz etap"}</option>
-                        {subeditions.map((s) => (
-                            <option value={s.id} key={s.id}>
-                                {s.name}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-            </div>
+        <div className="space-y-6">
+            {fileAvailable && (
+                <a
+                    className="inline-flex items-center rounded-xl border border-brand-border bg-brand-soft px-4 py-2.5 text-sm font-semibold text-brand-text hover:bg-brand-muted"
+                    href={`${apiUrl}${apiEndpoints.editionTaskFile(team.editionId)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                >
+                    Otwórz plik z zadaniami (PDF)
+                </a>
+            )}
             {message && (
-                <p className="app-status-info mt-4 rounded-xl border p-3 text-sm" role="status">
+                <p role="alert" className="app-status-danger rounded-xl border p-4">
                     {message}
                 </p>
             )}
-            <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(13rem,0.7fr)_minmax(0,1.3fr)]">
-                <div>
-                    <h3 className="mb-2 text-sm font-semibold text-ink-heading">Lista zadań</h3>
-                    {loading ? (
-                        <p className="text-sm text-ink-muted">Ładowanie zadań…</p>
-                    ) : tasks.length ? (
-                        <ul className="space-y-2">
-                            {tasks.map((item) => (
-                                <li key={item.id}>
-                                    <button
-                                        type="button"
-                                        onClick={() => setTask(item)}
-                                        className={`w-full rounded-xl border px-4 py-3 text-left text-sm transition ${task?.id === item.id ? "border-brand-focus bg-brand-muted" : "border-line hover:bg-surface-muted"}`}
-                                    >
-                                        <span className="block font-semibold text-ink-heading">
-                                            {item.name}
-                                        </span>
-                                        <span className="mt-1 block text-xs text-ink-muted">
-                                            {item.tier === "TIER_2" ? "Średnia" : "Podstawowa"}
-                                        </span>
-                                    </button>
-                                </li>
-                            ))}
-                        </ul>
-                    ) : (
-                        <p className="text-sm text-ink-muted">Brak dostępnych zadań.</p>
-                    )}
-                </div>
-                <div className="min-h-48 rounded-xl bg-canvas p-4 sm:p-5">
-                    {!task ? (
-                        <p className="text-sm text-ink-muted">Wybierz zadanie z listy.</p>
-                    ) : (
-                        <>
-                            <h3 className="text-xl font-bold text-ink-heading">{task.name}</h3>
-                            <div className="mt-4">
-                                <MarkdownRenderer content={content.body_pl ?? ""} />
-                            </div>
-                            <form
-                                className="mt-5 border-t border-line pt-4"
-                                onSubmit={(e) => void save(e)}
+            {loading ? (
+                <p className="text-ink-secondary">Ładowanie formularzy…</p>
+            ) : availableSeries.length === 0 ? (
+                <p className="text-ink-secondary">Nie ma obecnie serii przyjmującej odpowiedzi.</p>
+            ) : (
+                <>
+                    <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label
+                                id="captain-series-label"
+                                className="block text-sm font-semibold text-ink"
                             >
+                                Seria I etapu
+                            </label>
+                            <SelectListbox
+                                value={seriesId}
+                                onChange={(id) => requestSelection({ kind: "series", id })}
+                                options={availableSeries.map((s) => ({
+                                    value: s.id,
+                                    label: s.name,
+                                }))}
+                                ariaLabelledBy="captain-series-label"
+                            />
+                        </div>
+                        {visibleTasks.length > 0 && (
+                            <div>
                                 <label
-                                    className="block text-sm font-semibold text-ink-heading"
-                                    htmlFor="team-task-answer"
+                                    id="captain-task-label"
+                                    className="block text-sm font-semibold text-ink"
                                 >
-                                    Twoja odpowiedź
+                                    Zadanie
                                 </label>
-                                {options.length ? (
-                                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                                        {options.map((option) => (
-                                            <label
-                                                key={option.value}
-                                                className={`flex cursor-pointer items-center gap-3 rounded-xl border bg-surface p-3 text-sm ${(isMultipleChoice ? selectedOptions.includes(option.value) : answer === option.value) ? "border-brand-focus" : "border-line"}`}
-                                            >
-                                                <input
-                                                    type={isMultipleChoice ? "checkbox" : "radio"}
-                                                    name="team-task-answer"
-                                                    value={option.value}
-                                                    checked={
-                                                        isMultipleChoice
-                                                            ? selectedOptions.includes(option.value)
-                                                            : answer === option.value
-                                                    }
-                                                    onChange={() => {
-                                                        if (!isMultipleChoice) {
-                                                            setAnswer(option.value);
-                                                            return;
-                                                        }
-                                                        const next = selectedOptions.includes(
-                                                            option.value
-                                                        )
-                                                            ? selectedOptions.filter(
-                                                                  (id) => id !== option.value
-                                                              )
-                                                            : [...selectedOptions, option.value];
-                                                        setAnswer(encodeMultipleChoice(next));
-                                                    }}
-                                                />
-                                                {option.label}
-                                            </label>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <textarea
-                                        id="team-task-answer"
-                                        className={inputClass}
-                                        rows={answerType === "open" ? 4 : 2}
-                                        value={answer}
-                                        onChange={(e) => setAnswer(e.target.value)}
-                                        placeholder="Wpisz odpowiedź…"
-                                    />
-                                )}
-                                <div className="mt-4 flex flex-wrap items-center gap-3">
-                                    <button
-                                        disabled={
-                                            busy ||
-                                            !answer.trim() ||
-                                            (isMultipleChoice && selectedOptions.length === 0)
-                                        }
-                                        className="rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-                                    >
-                                        {busy
-                                            ? "Zapisywanie…"
-                                            : submission
-                                              ? "Zapisz odpowiedź"
-                                              : "Wyślij odpowiedź"}
-                                    </button>
-                                    {submission && (
-                                        <span className="text-xs text-ink-muted">
-                                            Odpowiedź drużyny jest już zapisana; możesz ją
-                                            zaktualizować.
-                                        </span>
-                                    )}
-                                </div>
-                            </form>
-                        </>
+                                <SelectListbox
+                                    value={task?.id ?? ""}
+                                    onChange={(id) => requestSelection({ kind: "task", id })}
+                                    options={visibleTasks.map((t) => ({
+                                        value: t.id,
+                                        label: t.name,
+                                    }))}
+                                    ariaLabelledBy="captain-task-label"
+                                />
+                            </div>
+                        )}
+                    </fieldset>
+                    {selectedSeries && (
+                        <p className="text-sm text-ink-secondary">
+                            Odpowiedzi można zmieniać do{" "}
+                            {new Date(selectedSeries.answerClose).toLocaleString("pl-PL")}.
+                            Obowiązuje ostatnia zapisana odpowiedź na każdy podpunkt.
+                        </p>
                     )}
+                    {task ? (
+                        sortTaskParts(task.taskPartDtos).map((part) => {
+                            const draft = drafts[part.id];
+                            return (
+                                <form
+                                    key={part.id}
+                                    className="rounded-2xl border border-line bg-surface p-5"
+                                    onSubmit={(event) => {
+                                        event.preventDefault();
+                                        void save(part.id);
+                                    }}
+                                >
+                                    <label
+                                        htmlFor={`part-${part.id}`}
+                                        className="font-semibold text-ink-heading"
+                                    >
+                                        {part.name}
+                                    </label>
+                                    {part.description && (
+                                        <p className="mt-2 whitespace-pre-wrap break-words text-sm text-ink-secondary">
+                                            {part.description}
+                                        </p>
+                                    )}
+                                    <textarea
+                                        id={`part-${part.id}`}
+                                        disabled={busy || !draft?.loaded}
+                                        maxLength={part.maxSubmissionLength}
+                                        value={draft?.value ?? ""}
+                                        onChange={(event) =>
+                                            setDrafts((current) => ({
+                                                ...current,
+                                                [part.id]: {
+                                                    ...current[part.id],
+                                                    value: event.target.value,
+                                                    saved:
+                                                        event.target.value ===
+                                                            current[part.id].savedValue &&
+                                                        current[part.id].version > 0,
+                                                    error: "",
+                                                },
+                                            }))
+                                        }
+                                        className="mt-3 min-h-28 w-full rounded-xl border border-line-strong bg-surface-muted p-3 text-ink outline-none focus:border-brand-focus"
+                                    />
+                                    <p className="mt-1 text-xs text-ink-secondary">
+                                        {draft?.value.length ?? 0} / {part.maxSubmissionLength}{" "}
+                                        znaków
+                                    </p>
+                                    <RecordDates
+                                        createdAt={part.createdAt}
+                                        updatedAt={part.updatedAt}
+                                        className="mt-2"
+                                    />
+                                    {draft?.error && (
+                                        <p
+                                            role="alert"
+                                            className="app-status-danger mt-3 rounded-xl border p-3"
+                                        >
+                                            {draft.error}
+                                        </p>
+                                    )}
+                                    {draft?.saved && (
+                                        <p role="status" className="mt-3 text-brand">
+                                            Odpowiedź zapisana.
+                                        </p>
+                                    )}
+                                    {draft?.loaded && draft.value !== draft.savedValue && (
+                                        <p role="status" className="mt-3 text-warning-text">
+                                            Niezapisane zmiany. Zapisz odpowiedź przed przejściem
+                                            dalej.
+                                        </p>
+                                    )}
+                                    <Button
+                                        type="submit"
+                                        disabled={busy || !draft?.loaded}
+                                        className="mt-3"
+                                        text="Zapisz odpowiedź"
+                                    />
+                                </form>
+                            );
+                        })
+                    ) : (
+                        <p className="text-ink-secondary">
+                            Brak zadań dla wybranej serii i poziomu szkoły.
+                        </p>
+                    )}
+                </>
+            )}
+            <Modal
+                isOpen={pendingSelection !== null}
+                onClose={() => setPendingSelection(null)}
+                title="Niezapisane odpowiedzi"
+                maxWidth="md"
+            >
+                <p className="text-ink-secondary">
+                    Nie wszystkie zmiany odpowiedzi zostały zapisane. Wróć do formularza i zapisz
+                    zmienione pola albo odrzuć zmiany, aby przejść dalej.
+                </p>
+                <div className="mt-6 flex flex-wrap justify-end gap-3">
+                    <Button text="Wróć do odpowiedzi" onClick={() => setPendingSelection(null)} />
+                    <Button
+                        text="Odrzuć zmiany i przejdź"
+                        className="border border-danger-border bg-danger-soft text-danger-text hover:bg-danger-muted"
+                        onClick={() => pendingSelection && applySelection(pendingSelection)}
+                    />
                 </div>
-            </div>
-        </section>
+            </Modal>
+        </div>
     );
 }

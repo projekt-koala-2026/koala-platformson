@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { FaEdit, FaPlus, FaTrash } from "react-icons/fa";
+import { FaEdit, FaSave, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import MarkdownEditor from "../../components/MarkdownEditor";
 import MarkdownRenderer from "../../components/MarkdownRenderer";
 import Modal from "../../components/Modal";
+import RecordDates from "../../components/RecordDates";
 import type { ApiEdition, ApiPost, Edition, Post } from "../../types/models";
 import { adaptEdition, adaptPost } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
@@ -13,6 +14,7 @@ import { apiListRequest, apiRequestResult } from "../../utils/apiFetcher";
 import { isAdmin } from "../../utils/authService";
 
 const POSTS_ENDPOINT = apiEndpoints.posts;
+const POSTS_PAGE_SIZE = 10;
 
 type Feedback = { tone: "success" | "error"; message: string } | null;
 type SidePanel = "preview" | "posts";
@@ -31,6 +33,13 @@ const EditPostScreen = () => {
     const navigate = useNavigate();
     const isAdminUser = useMemo(() => isAdmin(), []);
     const [posts, setPosts] = useState<Post[]>([]);
+    const [postsPage, setPostsPage] = useState(0);
+    const [postsTotal, setPostsTotal] = useState(0);
+    const [postsLoading, setPostsLoading] = useState(true);
+    const [postsError, setPostsError] = useState(false);
+    const [postsRevision, setPostsRevision] = useState(0);
+    const [searchInput, setSearchInput] = useState("");
+    const [postsSearch, setPostsSearch] = useState("");
     const [postNames, setPostNames] = useState<Record<string, string>>({});
     const [postVersions, setPostVersions] = useState<Record<string, number>>({});
     const [editions, setEditions] = useState<Edition[]>([]);
@@ -49,7 +58,6 @@ const EditPostScreen = () => {
     useEffect(() => {
         let active = true;
         void Promise.all([
-            apiListRequest<ApiPost>(`${POSTS_ENDPOINT}?${firstPage}`, null, "GET", navigate),
             apiListRequest<ApiEdition>(
                 `${apiEndpoints.editions}?${firstPage}&States=CLOSED`,
                 null,
@@ -62,22 +70,17 @@ const EditPostScreen = () => {
                 "GET",
                 navigate
             ),
-        ]).then(([postsData, pastEditionsData, activeEditionData]) => {
+        ]).then(([pastEditionsData, activeEditionData]) => {
             if (!active) return;
             const editionsData = [...(activeEditionData ?? []), ...(pastEditionsData ?? [])].map(
                 adaptEdition
-            );
-            setPosts((postsData ?? []).map(adaptPost));
-            setPostNames(Object.fromEntries((postsData ?? []).map((post) => [post.id, post.name])));
-            setPostVersions(
-                Object.fromEntries((postsData ?? []).map((post) => [post.id, post.version]))
             );
             setEditions(editionsData);
             setForm((current) => ({
                 ...current,
                 editionId: current.editionId || pickDefaultEdition(editionsData ?? []),
             }));
-            if (!postsData || !pastEditionsData || !activeEditionData) {
+            if (!pastEditionsData || !activeEditionData) {
                 setFeedback({ tone: "error", message: "Nie udało się pobrać wszystkich danych." });
             }
             setLoading(false);
@@ -86,6 +89,55 @@ const EditPostScreen = () => {
             active = false;
         };
     }, [navigate]);
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            if (searchInput.trim() === postsSearch) return;
+            setPostsLoading(true);
+            setPostsSearch(searchInput.trim());
+            setPostsPage(0);
+        }, 300);
+        return () => window.clearTimeout(timer);
+    }, [searchInput, postsSearch]);
+
+    useEffect(() => {
+        let active = true;
+        void apiRequestResult<ApiPost[]>(
+            `${POSTS_ENDPOINT}?PageNumber=${postsPage}&PageSize=${POSTS_PAGE_SIZE}&Search=${encodeURIComponent(postsSearch)}`,
+            null,
+            "GET",
+            navigate
+        ).then((result) => {
+            if (!active) return;
+            if (result.data) {
+                const total = result.pagination?.totalNumber ?? result.data.length;
+                const lastPage = Math.max(0, Math.ceil(total / POSTS_PAGE_SIZE) - 1);
+                if (postsPage > lastPage) {
+                    setPostsPage(lastPage);
+                    return;
+                }
+                setPosts(result.data.map(adaptPost));
+                setPostsTotal(total);
+                setPostNames(Object.fromEntries(result.data.map((post) => [post.id, post.name])));
+                setPostVersions(
+                    Object.fromEntries(result.data.map((post) => [post.id, post.version]))
+                );
+                setExpandedPosts(new Set());
+            } else setPosts([]);
+            setPostsError(!result.data);
+            setPostsLoading(false);
+        });
+        return () => {
+            active = false;
+        };
+    }, [navigate, postsPage, postsRevision, postsSearch]);
+
+    const refreshPosts = (page = postsPage) => {
+        setPostsLoading(true);
+        setPostsError(false);
+        setPostsPage(page);
+        setPostsRevision((revision) => revision + 1);
+    };
 
     const resetForm = () => {
         setEditingPostId(null);
@@ -125,14 +177,6 @@ const EditPostScreen = () => {
             setFeedback({ tone: "error", message: "Tytuł musi mieć od 3 do 200 znaków." });
             return;
         }
-        if (title.length > 50 || !/^[\p{L}\s-]+$/u.test(title)) {
-            setFeedback({
-                tone: "error",
-                message:
-                    "Tytuł może mieć maksymalnie 50 znaków i zawierać tylko litery, spacje lub łączniki.",
-            });
-            return;
-        }
         if (!markdownBody.trim()) {
             setFeedback({ tone: "error", message: "Treść wpisu nie może być pusta." });
             return;
@@ -142,20 +186,12 @@ const EditPostScreen = () => {
             return;
         }
 
-        const suppliedName = value.name.trim();
-        const name =
-            suppliedName ||
-            title
-                .replace(/[^\p{L}\s-]/gu, " ")
-                .replace(/\s+/g, " ")
-                .trim()
-                .slice(0, 50) ||
-            "Wpis";
-        if (suppliedName && (suppliedName.length > 50 || !/^[\p{L}\s-]+$/u.test(suppliedName))) {
+        const name = value.name.trim();
+        if (!name || name.length > 50 || !/^[\p{L}\s-]+$/u.test(name)) {
             setFeedback({
                 tone: "error",
                 message:
-                    "Nazwa robocza może mieć maksymalnie 50 znaków i zawierać tylko litery, spacje lub łączniki.",
+                    "Podaj nazwę roboczą: maksymalnie 50 znaków, tylko litery, spacje lub łączniki.",
             });
             return;
         }
@@ -209,6 +245,7 @@ const EditPostScreen = () => {
         });
         if (editing) setEditingPostId(null);
         else resetForm();
+        refreshPosts(postId ? postsPage : 0);
         setSaving(false);
     };
 
@@ -251,10 +288,11 @@ const EditPostScreen = () => {
         <fieldset disabled={saving} className="min-w-0">
             <div className="space-y-5">
                 <label className="block text-sm font-medium text-ink">
-                    Nazwa robocza (opcjonalna)
+                    Nazwa robocza *
                     <input
                         type="text"
                         value={value.name}
+                        required
                         maxLength={50}
                         onChange={(event) =>
                             onChange((current) => ({
@@ -265,7 +303,8 @@ const EditPostScreen = () => {
                         className="mt-2 w-full rounded-xl border border-line-strong px-3 py-2.5"
                     />
                     <span className="mt-1 block text-xs text-ink-muted">
-                        Jeśli pozostawisz to pole puste, nazwa zostanie utworzona z tytułu wpisu.
+                        Wewnętrzna nazwa do wyszukiwania w panelu: do 50 znaków, tylko litery,
+                        spacje i łączniki. Tytuł publiczny wpisz poniżej.
                     </span>
                 </label>
                 <label className="block text-sm font-medium text-ink">
@@ -390,7 +429,7 @@ const EditPostScreen = () => {
                         Ładowanie wpisów…
                     </div>
                 ) : (
-                    <div className="grid items-start gap-8 xl:grid-cols-2">
+                    <div className="grid items-start gap-8 desktop:grid-cols-2">
                         <section className="min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6">
                             <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
                                 <div>
@@ -399,21 +438,36 @@ const EditPostScreen = () => {
                                         Pola oznaczone gwiazdką są wymagane.
                                     </p>
                                 </div>
-                                <Button
-                                    text={saving ? "Zapisywanie…" : "Utwórz wpis"}
-                                    icon={<FaPlus />}
-                                    onClick={() => void savePost(form.markdownBody)}
-                                    disabled={saving}
-                                />
                             </div>
 
                             <div className="space-y-5">
+                                <label className="block text-sm font-medium text-ink">
+                                    Nazwa robocza *
+                                    <input
+                                        type="text"
+                                        required
+                                        value={form.name}
+                                        maxLength={50}
+                                        onChange={(event) =>
+                                            setForm((current) => ({
+                                                ...current,
+                                                name: event.target.value,
+                                            }))
+                                        }
+                                        className="mt-2 w-full rounded-xl border border-line-strong px-3 py-2.5"
+                                    />
+                                    <span className="mt-1 block text-xs text-ink-muted">
+                                        Wewnętrzna nazwa do wyszukiwania w panelu: do 50 znaków,
+                                        tylko litery, spacje i łączniki. Tytuł publiczny wpisz
+                                        poniżej.
+                                    </span>
+                                </label>
                                 <label className="block text-sm font-medium text-ink">
                                     Tytuł *
                                     <input
                                         type="text"
                                         value={form.title}
-                                        maxLength={50}
+                                        maxLength={200}
                                         onChange={(event) =>
                                             setForm((current) => ({
                                                 ...current,
@@ -466,9 +520,17 @@ const EditPostScreen = () => {
                                     </span>
                                 </label>
                                 <div>
-                                    <span className="mb-2 block text-sm font-medium text-ink">
-                                        Treść *
-                                    </span>
+                                    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+                                        <span className="mb-2 block text-sm font-medium text-ink">
+                                            Treść *
+                                        </span>
+                                        <Button
+                                            text={saving ? "Zapisywanie…" : "Zapisz zmiany"}
+                                            icon={<FaSave />}
+                                            onClick={() => void savePost(form.markdownBody)}
+                                            disabled={saving}
+                                        />
+                                    </div>
                                     <MarkdownEditor
                                         key={`${editingPostId ?? "new"}-${editorRevision}`}
                                         initialValue={form.markdownBody}
@@ -481,8 +543,8 @@ const EditPostScreen = () => {
                             </div>
                         </section>
 
-                        <section className="min-w-0 xl:sticky xl:top-24">
-                            <div className="mb-4 flex rounded-xl bg-surface-subtle p-1">
+                        <section className="min-h-0 min-w-0 desktop:sticky desktop:top-24 desktop:flex desktop:max-h-[calc(100dvh-8rem)] desktop:flex-col desktop:overflow-hidden">
+                            <div className="mb-4 flex shrink-0 rounded-xl bg-surface-subtle p-1">
                                 {(["preview", "posts"] as SidePanel[]).map((panel) => (
                                     <button
                                         key={panel}
@@ -490,15 +552,25 @@ const EditPostScreen = () => {
                                         onClick={() => setSidePanel(panel)}
                                         className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition ${sidePanel === panel ? "bg-surface text-ink-heading shadow-sm" : "text-ink-secondary hover:text-ink-heading"}`}
                                     >
-                                        {panel === "preview"
-                                            ? "Podgląd"
-                                            : `Wpisy (${posts.length})`}
+                                        {panel === "preview" ? "Podgląd" : `Wpisy (${postsTotal})`}
                                     </button>
                                 ))}
                             </div>
 
+                            {sidePanel === "posts" && (
+                                <label className="mb-4 block shrink-0 text-sm font-medium text-ink">
+                                    Wyszukaj wpis
+                                    <input
+                                        type="search"
+                                        value={searchInput}
+                                        onChange={(event) => setSearchInput(event.target.value)}
+                                        placeholder="Szukaj po nazwie roboczej…"
+                                        className="mt-2 w-full rounded-xl border border-line bg-surface px-3 py-2 text-ink-heading"
+                                    />
+                                </label>
+                            )}
                             {sidePanel === "preview" ? (
-                                <article className="max-h-[70dvh] overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6 xl:max-h-[calc(100dvh-10rem)]">
+                                <article className="min-h-0 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6 desktop:flex-1 desktop:overflow-y-auto desktop:overscroll-contain">
                                     <p className="text-xs font-semibold uppercase tracking-wide text-brand-text">
                                         {editionTitle(form.editionId)}
                                     </p>
@@ -521,16 +593,33 @@ const EditPostScreen = () => {
                                         )}
                                     </div>
                                 </article>
+                            ) : postsLoading ? (
+                                <p role="status" className="p-4 text-ink-secondary">
+                                    Ładowanie wpisów…
+                                </p>
+                            ) : postsError ? (
+                                <div
+                                    role="alert"
+                                    className="app-status-danger rounded-xl border p-4"
+                                >
+                                    Nie udało się pobrać wpisów.
+                                    <Button
+                                        text="Spróbuj ponownie"
+                                        onClick={() => refreshPosts()}
+                                    />
+                                </div>
                             ) : posts.length === 0 ? (
                                 <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-ink-muted">
-                                    Brak wpisów.
+                                    {postsSearch
+                                        ? "Brak wpisów pasujących do wyszukiwania."
+                                        : "Brak wpisów."}
                                 </div>
                             ) : (
                                 <div
                                     role="region"
                                     aria-label="Lista wpisów"
                                     tabIndex={0}
-                                    className="max-h-[70dvh] space-y-4 overflow-y-auto overscroll-contain rounded-2xl border border-line bg-canvas p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus xl:max-h-[calc(100dvh-10rem)]"
+                                    className="min-h-0 space-y-4 rounded-2xl border border-line bg-canvas p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus desktop:flex-1 desktop:overflow-y-auto desktop:overscroll-contain"
                                 >
                                     {postsNewestFirst.map((post) => (
                                         <article
@@ -545,16 +634,19 @@ const EditPostScreen = () => {
                                                     <h3 className="mt-1 break-words text-lg font-semibold">
                                                         {post.title}
                                                     </h3>
+                                                    <p className="mt-1 break-words text-xs text-ink-muted">
+                                                        Nazwa robocza: {postNames[post.id]}
+                                                    </p>
                                                     <span
                                                         className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${post.isVisible ? "bg-brand-soft text-brand-text" : "bg-surface-muted text-ink-secondary"}`}
                                                     >
                                                         {post.isVisible ? "Widoczny" : "Ukryty"}
                                                     </span>
-                                                    <p className="mt-1 text-xs text-ink-muted">
-                                                        {new Date(post.createdAt).toLocaleString(
-                                                            "pl-PL"
-                                                        )}
-                                                    </p>
+                                                    <RecordDates
+                                                        createdAt={post.createdAt}
+                                                        updatedAt={post.updatedAt}
+                                                        className="mt-1"
+                                                    />
                                                 </div>
                                                 <div className="flex shrink-0 gap-2">
                                                     <Button
@@ -620,6 +712,39 @@ const EditPostScreen = () => {
                                         </article>
                                     ))}
                                 </div>
+                            )}
+                            {sidePanel === "posts" && (
+                                <nav
+                                    aria-label="Strony wpisów"
+                                    className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-3"
+                                >
+                                    <Button
+                                        text="Poprzednia"
+                                        disabled={
+                                            postsLoading ||
+                                            saving ||
+                                            deletingId !== null ||
+                                            postsPage === 0
+                                        }
+                                        onClick={() => refreshPosts(postsPage - 1)}
+                                    />
+                                    <p aria-live="polite" className="text-sm text-ink-secondary">
+                                        Strona {postsPage + 1} z{" "}
+                                        {Math.max(1, Math.ceil(postsTotal / POSTS_PAGE_SIZE))} ·{" "}
+                                        {postsTotal} wpisów
+                                    </p>
+                                    <Button
+                                        text="Następna"
+                                        disabled={
+                                            postsLoading ||
+                                            saving ||
+                                            deletingId !== null ||
+                                            postsError ||
+                                            (postsPage + 1) * POSTS_PAGE_SIZE >= postsTotal
+                                        }
+                                        onClick={() => refreshPosts(postsPage + 1)}
+                                    />
+                                </nav>
                             )}
                         </section>
                     </div>

@@ -15,7 +15,7 @@
   </PropertyGroup>
 
 	<ItemGroup>
-  		<Content Include="src/**/Assets/*">
+	  <Content Include="src/**/Assets/*" Exclude="src/Modules/**/Tests/**;**/bin/**;**/obj/**">
   		  	<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
   		  	<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
   		</Content>
@@ -42,6 +42,7 @@
 		<PackageReference Include="FluentValidation" Version="12.2.0" />
     	<PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
     	<PackageReference Include="Swashbuckle.AspNetCore" Version="10.3.1" />
+    	<PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
 	</ItemGroup>
 
 </Project>

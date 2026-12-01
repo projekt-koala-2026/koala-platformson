@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import Modal from "../../components/Modal";
+import RecordDates from "../../components/RecordDates";
 import type { ApiEdition, Edition } from "../../types/models";
 import { adaptEdition } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
@@ -331,14 +332,22 @@ const EditEditionScreen = () => {
                                                     </>
                                                 )}
                                             </p>
+                                            <RecordDates
+                                                createdAt={edition.createdAt}
+                                                updatedAt={edition.updatedAt}
+                                                className="mt-2"
+                                            />
                                         </div>
                                         <div className="flex shrink-0 gap-2">
                                             <Button
                                                 text={
                                                     <>
                                                         <FaEdit />
-                                                        <span className="sr-only">
-                                                            Edytuj {edition.title}
+                                                        <span>
+                                                            Edytuj{" "}
+                                                            <span className="sr-only">
+                                                                {edition.title}
+                                                            </span>
                                                         </span>
                                                     </>
                                                 }
@@ -350,8 +359,11 @@ const EditEditionScreen = () => {
                                                     text={
                                                         <>
                                                             <FaPlay />
-                                                            <span className="sr-only">
-                                                                Aktywuj {edition.title}
+                                                            <span>
+                                                                Aktywuj{" "}
+                                                                <span className="sr-only">
+                                                                    {edition.title}
+                                                                </span>
                                                             </span>
                                                         </>
                                                     }
@@ -365,8 +377,11 @@ const EditEditionScreen = () => {
                                                     text={
                                                         <>
                                                             <FaFlagCheckered />
-                                                            <span className="sr-only">
-                                                                Zakończ {edition.title}
+                                                            <span>
+                                                                Zakończ{" "}
+                                                                <span className="sr-only">
+                                                                    {edition.title}
+                                                                </span>
                                                             </span>
                                                         </>
                                                     }

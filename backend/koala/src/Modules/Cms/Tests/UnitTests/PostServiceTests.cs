@@ -8,6 +8,52 @@ namespace koala.src.Modules.Cms.Tests.UnitTests;
 
 public class PostServiceTests
 {
+    [Theory]
+    [InlineData("  WEWNETRZNA  ")]
+    [InlineData("wewnetrzna")]
+    public async Task GetPosts_SearchesOnlyNameBeforePagination(string search)
+    {
+        await using var db = await CmsTestDatabase.CreateSeededAsync();
+        var records = db.Posts.ToList();
+        for (var index = 0; index < records.Count; index++)
+        {
+            records[index].Name = "Wewnetrzna " + index;
+            records[index].ContentJson = "{\"title_pl\":\"Spotkanie konkursowe\"}";
+        }
+        await db.SaveChangesAsync();
+        var service = CreateService(db);
+        var principal = CmsTestPrincipal.Authenticated(roles: [RoleNames.NAME_ORGANIZATION_ADMIN]);
+        var (items, pagination) = await service.GetPostsAsync(principal, new PageQueryDto(1, 1), new PostQueryDto(null, null, null, search));
+        Assert.Single(items);
+        Assert.Equal(records.Count, pagination.TotalNumber);
+        var (missing, emptyPagination) = await service.GetPostsAsync(principal, new PageQueryDto(0, 10), new PostQueryDto(null, null, null, "Spotkanie"));
+        Assert.Empty(missing);
+        Assert.Equal(0, emptyPagination.TotalNumber);
+    }
+
+    [Fact]
+    public async Task GetPosts_SortsNewestFirstBeforePagination()
+    {
+        await using var db = await CmsTestDatabase.CreateSeededAsync();
+        var records = db.Posts.ToList();
+        var oldest = records.Single(p => p.Id == TestDataSeeder.ID_POST_1);
+        var newest = records.Single(p => p.Id == TestDataSeeder.ID_POST_2);
+        var middle = records.Single(p => p.Id == TestDataSeeder.ID_POST_3);
+        oldest.CreatedAt = DateTime.UtcNow.AddDays(-3);
+        middle.CreatedAt = oldest.CreatedAt.AddDays(1);
+        newest.CreatedAt = oldest.CreatedAt.AddDays(2);
+        await db.SaveChangesAsync();
+        var service = CreateService(db);
+        var principal = CmsTestPrincipal.Authenticated(roles: [RoleNames.NAME_ORGANIZATION_ADMIN]);
+        var expected = new[] { newest.Id, middle.Id, oldest.Id };
+        for (var page = 0; page < expected.Length; page++)
+        {
+            var (items, pagination) = await service.GetPostsAsync(principal, new PageQueryDto(page, 1), new PostQueryDto(null, null, null));
+            Assert.Equal(expected[page], Assert.Single(items).Id);
+            Assert.Equal(3, pagination.TotalNumber);
+        }
+    }
+
     public static IEnumerable<object[]> ForbiddenRoles => CmsTestRoles.NonEditorRoles.Select(role => new object[] { role });
     public static IEnumerable<object[]> EditorRoles => new[] { RoleNames.NAME_ORGANIZATION_ADMIN, RoleNames.NAME_ORGANIZATION_EDITOR }.Select(role => new object[] { role });
     public static IEnumerable<object[]> CreateEditionCases => EditionCases(isCreate: true);

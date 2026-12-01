@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import SelectListbox from "../../components/SelectListbox";
 import TaskAssignmentStatus from "../../components/TaskAssignmentStatus";
-import type { ApiCompetitionTask, ApiEdition, ApiSubedition, User } from "../../types/models";
+import type { ApiEdition, ApiSubedition, ApiTaskItem, User } from "../../types/models";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult } from "../../utils/apiFetcher";
 
@@ -13,7 +13,7 @@ export default function AssignReviewersScreen() {
     const [editionId, setEditionId] = useState("");
     const [subeditions, setSubeditions] = useState<ApiSubedition[]>([]);
     const [subeditionId, setSubeditionId] = useState("");
-    const [tasks, setTasks] = useState<ApiCompetitionTask[]>([]);
+    const [tasks, setTasks] = useState<ApiTaskItem[]>([]);
     const [taskId, setTaskId] = useState("");
     const [reviewers, setReviewers] = useState<User[]>([]);
     const [loading, setLoading] = useState(true);
@@ -61,10 +61,14 @@ export default function AssignReviewersScreen() {
         ).then(({ data }) => {
             if (!active) return;
             if (data) {
-                // The API permits assigning reviewers only after the answer deadline.
+                // Review work belongs to active series after their answer deadline.
                 const eligible = data.filter((item) => {
                     const deadline = Date.parse(item.answerClose);
-                    return Number.isFinite(deadline) && deadline < Date.now();
+                    return (
+                        item.state === "ACTIVE" &&
+                        Number.isFinite(deadline) &&
+                        deadline < Date.now()
+                    );
                 });
                 setSubeditions(eligible);
                 setSubeditionId(eligible[0]?.id ?? "");
@@ -77,7 +81,7 @@ export default function AssignReviewersScreen() {
     useEffect(() => {
         if (!editionId || !subeditionId) return;
         let active = true;
-        void apiListRequestResult<ApiCompetitionTask>(
+        void apiListRequestResult<ApiTaskItem>(
             `${apiEndpoints.competitionTasks(editionId, subeditionId)}?${firstPage}`,
             null,
             "GET",
@@ -85,6 +89,7 @@ export default function AssignReviewersScreen() {
         ).then(({ data }) => {
             if (!active) return;
             if (data) {
+                setError("");
                 setTasks(data);
                 setTaskId(data[0]?.id ?? "");
             } else setError("Nie udało się pobrać zadań.");
@@ -168,7 +173,7 @@ export default function AssignReviewersScreen() {
                                     />
                                 ) : (
                                     <p className="py-3 text-sm text-ink-secondary">
-                                        Brak etapów po terminie odpowiadania.
+                                        Brak aktywnych serii po terminie odpowiadania.
                                     </p>
                                 )}
                             </div>

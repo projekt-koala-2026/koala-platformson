@@ -2,8 +2,18 @@ export type Role =
     | "ORGANIZATION_ADMIN"
     | "ORGANIZATION_EDITOR"
     | "ORGANIZATION_REVIEWER"
+    | "ORGANIZATION_RODO_MODERATOR"
     | "TEAM_CAPTAIN"
     | "TEAM_GUARDIAN";
+
+export interface ApiSession {
+    sessionId: string;
+    userId: string;
+    state: string;
+    createdAt: string;
+    updatedAt: string;
+    expiresAt: string;
+}
 
 export interface User {
     id: string;
@@ -37,6 +47,46 @@ export interface ApiEdition {
     createdAt: string;
     updatedAt: string;
     version: number;
+    hasTaskFile?: boolean;
+    taskFileTimeWindowOpen?: string | null;
+    taskFileTimeWindowClose?: string | null;
+}
+
+export interface ApiTaskPart {
+    id: string;
+    taskItemId: string;
+    name: string;
+    description: string;
+    maxSubmissionLength: number;
+    createdAt: string;
+    updatedAt: string;
+    version: number;
+    taskAnswerDtos: ApiTaskAnswer[] | null;
+}
+export interface ApiTaskItem {
+    id: string;
+    etap1SeriesId: string;
+    name: string;
+    isPrimarySchoolTask: boolean;
+    isSecondarySchoolTask: boolean;
+    createdAt: string;
+    updatedAt: string;
+    version: number;
+    taskPartDtos: ApiTaskPart[] | null;
+}
+export interface ApiTaskPartSubmission {
+    teamId: string;
+    taskItemId: string;
+    taskPartId: string;
+    submission: string;
+    createdAt: string;
+    updatedAt: string;
+    version: number;
+    reviewer1Id: string | null;
+    reviewer2Id: string | null;
+    autoReviewState: boolean | null;
+    review1Score: boolean | null;
+    review2Score: boolean | null;
 }
 
 export interface ApiSubedition {
@@ -46,43 +96,40 @@ export interface ApiSubedition {
     answerOpen: string;
     answerClose: string;
     state: "ACTIVE" | "INACTIVE" | "CLOSED";
-    version: number;
-}
-
-export interface ApiCompetitionTask {
-    id: string;
-    subEditionId: string;
-    name: string;
-    tier: "TIER_1" | "TIER_2";
-    contentJson: string;
+    createdAt: string;
+    updatedAt: string;
     version: number;
 }
 
 export interface ApiTaskAnswer {
     id: string;
-    taskItemId: string;
+    taskPartId: string;
     answer: string;
+    createdAt: string;
+    updatedAt: string;
     version: number;
 }
 
 export interface ApiRanking {
-    teamName: string;
-    subeditionId: string;
-    totalScore: number;
-    maxScore: number;
+    rankingId: string;
+    editionId: string | null;
+    etap1SeriesId: string | null;
+    name: string;
+    isPublic: boolean;
     tier: "TIER_1" | "TIER_2" | string;
-    latestUpdatedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+    version: number;
 }
-
-export interface ApiTaskSubmission {
-    teamId: string;
-    taskId: string;
-    reviewer1Id: string | null;
-    reviewer2Id: string | null;
-    autoReviewState: boolean | null;
-    review1Score: boolean | null;
-    review2Score: boolean | null;
-    submission: string;
+export interface ApiRankingData {
+    id: string;
+    rankingId: string;
+    teamName: string;
+    hasQualifiedToNextEtap: boolean;
+    pointsAchived: number;
+    pointsMax: number;
+    createdAt: string;
+    updatedAt: string;
     version: number;
 }
 
@@ -102,6 +149,8 @@ export interface ApiSponsor {
     name: string;
     contentJson: string;
     isVisible: boolean;
+    createdAt: string;
+    updatedAt: string;
     version: number;
 }
 
@@ -112,6 +161,8 @@ export interface ApiKoalicjant {
     email: string;
     contentJson: string;
     isVisible: boolean;
+    createdAt: string;
+    updatedAt: string;
     version: number;
 }
 
@@ -171,6 +222,22 @@ export type ApiTeam = {
     teamMembers: ApiTeamMember[];
     joinCode: ApiTeamJoinCode | null;
 };
+/*export type ApiAdminTeam = Omit<
+    ApiTeam,
+    "teamCaptain" | "teamGuardian" | "teamMembers" | "joinCode"
+>;*/
+
+export interface ApiAdminTeam {
+    id: string;
+    editionId: string;
+    schoolId: string;
+    name: string;
+    tier: string;
+    isCensored: boolean;
+    createdAt: string;
+    updatedAt: string;
+    version: number;
+}
 
 export interface ApiTeamUser {
     id: string;
@@ -260,6 +327,8 @@ export interface School {
     city: string;
     type: string;
     addres: string;
+    createdAt: string;
+    updatedAt: string;
 }
 export interface Edition {
     id: string;
@@ -267,6 +336,8 @@ export interface Edition {
     startDate: string;
     endDate: string;
     state: ApiEdition["state"];
+    createdAt: string;
+    updatedAt: string;
     version: number;
 }
 export interface Post {
@@ -275,8 +346,10 @@ export interface Post {
     markdownBody: string;
     editionId: string;
     createdAt: string;
+    updatedAt: string;
     isVisible: boolean;
 }
+export type SponsorType = "organizer" | "sponsor" | "patron";
 export interface Sponsor {
     id: string;
     name: string;
@@ -284,6 +357,9 @@ export interface Sponsor {
     logoUrl?: string;
     description?: string;
     isVisible: boolean;
+    createdAt: string;
+    updatedAt: string;
+    type: SponsorType;
 }
 export interface Koalicjant {
     id: string;
@@ -291,16 +367,21 @@ export interface Koalicjant {
     profilePicture: string;
     description?: string;
     isVisible: boolean;
+    createdAt: string;
+    updatedAt: string;
 }
 export interface ManagedFile {
     id: string;
     title: string;
     filePath: string;
     url?: string;
+    description?: string;
+    createdAt?: string;
 }
 export interface ApiPublicFile {
     id: string;
     name: string;
+    description?: string | null;
     path: string;
     type: string;
     createdAt: string;
@@ -311,6 +392,7 @@ export interface ProblemFile {
     title: string;
     fileName: string;
     url: string;
+    description?: string;
 }
 export type ProblemsByEdition = Record<string, Record<string, ProblemFile[]>>;
 export interface MarkdownStaticPage {
@@ -320,6 +402,7 @@ export interface UserRoles {
     isAdmin: boolean;
     isEditor: boolean;
     isReviewer: boolean;
+    isRodoModerator: boolean;
     isGuardian: boolean;
     isCaptain: boolean;
 }

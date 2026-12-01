@@ -1,87 +1,107 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { FaEdit, FaPlus, FaTrash } from "react-icons/fa";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
-import MarkdownEditor from "../../components/MarkdownEditor";
+import EditionTaskFilePanel from "../../components/EditionTaskFilePanel";
 import Modal from "../../components/Modal";
+import RecordDates from "../../components/RecordDates";
 import SelectListbox from "../../components/SelectListbox";
-import TaskAnswersModal from "../../components/TaskAnswersModal";
-import type {
-    ApiCompetitionTask,
-    ApiEdition,
-    ApiSubedition,
-    ApiTaskAnswer,
-} from "../../types/models";
+import TaskPartAnswersModal from "../../components/TaskPartAnswersModal";
+import type { ApiEdition, ApiSubedition, ApiTaskItem, ApiTaskPart } from "../../types/models";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
-import { decodeMultipleChoice } from "../../utils/competitionAnswers";
+import { sortTaskParts } from "../../utils/taskPartOrder";
 
+type PartForm = {
+    key: string;
+    name: string;
+    description: string;
+    maximum: string;
+    answers: string;
+};
+type Mode =
+    | { type: "create-task" }
+    | { type: "edit-task" | "delete-task"; task: ApiTaskItem }
+    | { type: "create-part"; task: ApiTaskItem }
+    | { type: "edit-part" | "delete-part"; task: ApiTaskItem; part: ApiTaskPart };
+const freshPart = (): PartForm => ({
+    key: crypto.randomUUID(),
+    name: "Odpowiedź",
+    description: "",
+    maximum: "200",
+    answers: "",
+});
 const inputClass =
     "mt-2 w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink-heading focus:border-brand-focus focus:outline-none focus:ring-2 focus:ring-brand-muted";
-type TaskForm = { name: string; tier: "TIER_1" | "TIER_2"; contentJson: string };
-type ChoiceOption = { id: string; text: string };
-const optionNumber = (id: string) =>
-    /^[A-Z]+$/.test(id)
-        ? [...id].reduce((value, letter) => value * 26 + letter.charCodeAt(0) - 64, 0)
-        : 0;
-const optionId = (number: number) => {
-    let result = "";
-    while (number > 0) {
-        number--;
-        result = String.fromCharCode(65 + (number % 26)) + result;
-        number = Math.floor(number / 26);
-    }
-    return result;
-};
-const readOptions = (json: string): ChoiceOption[] => {
-    try {
-        const content: unknown = JSON.parse(json);
+const actionClass =
+    "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-medium text-ink transition hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus disabled:cursor-not-allowed disabled:opacity-50";
+const deleteClass =
+    "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-danger-text transition hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger-border disabled:cursor-not-allowed disabled:opacity-50";
+const isSingleAnswer = (task: ApiTaskItem) =>
+    task.taskPartDtos?.length === 1 &&
+    task.taskPartDtos[0].name.trim().toLocaleLowerCase("pl-PL") === "odpowiedź";
+const nextPartName = (parts: readonly { name: string }[]) => {
+    for (let index = 0; ; index++) {
+        const name = index < 26 ? `${String.fromCharCode(97 + index)})` : `Pole ${index + 1}`;
         if (
-            !content ||
-            typeof content !== "object" ||
-            !("options" in content) ||
-            !Array.isArray(content.options)
+            !parts.some((part) =>
+                part.name.trim().toLocaleLowerCase().startsWith(name.toLocaleLowerCase())
+            )
         )
-            return [];
-        return content.options.filter(
-            (option): option is ChoiceOption =>
-                !!option &&
-                typeof option === "object" &&
-                typeof option.id === "string" &&
-                typeof option.text === "string"
-        );
-    } catch {
-        return [];
+            return name;
     }
 };
-const emptyForm: TaskForm = {
-    name: "",
-    tier: "TIER_1",
-    contentJson: '{\n  "version": 1,\n  "body_pl": "",\n  "answer_type": "open"\n}',
-};
+const titleFor = (mode: Mode | null) =>
+    mode?.type === "create-task"
+        ? "Dodaj zadanie"
+        : mode?.type === "edit-task"
+          ? "Edytuj zadanie"
+          : mode?.type === "delete-task"
+            ? "Usuń zadanie"
+            : mode?.type === "create-part"
+              ? "Dodaj podpunkt"
+              : mode?.type === "edit-part"
+                ? "Edytuj podpunkt"
+                : "Usuń podpunkt";
+const answersOf = (value: string) => [
+    ...new Map(
+        value
+            .split(/\r?\n/)
+            .map((answer) => answer.trim())
+            .filter(Boolean)
+            .map((answer) => [answer.toLocaleLowerCase(), answer])
+    ).values(),
+];
 
 export default function CompetitionTasksScreen() {
     const navigate = useNavigate();
+    const taskFormId = useId();
     const [params] = useSearchParams();
     const [editions, setEditions] = useState<ApiEdition[]>([]);
     const [editionId, setEditionId] = useState("");
-    const [subeditions, setSubeditions] = useState<ApiSubedition[]>([]);
-    const [subeditionId, setSubeditionId] = useState("");
-    const [tasks, setTasks] = useState<ApiCompetitionTask[]>([]);
+    const [series, setSeries] = useState<ApiSubedition[]>([]);
+    const [seriesId, setSeriesId] = useState("");
+    const [tasks, setTasks] = useState<ApiTaskItem[]>([]);
     const [loading, setLoading] = useState(true);
-    const [loadingTasks, setLoadingTasks] = useState(false);
-    const [error, setError] = useState("");
-    const [feedback, setFeedback] = useState("");
-    const [editing, setEditing] = useState<ApiCompetitionTask | null>(null);
-    const [answersTask, setAnswersTask] = useState<ApiCompetitionTask | null>(null);
-    const [modal, setModal] = useState(false);
+    const [editionRevision, setEditionRevision] = useState(0);
+    const [revision, setRevision] = useState(0);
+    const [mode, setMode] = useState<Mode | null>(null);
     const [busy, setBusy] = useState(false);
-    const [form, setForm] = useState<TaskForm>(emptyForm);
-    const [rawMode, setRawMode] = useState(false);
-    const selectedEdition = editions.find((e) => e.id === editionId);
-    const selectedSubedition = subeditions.find((s) => s.id === subeditionId);
-
+    const [fileBusy, setFileBusy] = useState(false);
+    const [error, setError] = useState("");
+    const [notice, setNotice] = useState("");
+    const [name, setName] = useState("");
+    const [primary, setPrimary] = useState(true);
+    const [secondary, setSecondary] = useState(false);
+    const [parts, setParts] = useState<PartForm[]>([freshPart()]);
+    const [multiple, setMultiple] = useState(false);
+    const [confirmSingle, setConfirmSingle] = useState(false);
+    const [answerPart, setAnswerPart] = useState<ApiTaskPart | null>(null);
+    const edition = editions.find((e) => e.id === editionId);
+    const locked = busy || fileBusy || mode !== null || answerPart !== null;
+    const simplePart = mode?.type === "edit-part" && isSingleAnswer(mode.task);
+    const formParts = mode?.type === "create-task" && !multiple ? parts.slice(0, 1) : parts;
     useEffect(() => {
         let active = true;
         void apiListRequestResult<ApiEdition>(
@@ -89,659 +109,770 @@ export default function CompetitionTasksScreen() {
             null,
             "GET",
             navigate
-        ).then(({ data }) => {
+        ).then((result) => {
             if (!active) return;
-            if (data) {
-                setEditions(data);
-                setEditionId(
-                    data.find((e) => e.id === params.get("edition"))?.id ??
-                        data.find((e) => e.state === "ACTIVE")?.id ??
-                        data[0]?.id ??
-                        ""
+            if (result.data) {
+                setEditions(result.data);
+                setEditionId((current) =>
+                    result.data!.some((e) => e.id === current)
+                        ? current
+                        : (result.data!.find((e) => e.id === params.get("edition"))?.id ??
+                          result.data!.find((e) => e.state === "ACTIVE")?.id ??
+                          result.data![0]?.id ??
+                          "")
                 );
-            } else setError("Nie udało się pobrać edycji.");
-            setLoading(false);
+            } else {
+                setError("Nie udało się pobrać edycji.");
+                setLoading(false);
+            }
         });
         return () => {
             active = false;
         };
-    }, [navigate, params]);
+    }, [editionRevision, navigate, params]);
     useEffect(() => {
+        setSeries([]);
+        setSeriesId("");
+        setTasks([]);
         if (!editionId) return;
         let active = true;
-        setSubeditions([]);
-        setSubeditionId("");
-        setTasks([]);
-        setLoadingTasks(true);
+        setLoading(true);
+        setError("");
         void apiListRequestResult<ApiSubedition>(
             `${apiEndpoints.subeditions(editionId)}?${firstPage}`,
             null,
             "GET",
             navigate
-        ).then(({ data }) => {
+        ).then((result) => {
             if (!active) return;
-            if (data) {
-                const eligible =
-                    selectedEdition?.state === "CLOSED"
+            if (result.data) {
+                const available =
+                    edition?.state === "CLOSED"
                         ? []
-                        : data.filter((subedition) => subedition.state !== "CLOSED");
-                setSubeditions(eligible);
-                setSubeditionId(
-                    eligible.find((s) => s.id === params.get("subedition"))?.id ??
-                        eligible[0]?.id ??
+                        : result.data.filter((s) => s.state !== "CLOSED");
+                setSeries(available);
+                setSeriesId(
+                    available.find(
+                        (s) => s.id === (params.get("series") ?? params.get("subedition"))
+                    )?.id ??
+                        available[0]?.id ??
                         ""
                 );
-            } else setError("Nie udało się pobrać etapów.");
-            setLoadingTasks(false);
+            } else setError("Nie udało się pobrać serii I etapu.");
+            setLoading(false);
         });
         return () => {
             active = false;
         };
-    }, [editionId, navigate, params, selectedEdition?.state]);
+    }, [editionId, edition?.state, navigate, params]);
     useEffect(() => {
-        if (!editionId || !subeditionId) return;
-        let active = true;
         setTasks([]);
-        setLoadingTasks(true);
-        void apiListRequestResult<ApiCompetitionTask>(
-            `${apiEndpoints.competitionTasks(editionId, subeditionId)}?${firstPage}`,
+        if (!seriesId) return;
+        let active = true;
+        setLoading(true);
+        setError("");
+        void apiListRequestResult<ApiTaskItem>(
+            `${apiEndpoints.competitionTasks(editionId, seriesId)}?${firstPage}`,
             null,
             "GET",
             navigate
-        ).then(({ data }) => {
+        ).then((result) => {
             if (!active) return;
-            if (data) setTasks(data);
+            if (result.data) setTasks(result.data);
             else setError("Nie udało się pobrać zadań.");
-            setLoadingTasks(false);
+            setLoading(false);
         });
         return () => {
             active = false;
         };
-    }, [editionId, subeditionId, navigate]);
-    const openForm = (task?: ApiCompetitionTask) => {
-        setEditing(task ?? null);
-        setForm(
-            task ? { name: task.name, tier: task.tier, contentJson: task.contentJson } : emptyForm
-        );
-        setRawMode(false);
+    }, [editionId, seriesId, revision, navigate]);
+    const open = (next: Mode) => {
         setError("");
-        setModal(true);
+        setNotice("");
+        setMode(next);
+        setMultiple(false);
+        setConfirmSingle(false);
+        setName("task" in next ? next.task.name : "");
+        setPrimary("task" in next ? next.task.isPrimarySchoolTask : true);
+        setSecondary("task" in next ? next.task.isSecondarySchoolTask : false);
+        setParts(
+            "part" in next
+                ? [
+                      {
+                          key: next.part.id,
+                          name: next.part.name,
+                          description: next.part.description,
+                          maximum: String(next.part.maxSubmissionLength),
+                          answers: "",
+                      },
+                  ]
+                : [
+                      {
+                          ...freshPart(),
+                          ...(next.type === "create-part"
+                              ? { name: nextPartName(next.task.taskPartDtos ?? []) }
+                              : {}),
+                      },
+                  ]
+        );
     };
-    let body: string | null = null;
-    let answerType = "unspecified";
-    const options = readOptions(form.contentJson);
-    try {
-        const content: unknown = JSON.parse(form.contentJson);
-        if (
-            content &&
-            typeof content === "object" &&
-            !Array.isArray(content) &&
-            "body_pl" in content &&
-            typeof content.body_pl === "string"
-        )
-            body = content.body_pl;
-        if (
-            content &&
-            typeof content === "object" &&
-            !Array.isArray(content) &&
-            "answer_type" in content &&
-            typeof content.answer_type === "string"
-        )
-            answerType = content.answer_type;
-    } catch {
-        /* The advanced editor retains invalid input until it is corrected. */
-    }
-    const updateBody = (value: string) =>
-        setForm((current) => {
-            try {
-                const content = JSON.parse(current.contentJson) as Record<string, unknown>;
-                return {
-                    ...current,
-                    contentJson: JSON.stringify({ ...content, body_pl: value }, null, 2),
-                };
-            } catch {
-                return current;
-            }
-        });
-    const updateAnswerType = (value: string) =>
-        setForm((current) => {
-            try {
-                const content = JSON.parse(current.contentJson) as Record<string, unknown>;
-                return {
-                    ...current,
-                    contentJson: JSON.stringify(
-                        {
-                            ...content,
-                            answer_type: value,
-                            ...(["single_choice", "multiple_choice"].includes(value) &&
-                            !Array.isArray(content.options)
-                                ? {
-                                      options: [
-                                          { id: "A", text: "" },
-                                          { id: "B", text: "" },
-                                      ],
-                                  }
-                                : {}),
-                        },
-                        null,
-                        2
-                    ),
-                };
-            } catch {
-                return current;
-            }
-        });
-    const updateOptions = (change: (previous: ChoiceOption[]) => ChoiceOption[]) =>
-        setForm((current) => {
-            try {
-                const content = JSON.parse(current.contentJson) as Record<string, unknown>;
-                return {
-                    ...current,
-                    contentJson: JSON.stringify(
-                        { ...content, options: change(readOptions(current.contentJson)) },
-                        null,
-                        2
-                    ),
-                };
-            } catch {
-                return current;
-            }
-        });
-    const save = async (event: FormEvent) => {
+    const submit = async (event: FormEvent) => {
         event.preventDefault();
-        try {
-            const content: unknown = JSON.parse(form.contentJson);
-            if (!content || typeof content !== "object" || Array.isArray(content))
-                throw new Error();
-        } catch {
-            setError("Treść musi być poprawnym obiektem JSON.");
+        if (busy || !mode || !seriesId || confirmSingle) return;
+        const taskMode = mode.type === "create-task" || mode.type === "edit-task";
+        const deleting = mode.type === "delete-task" || mode.type === "delete-part";
+        if (taskMode && (!name.trim() || (!primary && !secondary))) {
+            setError("Podaj nazwę zadania i wybierz co najmniej jedną kategorię szkół.");
             return;
         }
-        if (!form.name.trim()) {
-            setError("Podaj nazwę zadania.");
-            return;
-        }
+        const needsParts =
+            mode.type === "create-task" || mode.type === "create-part" || mode.type === "edit-part";
         if (
-            ["single_choice", "multiple_choice"].includes(answerType) &&
-            (options.length < 2 ||
-                options.some((option) => !option.id.trim() || !option.text.trim()) ||
-                new Set(options.map((option) => option.id.toUpperCase())).size !== options.length)
+            needsParts &&
+            (!formParts.length ||
+                formParts.some(
+                    (p) =>
+                        (!(mode.type === "create-task" && !multiple) && !p.name.trim()) ||
+                        !Number.isSafeInteger(Number(p.maximum)) ||
+                        Number(p.maximum) < 1 ||
+                        !p.maximum.trim() ||
+                        answersOf(p.answers).some((answer) => answer.length > Number(p.maximum))
+                ))
         ) {
             setError(
-                "Dodaj co najmniej dwa warianty i uzupełnij ich treść. Oznaczenia wariantów muszą być różne."
+                "Podaj nazwę pola i dodatni całkowity limit znaków. Wzorce muszą mieścić się w limicie."
             );
             return;
         }
+        if (
+            needsParts &&
+            new Set(formParts.map((p) => p.name.trim().toLocaleLowerCase())).size !==
+                formParts.length
+        ) {
+            setError("Nazwy podpunktów muszą się różnić.");
+            return;
+        }
+        const partPayload = formParts.map((p) => ({
+            name: mode.type === "create-task" && !multiple ? "Odpowiedź" : p.name.trim(),
+            description: p.description.trim(),
+            maxSubmissionLength: Number(p.maximum),
+            taskAnswerCreateDtos: answersOf(p.answers).map((answer) => ({ answer })),
+        }));
+        let url = apiEndpoints.competitionTasks(editionId, seriesId),
+            method: "POST" | "PUT" | "DELETE" = "POST",
+            body: unknown;
+        if (mode.type === "create-task")
+            body = {
+                name: name.trim(),
+                isPrimarySchoolTask: primary,
+                isSecondarySchoolTask: secondary,
+                taskPartCreateDtos: partPayload,
+            };
+        else if (mode.type === "edit-task") {
+            url = apiEndpoints.competitionTask(editionId, seriesId, mode.task.id);
+            method = "PUT";
+            body = {
+                name: name.trim(),
+                isPrimarySchoolTask: primary,
+                isSecondarySchoolTask: secondary,
+            };
+        } else if (mode.type === "delete-task") {
+            url = apiEndpoints.competitionTask(editionId, seriesId, mode.task.id);
+            method = "DELETE";
+            body = null;
+        } else {
+            url = apiEndpoints.taskParts(mode.task.id) + ("part" in mode ? `/${mode.part.id}` : "");
+            method =
+                mode.type === "delete-part" ? "DELETE" : mode.type === "edit-part" ? "PUT" : "POST";
+            body =
+                mode.type === "delete-part"
+                    ? null
+                    : mode.type === "edit-part"
+                      ? {
+                            name: partPayload[0].name,
+                            description: partPayload[0].description,
+                            maxSubmissionLength: partPayload[0].maxSubmissionLength,
+                        }
+                      : partPayload[0];
+        }
         setBusy(true);
         setError("");
-        if (editing) {
-            const originalOptions = readOptions(editing.contentJson);
-            let originalType = "";
-            try {
-                const original = JSON.parse(editing.contentJson) as { answer_type?: unknown };
-                if (typeof original.answer_type === "string") originalType = original.answer_type;
-            } catch {
-                /* An existing unknown format may be corrected. */
-            }
-            const retainedIds = new Set(
-                (["single_choice", "multiple_choice"].includes(answerType) ? options : []).map(
-                    (option) => option.id.toLowerCase()
+        const result = await apiRequestResult(url, body, method, navigate);
+        if (result.status !== null && result.status >= 200 && result.status < 300) {
+            setMode(null);
+            setNotice(deleting ? "Usunięto wybrany element." : "Zapisano formularz odpowiedzi.");
+            setRevision((value) => value + 1);
+        } else
+            setError(
+                result.error?.message ?? "Nie udało się zapisać zmian. Formularz został zachowany."
+            );
+        setBusy(false);
+    };
+    const changePart = (key: string, field: keyof PartForm, value: string) =>
+        setParts((current) =>
+            current.map((part) => (part.key === key ? { ...part, [field]: value } : part))
+        );
+    const changeFormat = (withParts: boolean) => {
+        if (!withParts && parts.length > 1) {
+            setConfirmSingle(true);
+            return;
+        }
+        setMultiple(withParts);
+        setConfirmSingle(false);
+        if (withParts)
+            setParts((items) =>
+                items.map((part, index) =>
+                    index === 0 && part.name === "Odpowiedź" ? { ...part, name: "a)" } : part
                 )
             );
-            const removed = originalOptions.filter(
-                (option) => !retainedIds.has(option.id.toLowerCase())
-            );
-            if (removed.length > 0 || originalType !== answerType) {
-                const result = await apiListRequestResult<ApiTaskAnswer>(
-                    `${apiEndpoints.taskAnswers(editing.id)}?${firstPage}`,
-                    null,
-                    "GET",
-                    navigate
-                );
-                if (!result.data) {
-                    setError("Nie udało się sprawdzić poprawnych odpowiedzi. Spróbuj ponownie.");
-                    setBusy(false);
-                    return;
-                }
-                if (originalType !== answerType && result.data.length > 0) {
-                    setError(
-                        "Przed zmianą typu usuń poprawne odpowiedzi zadania i ustaw je ponownie dla nowego typu."
-                    );
-                    setBusy(false);
-                    return;
-                }
-                if (
-                    result.data.some((answer) => {
-                        const values =
-                            originalType === "multiple_choice"
-                                ? decodeMultipleChoice(answer.answer)
-                                : [answer.answer.trim()];
-                        return (
-                            values === null ||
-                            values.some((value) =>
-                                removed.some(
-                                    (option) => option.id.toLowerCase() === value.toLowerCase()
-                                )
-                            )
-                        );
-                    })
-                ) {
-                    setError(
-                        "Nie można usunąć wariantu oznaczonego jako poprawny. Najpierw zmień poprawne odpowiedzi zadania."
-                    );
-                    setBusy(false);
-                    return;
-                }
-            }
-        }
-        const url = apiEndpoints.competitionTasks(editionId, subeditionId);
-        const result = await apiRequestResult<ApiCompetitionTask>(
-            editing ? `${url}/${editing.id}` : url,
-            {
-                name: form.name.trim(),
-                tier: form.tier,
-                contentJson: form.contentJson,
-                ...(editing ? { version: editing.version } : {}),
-            },
-            editing ? "PUT" : "POST",
-            navigate
-        );
-        if (result.data) {
-            setTasks((previous) =>
-                editing
-                    ? previous.map((t) => (t.id === editing.id ? result.data! : t))
-                    : [...previous, result.data!]
-            );
-            setModal(false);
-            setFeedback(editing ? "Zapisano zadanie." : "Dodano zadanie.");
-        } else
-            setError(
-                result.status === 409
-                    ? "Zadanie zostało zmienione, jest zamknięte lub ma już odpowiedzi. Odśwież dane."
-                    : "Nie udało się zapisać zadania. Sprawdź dane i spróbuj ponownie."
-            );
-        setBusy(false);
     };
-    const remove = async (task: ApiCompetitionTask) => {
-        if (
-            !window.confirm(
-                `Czy na pewno usunąć zadanie „${task.name}” wraz z poprawnymi odpowiedziami?`
-            )
-        )
-            return;
-        setBusy(true);
-        setError("");
-        const result = await apiRequestResult(
-            `${apiEndpoints.competitionTasks(editionId, subeditionId)}/${task.id}`,
-            null,
-            "DELETE",
-            navigate
-        );
-        if (result.status && result.status >= 200 && result.status < 300) {
-            setTasks((previous) => previous.filter((t) => t.id !== task.id));
-            setFeedback("Usunięto zadanie.");
-        } else
-            setError(
-                "Nie udało się usunąć zadania. Zadanie z odpowiedziami nie może zostać usunięte."
-            );
-        setBusy(false);
-    };
-    const locked = selectedEdition?.state === "CLOSED" || selectedSubedition?.state === "CLOSED";
     return (
-        <div className="min-h-screen bg-canvas">
+        <div className="min-h-screen bg-canvas text-ink-heading">
             <AdminHeader navigate={navigate} />
             <main className="app-admin-page">
-                <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
-                    Konkurs
-                </p>
-                <h1 className="mt-2 text-3xl font-bold text-ink-heading">Zadania konkursowe</h1>
-                <p className="mt-3 text-ink-secondary">Zarządzaj zadaniami w etapach konkursu.</p>
-                {feedback && (
-                    <p role="status" className="app-status-success mt-6 rounded-xl border p-3">
-                        {feedback}
+                <header className="mb-8">
+                    <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
+                        Konkurs
                     </p>
+                    <h1 className="mt-1 text-3xl font-bold">Zadania konkursowe</h1>
+                    <p className="mt-3 text-ink-secondary">
+                        Wgraj wspólny plik z treścią i przygotuj zadania oraz pola odpowiedzi w
+                        seriach I etapu.
+                    </p>
+                </header>
+                <fieldset
+                    disabled={locked}
+                    className="mb-6 grid gap-4 rounded-2xl border border-line bg-surface p-5 sm:grid-cols-2"
+                >
+                    <div>
+                        <p id="task-edition" className="mb-2 text-sm font-semibold">
+                            Edycja
+                        </p>
+                        <SelectListbox
+                            value={editionId}
+                            options={editions.map((e) => ({ value: e.id, label: e.name }))}
+                            onChange={setEditionId}
+                            ariaLabelledBy="task-edition"
+                        />
+                    </div>
+                    <div>
+                        <p id="task-series" className="mb-2 text-sm font-semibold">
+                            Seria I etapu
+                        </p>
+                        <SelectListbox
+                            value={seriesId}
+                            options={series.map((s) => ({ value: s.id, label: s.name }))}
+                            onChange={setSeriesId}
+                            ariaLabelledBy="task-series"
+                        />
+                    </div>
+                </fieldset>
+                {edition && (
+                    <EditionTaskFilePanel
+                        key={edition.id}
+                        edition={edition}
+                        onSaved={() => setEditionRevision((value) => value + 1)}
+                        onBusyChange={setFileBusy}
+                        disabled={mode !== null || answerPart !== null}
+                    />
                 )}
-                {error && !modal && (
-                    <p role="alert" className="app-status-danger mt-6 rounded-xl border p-3">
+                {error && !mode && !answerPart && (
+                    <p role="alert" className="app-status-danger mb-5 rounded-xl border p-4">
                         {error}
                     </p>
                 )}
+                {notice && (
+                    <p role="status" className="app-status-success mb-5 rounded-xl border p-4">
+                        {notice}
+                    </p>
+                )}
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="text-xl font-semibold">Formularze odpowiedzi</h2>
+                    <Button
+                        text="Dodaj zadanie"
+                        icon={<FaPlus />}
+                        disabled={locked || loading || !seriesId}
+                        onClick={() => open({ type: "create-task" })}
+                    />
+                </div>
                 {loading ? (
-                    <p className="mt-8 text-ink-secondary">Ładowanie edycji…</p>
-                ) : editions.length === 0 ? (
-                    <p className="mt-8 text-ink-secondary">Brak edycji konkursu.</p>
+                    <p role="status" className="py-6 text-ink-secondary">
+                        Ładowanie zadań…
+                    </p>
+                ) : !seriesId ? (
+                    <p className="text-ink-secondary">
+                        Brak dostępnych niezakończonych serii w tej edycji.
+                    </p>
+                ) : !tasks.length ? (
+                    <p className="rounded-xl border border-dashed border-line-strong p-6 text-ink-secondary">
+                        Nie dodano jeszcze zadań do tej serii.
+                    </p>
                 ) : (
-                    <>
-                        <div className="mt-8 grid gap-4 rounded-2xl border border-line bg-surface p-5 sm:grid-cols-2">
-                            <div>
-                                <span
-                                    id="task-edition"
-                                    className="mb-2 block text-sm font-medium text-ink"
+                    <div className="space-y-5">
+                        {tasks.map((task) => {
+                            const taskParts = sortTaskParts(task.taskPartDtos);
+                            const single = isSingleAnswer(task);
+                            return (
+                                <section
+                                    key={task.id}
+                                    className="overflow-hidden rounded-2xl border border-line bg-surface"
                                 >
-                                    Edycja konkursu
-                                </span>
-                                <SelectListbox
-                                    ariaLabelledBy="task-edition"
-                                    value={editionId}
-                                    options={editions.map((e) => ({ value: e.id, label: e.name }))}
-                                    onChange={(id) => {
-                                        setEditionId(id);
-                                        setError("");
-                                        setFeedback("");
-                                    }}
-                                />
-                            </div>
-                            <div>
-                                <span
-                                    id="task-subedition"
-                                    className="mb-2 block text-sm font-medium text-ink"
-                                >
-                                    Etap
-                                </span>
-                                {subeditions.length ? (
-                                    <SelectListbox
-                                        ariaLabelledBy="task-subedition"
-                                        value={subeditionId}
-                                        options={subeditions.map((s) => ({
-                                            value: s.id,
-                                            label: s.name,
-                                        }))}
-                                        onChange={(id) => {
-                                            setSubeditionId(id);
-                                            setError("");
-                                            setFeedback("");
-                                        }}
-                                    />
-                                ) : (
-                                    <p className="py-2 text-sm text-ink-secondary">
-                                        Brak etapów, do których można dodawać zadania.
-                                    </p>
-                                )}
-                            </div>
-                        </div>
-                        {subeditionId && (
-                            <>
-                                <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
-                                    <h2 className="text-xl font-semibold text-ink-heading">
-                                        Zadania: {selectedSubedition?.name}
-                                    </h2>
-                                    <Button
-                                        text="Dodaj zadanie"
-                                        icon={<FaPlus />}
-                                        disabled={busy || locked}
-                                        onClick={() => openForm()}
-                                    />
-                                </div>
-                                {locked && (
-                                    <p className="mt-2 text-sm text-ink-secondary">
-                                        Zakończona edycja lub zakończony etap nie przyjmuje nowych
-                                        zadań.
-                                    </p>
-                                )}
-                            </>
-                        )}
-                        {loadingTasks ? (
-                            <p className="mt-5 text-ink-secondary">Ładowanie zadań…</p>
-                        ) : (
-                            subeditionId &&
-                            (tasks.length === 0 ? (
-                                <p className="mt-5 text-ink-secondary">Brak zadań w tego etapu.</p>
-                            ) : (
-                                <div className="mt-5 space-y-3">
-                                    {tasks.map((task) => (
-                                        <article
-                                            key={task.id}
-                                            className="rounded-2xl border border-line bg-surface p-5"
-                                        >
-                                            <div className="flex flex-wrap items-center justify-between gap-4">
-                                                <div className="min-w-0">
-                                                    <h3 className="break-words text-lg font-semibold text-ink-heading">
-                                                        {task.name}
-                                                    </h3>
-                                                    <p className="mt-1 text-sm text-ink-secondary">
-                                                        {task.tier === "TIER_1"
-                                                            ? "Kategoria I"
-                                                            : "Kategoria II"}
+                                    <header className="px-5 pt-6 sm:px-6">
+                                        <h3 className="break-words text-xl font-semibold">
+                                            {task.name}
+                                        </h3>
+                                        <p className="mt-2 text-sm text-ink-secondary">
+                                            {task.isPrimarySchoolTask
+                                                ? "Podstawowe i ponadpodstawowe"
+                                                : task.isSecondarySchoolTask
+                                                  ? "Ponadpodstawowe"
+                                                  : "Bez kategorii"}
+                                            {" · "}
+                                            {single
+                                                ? "Jedna odpowiedź"
+                                                : `Pola odpowiedzi: ${taskParts.length}`}
+                                        </p>
+                                    </header>
+                                    <ul
+                                        className={`px-5 py-6 sm:px-6 ${single ? "" : "space-y-5"}`}
+                                    >
+                                        {taskParts.map((part) => (
+                                            <li
+                                                key={part.id}
+                                                className={
+                                                    single
+                                                        ? ""
+                                                        : "overflow-hidden rounded-xl border border-line bg-surface-muted/40"
+                                                }
+                                            >
+                                                <div className={single ? "" : "p-5"}>
+                                                    {!single && (
+                                                        <h4 className="break-words font-semibold">
+                                                            {part.name}
+                                                        </h4>
+                                                    )}
+                                                    {part.description && (
+                                                        <p
+                                                            className={`${single ? "" : "mt-2"} whitespace-pre-wrap break-words text-sm text-ink-secondary`}
+                                                        >
+                                                            {part.description}
+                                                        </p>
+                                                    )}
+                                                    <p className="mt-3 text-sm text-ink-muted">
+                                                        Limit znaków: {part.maxSubmissionLength}
+                                                        {" · "}Wzorce odpowiedzi:{" "}
+                                                        {part.taskAnswerDtos?.length ?? 0}
                                                     </p>
-                                                </div>
-                                                <div className="flex flex-wrap gap-2">
-                                                    <Button
-                                                        text="Poprawne odpowiedzi"
-                                                        onClick={() => setAnswersTask(task)}
-                                                        disabled={busy}
-                                                    />
-                                                    <Button
-                                                        text="Edytuj"
-                                                        icon={<FaEdit />}
-                                                        disabled={busy || locked}
-                                                        onClick={() => openForm(task)}
-                                                    />
-                                                    <Button
-                                                        text="Usuń"
-                                                        icon={<FaTrash />}
-                                                        disabled={busy || locked}
-                                                        className="bg-danger hover:bg-danger-hover"
-                                                        onClick={() => void remove(task)}
+                                                    <RecordDates
+                                                        createdAt={task.createdAt}
+                                                        updatedAt={task.updatedAt}
+                                                        className="mt-2"
                                                     />
                                                 </div>
-                                            </div>
-                                        </article>
-                                    ))}
-                                </div>
-                            ))
-                        )}
-                    </>
+                                                <div
+                                                    className={`flex flex-wrap items-center gap-3 ${single ? "mt-4" : "border-t border-line px-5 py-3"}`}
+                                                >
+                                                    <button
+                                                        type="button"
+                                                        className={actionClass}
+                                                        disabled={locked}
+                                                        onClick={() =>
+                                                            open({ type: "edit-part", task, part })
+                                                        }
+                                                    >
+                                                        <FaEdit aria-hidden="true" />
+                                                        {single
+                                                            ? "Ustawienia odpowiedzi"
+                                                            : "Edytuj podpunkt"}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className={actionClass}
+                                                        disabled={locked}
+                                                        onClick={() => setAnswerPart(part)}
+                                                    >
+                                                        Wzorce odpowiedzi
+                                                    </button>
+                                                    {!single && (
+                                                        <button
+                                                            type="button"
+                                                            className={`${deleteClass} sm:ml-auto`}
+                                                            disabled={
+                                                                locked || taskParts.length <= 1
+                                                            }
+                                                            title={
+                                                                taskParts.length <= 1
+                                                                    ? "Zadanie musi mieć co najmniej jedno pole odpowiedzi."
+                                                                    : undefined
+                                                            }
+                                                            onClick={() =>
+                                                                open({
+                                                                    type: "delete-part",
+                                                                    task,
+                                                                    part,
+                                                                })
+                                                            }
+                                                        >
+                                                            <FaTrash aria-hidden="true" />
+                                                            Usuń podpunkt
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                    <footer className="flex flex-wrap items-center gap-3 border-t border-line bg-surface-muted/50 px-5 py-4 sm:px-6">
+                                        <button
+                                            type="button"
+                                            className={actionClass}
+                                            disabled={locked}
+                                            onClick={() => open({ type: "edit-task", task })}
+                                        >
+                                            <FaEdit aria-hidden="true" />
+                                            Edytuj zadanie
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={actionClass}
+                                            disabled={locked}
+                                            onClick={() => open({ type: "create-part", task })}
+                                        >
+                                            <FaPlus aria-hidden="true" />
+                                            Dodaj podpunkt
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={`${deleteClass} sm:ml-auto`}
+                                            disabled={locked}
+                                            onClick={() => open({ type: "delete-task", task })}
+                                        >
+                                            <FaTrash aria-hidden="true" />
+                                            Usuń zadanie
+                                        </button>
+                                    </footer>
+                                </section>
+                            );
+                        })}
+                    </div>
                 )}
             </main>
-            {answersTask && (
-                <TaskAnswersModal
-                    key={answersTask.id}
-                    task={answersTask}
-                    onClose={() => setAnswersTask(null)}
-                />
-            )}
             <Modal
-                isOpen={modal}
+                isOpen={mode !== null}
                 onClose={() => {
                     if (!busy) {
-                        setModal(false);
+                        setMode(null);
                         setError("");
                     }
                 }}
-                title={editing ? "Edytuj zadanie" : "Dodaj zadanie"}
-                maxWidth="lg"
+                footer={
+                    <div className="flex flex-wrap justify-end gap-3">
+                        <button
+                            type="button"
+                            className={actionClass}
+                            disabled={busy}
+                            onClick={() => {
+                                setMode(null);
+                                setError("");
+                            }}
+                        >
+                            Anuluj
+                        </button>
+                        <Button
+                            text={
+                                busy
+                                    ? "Zapisywanie…"
+                                    : mode?.type.startsWith("delete")
+                                      ? "Potwierdź usunięcie"
+                                      : "Zapisz"
+                            }
+                            type="submit"
+                            form={taskFormId}
+                            disabled={busy || confirmSingle}
+                            className={
+                                mode?.type.startsWith("delete")
+                                    ? "bg-danger hover:bg-danger-hover"
+                                    : ""
+                            }
+                        />
+                    </div>
+                }
+                title={simplePart ? "Ustawienia odpowiedzi" : titleFor(mode)}
+                maxWidth="xl"
             >
-                <form onSubmit={(event) => void save(event)} className="space-y-4">
+                <form
+                    id={taskFormId}
+                    onSubmit={(event) => void submit(event)}
+                    className="space-y-5"
+                >
                     {error && (
                         <p role="alert" className="app-status-danger rounded-xl border p-3">
                             {error}
                         </p>
                     )}
-                    <label className="block text-sm text-ink">
-                        Nazwa zadania
-                        <input
-                            className={inputClass}
-                            value={form.name}
-                            onChange={(e) => setForm({ ...form, name: e.target.value })}
-                            required
-                        />
-                    </label>
-                    <div>
-                        <span id="task-tier" className="mb-2 block text-sm text-ink">
-                            Kategoria
-                        </span>
-                        <SelectListbox
-                            ariaLabelledBy="task-tier"
-                            value={form.tier}
-                            options={[
-                                { value: "TIER_1", label: "Kategoria I" },
-                                { value: "TIER_2", label: "Kategoria II" },
-                            ]}
-                            onChange={(tier) => setForm({ ...form, tier })}
-                        />
-                    </div>
-                    {body !== null && (
-                        <div>
-                            <span id="answer-type" className="mb-2 block text-sm text-ink">
-                                Typ odpowiedzi
-                            </span>
-                            <SelectListbox
-                                ariaLabelledBy="answer-type"
-                                value={answerType}
-                                options={[
-                                    ...(![
-                                        "open",
-                                        "single_choice",
-                                        "multiple_choice",
-                                        "true_false",
-                                    ].includes(answerType)
-                                        ? [
-                                              {
-                                                  value: answerType,
-                                                  label:
-                                                      answerType === "unspecified"
-                                                          ? "Nieokreślony"
-                                                          : `Nieznany: ${answerType}`,
-                                              },
-                                          ]
-                                        : []),
-                                    { value: "open", label: "Odpowiedź otwarta" },
-                                    { value: "single_choice", label: "Jednokrotny wybór" },
-                                    { value: "multiple_choice", label: "Wielokrotny wybór" },
-                                    { value: "true_false", label: "Prawda / fałsz" },
-                                ]}
-                                onChange={updateAnswerType}
-                            />
-                            {["single_choice", "multiple_choice"].includes(answerType) && (
-                                <div className="mt-4 space-y-3">
-                                    <p className="text-sm text-ink-secondary">
-                                        Wpisz warianty odpowiedzi osobno. Treść zadania powinna
-                                        zawierać samo pytanie.
-                                    </p>
-                                    {options.map((option) => (
-                                        <div key={option.id} className="flex items-end gap-3">
-                                            <label className="min-w-0 flex-1 text-sm text-ink">
-                                                Wariant {option.id}
+                    <fieldset disabled={busy} className="space-y-5">
+                        {mode?.type === "delete-task" || mode?.type === "delete-part" ? (
+                            <p>
+                                Usunąć „{"part" in mode ? mode.part.name : mode.task.name}” wraz z
+                                powiązanymi odpowiedziami i ocenami? Tej operacji nie można cofnąć.
+                            </p>
+                        ) : (
+                            <>
+                                {(mode?.type === "create-task" || mode?.type === "edit-task") && (
+                                    <>
+                                        <label className="block text-sm font-medium">
+                                            Nazwa zadania
+                                            <input
+                                                required
+                                                value={name}
+                                                onChange={(event) => setName(event.target.value)}
+                                                className={inputClass}
+                                            />
+                                        </label>
+                                        <div className="flex flex-wrap gap-5">
+                                            <label className="flex items-center gap-2">
                                                 <input
-                                                    className={inputClass}
-                                                    value={option.text}
-                                                    onChange={(event) => {
-                                                        const text = event.target.value;
-                                                        updateOptions((previous) =>
-                                                            previous.map((entry) =>
-                                                                entry.id === option.id
-                                                                    ? { ...entry, text }
-                                                                    : entry
+                                                    type="checkbox"
+                                                    checked={primary}
+                                                    onChange={(event) =>
+                                                        setPrimary(event.target.checked)
+                                                    }
+                                                />
+                                                Dla szkół podstawowych
+                                            </label>
+                                            <label className="flex items-center gap-2">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={secondary}
+                                                    onChange={(event) =>
+                                                        setSecondary(event.target.checked)
+                                                    }
+                                                />
+                                                Dla szkół ponadpodstawowych
+                                            </label>
+                                        </div>
+                                        <p className="text-sm text-ink-secondary">
+                                            Zadania podstawowe są również dostępne dla szkół
+                                            ponadpodstawowych. Pełna treść pozostaje we wspólnym
+                                            pliku PDF.
+                                        </p>
+                                    </>
+                                )}
+                                {mode?.type === "create-task" && (
+                                    <fieldset className="rounded-xl border border-line bg-surface-muted/50 p-5">
+                                        <legend className="px-1 font-semibold">
+                                            Sposób odpowiadania
+                                        </legend>
+                                        <div className="flex flex-wrap gap-x-8 gap-y-4">
+                                            <label className="flex cursor-pointer items-center gap-2">
+                                                <input
+                                                    type="radio"
+                                                    name="answer-format"
+                                                    checked={!multiple}
+                                                    onChange={() => changeFormat(false)}
+                                                />
+                                                Jedna odpowiedź
+                                            </label>
+                                            <label className="flex cursor-pointer items-center gap-2">
+                                                <input
+                                                    type="radio"
+                                                    name="answer-format"
+                                                    checked={multiple}
+                                                    onChange={() => changeFormat(true)}
+                                                />
+                                                Odpowiedzi na podpunkty
+                                            </label>
+                                        </div>
+                                        <p className="mt-3 text-sm text-ink-secondary">
+                                            {multiple
+                                                ? "Dodaj osobne pole dla każdego podpunktu, np. a), b), c)."
+                                                : "Jedno pole odpowiedzi na całe zadanie. Nie trzeba dodawać ani nazywać podpunktu."}
+                                        </p>
+                                        {confirmSingle && (
+                                            <div
+                                                role="alert"
+                                                className="mt-4 rounded-xl border border-line-strong bg-surface p-4"
+                                            >
+                                                <p>
+                                                    Pozostanie tylko pierwsze pole odpowiedzi.
+                                                    Pozostałe podpunkty nie zostaną zapisane. Ich
+                                                    treść zachowamy do czasu zamknięcia tego
+                                                    formularza, więc możesz jeszcze wrócić do
+                                                    podpunktów.
+                                                </p>
+                                                <div className="mt-4 flex flex-wrap gap-3">
+                                                    <button
+                                                        type="button"
+                                                        className={actionClass}
+                                                        onClick={() => {
+                                                            setMultiple(false);
+                                                            setConfirmSingle(false);
+                                                        }}
+                                                    >
+                                                        Zostaw jedną odpowiedź
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className={actionClass}
+                                                        onClick={() => setConfirmSingle(false)}
+                                                    >
+                                                        Zachowaj podpunkty
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </fieldset>
+                                )}
+                                {mode?.type === "create-part" && isSingleAnswer(mode.task) && (
+                                    <p className="rounded-xl border border-line bg-surface-muted p-4 text-sm text-ink-secondary">
+                                        Po dodaniu podpunktu zadanie będzie miało kilka pól
+                                        odpowiedzi. Dotychczasowe pole „Odpowiedź”, jego wzorce i
+                                        zapisane odpowiedzi drużyn pozostaną bez zmian.
+                                    </p>
+                                )}
+                                {mode?.type !== "edit-task" &&
+                                    formParts.map((part, index) => (
+                                        <section
+                                            key={part.key}
+                                            className="space-y-5 rounded-xl border border-line bg-surface-muted/30 p-5"
+                                        >
+                                            <h3 className="font-semibold">
+                                                {(mode?.type === "create-task" && !multiple) ||
+                                                simplePart
+                                                    ? "Odpowiedź na zadanie"
+                                                    : mode?.type === "edit-part"
+                                                      ? `Podpunkt — ${mode.part.name}`
+                                                      : mode?.type === "create-part"
+                                                        ? "Nowy podpunkt"
+                                                        : `Podpunkt ${index + 1}`}
+                                            </h3>
+                                            {!(
+                                                (mode?.type === "create-task" && !multiple) ||
+                                                simplePart
+                                            ) && (
+                                                <label className="block text-sm font-medium">
+                                                    Nazwa podpunktu lub pola
+                                                    <input
+                                                        required
+                                                        value={part.name}
+                                                        onChange={(event) =>
+                                                            changePart(
+                                                                part.key,
+                                                                "name",
+                                                                event.target.value
                                                             )
-                                                        );
-                                                    }}
-                                                    required
+                                                        }
+                                                        className={inputClass}
+                                                        placeholder="np. a)"
+                                                    />
+                                                </label>
+                                            )}
+                                            <label className="block text-sm font-medium">
+                                                Instrukcja pola (opcjonalnie)
+                                                <textarea
+                                                    rows={2}
+                                                    value={part.description}
+                                                    onChange={(event) =>
+                                                        changePart(
+                                                            part.key,
+                                                            "description",
+                                                            event.target.value
+                                                        )
+                                                    }
+                                                    className={inputClass}
+                                                    placeholder="np. Podaj sam wynik, bez jednostki."
                                                 />
                                             </label>
-                                            <Button
-                                                text={
-                                                    <span className="sr-only">
-                                                        Usuń wariant {option.id}
+                                            <label className="block text-sm font-medium">
+                                                Maksymalna długość odpowiedzi
+                                                <input
+                                                    required
+                                                    type="number"
+                                                    min="1"
+                                                    step="1"
+                                                    value={part.maximum}
+                                                    onChange={(event) =>
+                                                        changePart(
+                                                            part.key,
+                                                            "maximum",
+                                                            event.target.value
+                                                        )
+                                                    }
+                                                    className={inputClass}
+                                                />
+                                            </label>
+                                            {mode?.type !== "edit-part" && (
+                                                <label className="block text-sm font-medium">
+                                                    Wzorce poprawnej odpowiedzi — po jednym w
+                                                    wierszu
+                                                    <textarea
+                                                        rows={3}
+                                                        value={part.answers}
+                                                        onChange={(event) =>
+                                                            changePart(
+                                                                part.key,
+                                                                "answers",
+                                                                event.target.value
+                                                            )
+                                                        }
+                                                        className={inputClass}
+                                                        placeholder={"np. 1/2\n0,5"}
+                                                    />
+                                                    <span className="mt-1 block text-xs text-ink-secondary">
+                                                        Możesz zostawić puste do ręcznego oceniania.
                                                     </span>
-                                                }
-                                                icon={<FaTrash />}
-                                                className="bg-danger px-3 hover:bg-danger-hover"
-                                                disabled={busy}
-                                                onClick={() =>
-                                                    updateOptions((previous) =>
-                                                        previous.filter(
-                                                            (entry) => entry.id !== option.id
-                                                        )
-                                                    )
-                                                }
-                                            />
-                                        </div>
+                                                </label>
+                                            )}
+                                            {mode?.type === "create-task" &&
+                                                multiple &&
+                                                parts.length > 1 && (
+                                                    <div className="flex justify-end border-t border-line pt-4">
+                                                        <button
+                                                            type="button"
+                                                            className={deleteClass}
+                                                            onClick={() =>
+                                                                setParts((items) =>
+                                                                    items.filter(
+                                                                        (item) =>
+                                                                            item.key !== part.key
+                                                                    )
+                                                                )
+                                                            }
+                                                        >
+                                                            <FaTrash aria-hidden="true" />
+                                                            Usuń podpunkt
+                                                        </button>
+                                                    </div>
+                                                )}
+                                        </section>
                                     ))}
-                                    <Button
-                                        text="Dodaj wariant"
-                                        icon={<FaPlus />}
-                                        disabled={busy}
+                                {mode?.type === "create-task" && multiple && (
+                                    <button
+                                        type="button"
+                                        className={actionClass}
                                         onClick={() =>
-                                            updateOptions((previous) => {
-                                                const used = [
-                                                    ...previous,
-                                                    ...(editing
-                                                        ? readOptions(editing.contentJson)
-                                                        : []),
-                                                ];
-                                                const next =
-                                                    Math.max(
-                                                        0,
-                                                        ...used.map((option) =>
-                                                            optionNumber(option.id.toUpperCase())
-                                                        )
-                                                    ) + 1;
-                                                return [
-                                                    ...previous,
-                                                    { id: optionId(next), text: "" },
-                                                ];
-                                            })
+                                            setParts((items) => [
+                                                ...items,
+                                                { ...freshPart(), name: nextPartName(items) },
+                                            ])
                                         }
-                                    />
-                                </div>
-                            )}
-                        </div>
-                    )}
-                    <div>
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                            <span className="text-sm font-medium text-ink">Treść zadania</span>
-                            <button
-                                type="button"
-                                className="text-sm font-medium text-brand-text underline"
-                                onClick={() => setRawMode(!rawMode)}
-                            >
-                                {rawMode ? "Wróć do edytora" : "Dane zaawansowane"}
-                            </button>
-                        </div>
-                        {rawMode || body === null ? (
-                            <label className="block text-sm text-ink">
-                                Treść zadania (JSON)
-                                <textarea
-                                    className={`${inputClass} min-h-48 font-mono`}
-                                    value={form.contentJson}
-                                    onChange={(e) =>
-                                        setForm({ ...form, contentJson: e.target.value })
-                                    }
-                                    spellCheck={false}
-                                    required
-                                />
-                            </label>
-                        ) : (
-                            <div className="mt-3">
-                                <MarkdownEditor
-                                    key={editing?.id ?? "new"}
-                                    initialValue={body}
-                                    disabled={busy}
-                                    onChange={updateBody}
-                                />
-                            </div>
+                                    >
+                                        <FaPlus aria-hidden="true" />
+                                        Dodaj podpunkt
+                                    </button>
+                                )}
+                            </>
                         )}
-                        {body === null && !rawMode && (
-                            <p className="mt-2 text-sm text-ink-secondary">
-                                Nieznany format treści. Możesz sprawdzić dane przed ich edycją.
-                            </p>
-                        )}
-                    </div>
-                    <div className="flex justify-end gap-2">
-                        <Button
-                            text="Anuluj"
-                            disabled={busy}
-                            onClick={() => setModal(false)}
-                            className="bg-surface-subtle text-ink hover:bg-surface-disabled"
-                        />
-                        <Button
-                            type="submit"
-                            text={busy ? "Zapisywanie…" : "Zapisz"}
-                            disabled={busy}
-                        />
-                    </div>
+                    </fieldset>
                 </form>
             </Modal>
+            {answerPart && (
+                <TaskPartAnswersModal
+                    key={answerPart.id}
+                    part={answerPart}
+                    onClose={() => setAnswerPart(null)}
+                    onSaved={() => setRevision((value) => value + 1)}
+                />
+            )}
         </div>
     );
 }
