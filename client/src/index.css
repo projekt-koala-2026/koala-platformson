@@ -2,9 +2,58 @@
 @tailwind components;
 @tailwind utilities;
 
-@media (min-width: 1280px) {
+@screen desktop {
     body.navigation-panel-open #root {
         margin-left: 16rem;
+    }
+}
+
+/* A school picker can be narrow even on a desktop (for example inside a modal). */
+.school-directory {
+    container-type: inline-size;
+}
+
+.site-header {
+    container: header / inline-size;
+}
+
+/* Account for the space taken by an open sidebar, rather than the viewport alone. */
+@container header (min-width: 76rem) {
+    .header-layout {
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    }
+    .header-shortcuts {
+        display: flex;
+    }
+}
+
+@container (min-width: 64rem) {
+    .school-directory table {
+        display: table;
+        table-layout: fixed;
+    }
+    .school-directory thead {
+        display: table-header-group;
+    }
+    .school-directory tbody {
+        display: table-row-group;
+    }
+    .school-directory tbody tr {
+        display: table-row;
+    }
+    .school-directory td {
+        display: table-cell;
+        vertical-align: top;
+        padding: 0.75rem;
+    }
+    .school-directory th:nth-child(2) {
+        width: 25%;
+    }
+    .school-directory td .school-table-only {
+        display: block;
+    }
+    .school-directory .school-card-only {
+        display: none;
     }
 }
 

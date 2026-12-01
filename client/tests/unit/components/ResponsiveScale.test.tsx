@@ -33,15 +33,20 @@ const mockImage = (index: number): ApiPublicFile => ({
     version: 1,
 });
 
-it("keeps the school table scrollable on narrow layouts and caps compact height responsively", () => {
+it("keeps school results within their container without a wide scrolling table", () => {
     const { container } = render(<SchoolsTable schools={mockSchools(2)} compact />);
     const table = screen.getByRole("table");
     const scrollRegion = table.parentElement!;
 
-    expect(scrollRegion).toHaveClass("overflow-auto");
+    expect(scrollRegion).toHaveClass("overflow-x-hidden", "overflow-y-auto");
     expect(scrollRegion).toHaveClass("max-h-[clamp(10rem,35dvh,24rem)]");
-    expect(table).toHaveClass("min-w-[1180px]");
-    expect(container.firstElementChild).toHaveClass("min-w-0", "overflow-hidden");
+    expect(table).toHaveClass("block", "w-full");
+    expect(container.firstElementChild).toHaveClass(
+        "school-directory",
+        "min-w-0",
+        "overflow-hidden"
+    );
+    expect(screen.getByRole("group", { name: "Strony szkół" })).toHaveClass("flex-nowrap");
 });
 
 it("paginates a large mocked school directory and shows the final page", async () => {

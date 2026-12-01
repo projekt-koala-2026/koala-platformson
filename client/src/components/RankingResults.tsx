@@ -92,8 +92,8 @@ export default function RankingResults({
                     onClick={() => onPage(page - 1)}
                 />
                 <p className="text-sm text-ink-secondary" aria-live="polite">
-                    Strona {page + 1} z {Math.max(1, Math.ceil(total / rankingPageSize))} · {total}{" "}
-                    drużyn
+                    Strona {page + 1} z {Math.max(1, Math.ceil(total / rankingPageSize))} · Drużyny:{" "}
+                    {total}
                 </p>
                 <Button
                     text="Następna"

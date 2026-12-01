@@ -284,7 +284,7 @@ export default function ReviewerTasksScreen() {
                                 </select>
                             </label>
                             <label className="text-sm font-medium text-ink">
-                                Etap
+                                Seria I etapu
                                 <select
                                     className="mt-2 w-full rounded-xl border border-line bg-surface px-3 py-2.5"
                                     value={subeditionId}
@@ -303,7 +303,7 @@ export default function ReviewerTasksScreen() {
                         </div>
                         {visibleSubmissions.length === 0 ? (
                             <p className="mt-6 text-ink-secondary">
-                                Brak przydzielonych odpowiedzi w tym etapie.
+                                Brak przydzielonych odpowiedzi w tej serii.
                             </p>
                         ) : (
                             <div className="mt-4 space-y-3">
@@ -334,8 +334,11 @@ export default function ReviewerTasksScreen() {
                                                         </span>
                                                     ) : ownScore(item) === null ? (
                                                         "Do oceny"
+                                                    ) : item.review1Score !== null &&
+                                                      item.review2Score !== null ? (
+                                                        "Ocena uzgodniona"
                                                     ) : (
-                                                        "Oceniona"
+                                                        "Twoja ocena zapisana — oczekuje na drugiego recenzenta"
                                                     )}
                                                 </p>
                                                 <RecordDates

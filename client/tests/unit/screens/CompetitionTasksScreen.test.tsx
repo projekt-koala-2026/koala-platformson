@@ -61,7 +61,7 @@ describe("zadania konkursowe z podpunktami", () => {
         await user.click(modal.getByRole("radio", { name: "Odpowiedzi na podpunkty" }));
         const name = modal.getByLabelText("Nazwa podpunktu lub pola");
         await user.clear(name);
-        await user.type(name, "a)");
+        await user.type(name, "a) Ułamek");
         await user.type(modal.getByLabelText(/Wzorce poprawnej odpowiedzi/), "1/2\n0,5");
         await user.click(modal.getByRole("button", { name: "Dodaj podpunkt" }));
         await user.click(modal.getByRole("button", { name: "Zapisz" }));
@@ -72,7 +72,7 @@ describe("zadania konkursowe z podpunktami", () => {
             isSecondarySchoolTask: false,
             taskPartCreateDtos: [
                 {
-                    name: "a)",
+                    name: "a) Ułamek",
                     description: "",
                     maxSubmissionLength: 200,
                     taskAnswerCreateDtos: [{ answer: "1/2" }, { answer: "0,5" }],
@@ -80,6 +80,38 @@ describe("zadania konkursowe z podpunktami", () => {
                 { name: "b)", description: "", maxSubmissionLength: 200, taskAnswerCreateDtos: [] },
             ],
         });
+    });
+    it("pokazuje nazwę edytowanego podpunktu zamiast numeru jego pola w modalu", async () => {
+        server.use(...common());
+        const { user } = renderWithRouter(<CompetitionTasksScreen />);
+        await user.click(await screen.findByRole("button", { name: "Edytuj podpunkt" }));
+        const modal = within(screen.getByRole("dialog", { name: "Edytuj podpunkt" }));
+        expect(modal.getByRole("heading", { name: "Podpunkt — a)" })).toBeInTheDocument();
+        expect(modal.queryByRole("heading", { name: "Podpunkt 1" })).not.toBeInTheDocument();
+    });
+    it("nie wysyła ponownie identycznego wzorca i wyświetla polski komunikat", async () => {
+        let writes = 0;
+        const answers = apiUrl + apiEndpoints.taskAnswers(part.id);
+        server.use(
+            ...common(),
+            http.get(answers, () =>
+                HttpResponse.json({ data: [{ id: "key", answer: "5", version: 1 }] })
+            ),
+            http.post(answers, () => {
+                writes++;
+                return HttpResponse.json({ data: {} });
+            })
+        );
+        const { user } = renderWithRouter(<CompetitionTasksScreen />);
+        await user.click(await screen.findByRole("button", { name: "Wzorce odpowiedzi" }));
+        const modal = within(screen.getByRole("dialog", { name: "Wzorce odpowiedzi — a)" }));
+        await modal.findByText("5");
+        await user.type(modal.getByLabelText("Poprawna odpowiedź"), " 5 ");
+        await user.click(modal.getByRole("button", { name: "Dodaj wzorzec" }));
+        expect(await modal.findByRole("alert")).toHaveTextContent(
+            "Taki wzorzec odpowiedzi już istnieje"
+        );
+        expect(writes).toBe(0);
     });
     it("zachowuje formularz i pokazuje błąd, gdy API odrzuci edycję nagłówka zadania", async () => {
         const bodies: unknown[] = [];

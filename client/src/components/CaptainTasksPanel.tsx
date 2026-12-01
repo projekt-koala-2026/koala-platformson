@@ -11,10 +11,19 @@ import { apiEndpoints, firstPage } from "../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult, apiUrl } from "../utils/apiFetcher";
 import { sortTaskParts } from "../utils/taskPartOrder";
 import Button from "./Button";
+import Modal from "./Modal";
 import RecordDates from "./RecordDates";
 import SelectListbox from "./SelectListbox";
 
-type Draft = { value: string; version: number; loaded: boolean; error: string; saved: boolean };
+type Draft = {
+    value: string;
+    savedValue: string;
+    version: number;
+    loaded: boolean;
+    error: string;
+    saved: boolean;
+};
+type Selection = { kind: "series" | "task"; id: string };
 export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
     const navigate = useNavigate();
     const [edition, setEdition] = useState<ApiEdition | null>(null);
@@ -26,7 +35,20 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState("");
+    const [pendingSelection, setPendingSelection] = useState<Selection | null>(null);
     const [now, setNow] = useState(() => Date.now());
+    const hasUnsavedChanges = Object.values(drafts).some(
+        (draft) => draft.loaded && draft.value !== draft.savedValue
+    );
+    useEffect(() => {
+        if (!hasUnsavedChanges) return;
+        const preventUnload = (event: BeforeUnloadEvent) => {
+            event.preventDefault();
+            event.returnValue = "";
+        };
+        window.addEventListener("beforeunload", preventUnload);
+        return () => window.removeEventListener("beforeunload", preventUnload);
+    }, [hasUnsavedChanges]);
     useEffect(() => {
         const timer = setInterval(() => setNow(Date.now()), 1000);
         return () => clearInterval(timer);
@@ -121,6 +143,7 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                     ...current,
                     [part.id]: {
                         value: result.data?.submission ?? "",
+                        savedValue: result.data?.submission ?? "",
                         version: result.data?.version ?? 0,
                         loaded,
                         saved: result.data !== null,
@@ -166,6 +189,7 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                 ...current,
                 [partId]: {
                     value: result.data!.submission,
+                    savedValue: result.data!.submission,
                     version: result.data!.version,
                     loaded: true,
                     saved: true,
@@ -185,6 +209,18 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                 },
             }));
         setBusy(false);
+    };
+    const applySelection = ({ kind, id }: Selection) => {
+        if (kind === "series") {
+            setSeriesId(id);
+            setTaskId("");
+        } else setTaskId(id);
+        setPendingSelection(null);
+    };
+    const requestSelection = (selection: Selection) => {
+        if (selection.id === (selection.kind === "series" ? seriesId : task?.id)) return;
+        if (hasUnsavedChanges) setPendingSelection(selection);
+        else applySelection(selection);
     };
     const fileAvailable =
         edition?.hasTaskFile &&
@@ -224,10 +260,7 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                             </label>
                             <SelectListbox
                                 value={seriesId}
-                                onChange={(id) => {
-                                    setSeriesId(id);
-                                    setTaskId("");
-                                }}
+                                onChange={(id) => requestSelection({ kind: "series", id })}
                                 options={availableSeries.map((s) => ({
                                     value: s.id,
                                     label: s.name,
@@ -245,7 +278,7 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                                 </label>
                                 <SelectListbox
                                     value={task?.id ?? ""}
-                                    onChange={setTaskId}
+                                    onChange={(id) => requestSelection({ kind: "task", id })}
                                     options={visibleTasks.map((t) => ({
                                         value: t.id,
                                         label: t.name,
@@ -296,7 +329,10 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                                                 [part.id]: {
                                                     ...current[part.id],
                                                     value: event.target.value,
-                                                    saved: false,
+                                                    saved:
+                                                        event.target.value ===
+                                                            current[part.id].savedValue &&
+                                                        current[part.id].version > 0,
                                                     error: "",
                                                 },
                                             }))
@@ -325,6 +361,12 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                                             Odpowiedź zapisana.
                                         </p>
                                     )}
+                                    {draft?.loaded && draft.value !== draft.savedValue && (
+                                        <p role="status" className="mt-3 text-warning-text">
+                                            Niezapisane zmiany. Zapisz odpowiedź przed przejściem
+                                            dalej.
+                                        </p>
+                                    )}
                                     <Button
                                         type="submit"
                                         disabled={busy || !draft?.loaded}
@@ -341,6 +383,25 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                     )}
                 </>
             )}
+            <Modal
+                isOpen={pendingSelection !== null}
+                onClose={() => setPendingSelection(null)}
+                title="Niezapisane odpowiedzi"
+                maxWidth="md"
+            >
+                <p className="text-ink-secondary">
+                    Nie wszystkie zmiany odpowiedzi zostały zapisane. Wróć do formularza i zapisz
+                    zmienione pola albo odrzuć zmiany, aby przejść dalej.
+                </p>
+                <div className="mt-6 flex flex-wrap justify-end gap-3">
+                    <Button text="Wróć do odpowiedzi" onClick={() => setPendingSelection(null)} />
+                    <Button
+                        text="Odrzuć zmiany i przejdź"
+                        className="border border-danger-border bg-danger-soft text-danger-text hover:bg-danger-muted"
+                        onClick={() => pendingSelection && applySelection(pendingSelection)}
+                    />
+                </div>
+            </Modal>
         </div>
     );
 }
