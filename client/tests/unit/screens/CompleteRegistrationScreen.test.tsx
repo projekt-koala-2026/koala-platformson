@@ -1,0 +1,166 @@
+import { screen, waitFor } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
+import { expect, it, vi } from "vitest";
+import CompleteRegistrationScreen from "../../../src/screens/public/CompleteRegistrationScreen";
+import { apiEndpoints } from "../../../src/utils/apiEndpoints";
+import { apiUrl } from "../../../src/utils/apiFetcher";
+import { renderWithRouter } from "../../helpers/renderWithRouter";
+import { server } from "../../mocks/server";
+
+const renderRegistration = () =>
+    renderWithRouter(<CompleteRegistrationScreen />, {
+        initialEntries: ["/complete-registration?token=%20invite-token%20"],
+    });
+
+const dismissOnboarding = async (user: ReturnType<typeof renderRegistration>["user"]) => {
+    await user.click(screen.getByRole("button", { name: /Przejd/ }));
+};
+
+const fillRequiredFields = async (user: ReturnType<typeof renderRegistration>["user"]) => {
+    await user.type(screen.getByLabelText(/Imi/), "Ada");
+    await user.type(screen.getByLabelText(/Nazwisko/), "Nowak");
+    await user.type(screen.getByLabelText(/Has/), "StrongPass1!");
+};
+
+it("shows the onboarding steps and lets the user return to the registration form", async () => {
+    const { user } = renderRegistration();
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Poznaj zasady konkursu/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Dalej" }));
+    expect(screen.getByRole("heading", { name: /Twoje dane i prywatno/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Wstecz" }));
+    expect(screen.getByRole("heading", { name: /Poznaj zasady konkursu/ })).toBeInTheDocument();
+    await dismissOnboarding(user);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Utw/ })).toBeInTheDocument();
+});
+
+it("requires a strong password before submitting", async () => {
+    const post = vi.fn();
+    server.use(
+        http.post(`${apiUrl}${apiEndpoints.links}/register/:token`, async ({ request }) => {
+            post(await request.json());
+            return HttpResponse.json({ data: null });
+        })
+    );
+    const { user } = renderRegistration();
+    await dismissOnboarding(user);
+    await user.type(screen.getByLabelText(/Has/), "weakpass");
+    await user.click(screen.getByRole("button", { name: /Utw/ }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/co najmniej 8/);
+    expect(post).not.toHaveBeenCalled();
+});
+
+it("requires both consent checkboxes before sending the registration", async () => {
+    const post = vi.fn();
+    server.use(
+        http.post(`${apiUrl}${apiEndpoints.links}/register/:token`, () => {
+            post();
+            return HttpResponse.json({ data: null });
+        })
+    );
+    const { user } = renderRegistration();
+    await dismissOnboarding(user);
+    await fillRequiredFields(user);
+    await user.click(screen.getByRole("radio", { name: /co najmniej 18 lat/i }));
+    await user.click(screen.getByLabelText(/regulamin konkursu/i));
+    await user.click(screen.getByRole("button", { name: /Utw/ }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Zaakceptuj regulamin/);
+    expect(post).not.toHaveBeenCalled();
+});
+
+it("requires the user to select an age declaration", async () => {
+    const { user } = renderRegistration();
+    await dismissOnboarding(user);
+    await fillRequiredFields(user);
+    await user.click(screen.getByLabelText(/regulamin konkursu/i));
+    await user.click(screen.getByLabelText(/przetwarzanie danych osobowych/i));
+
+    expect(screen.getByRole("button", { name: /Utw/ }).closest("form")).not.toBeNull();
+    expect(screen.getByRole("button", { name: /Utw/ }).closest("form")?.checkValidity()).toBe(
+        false
+    );
+    expect(screen.getByRole("radio", { name: /co najmniej 13 lat/i })).toBeRequired();
+    expect(screen.getByRole("radio", { name: /co najmniej 18 lat/i })).toBeRequired();
+});
+
+it("sends trimmed names and age and consent declarations, then redirects on success", async () => {
+    const post = vi.fn();
+    server.use(
+        http.post(`${apiUrl}${apiEndpoints.links}/register/:token`, async ({ request, params }) => {
+            post({ token: params.token, body: await request.json() });
+            return HttpResponse.json({ data: null });
+        })
+    );
+    const { user } = renderRegistration();
+    await dismissOnboarding(user);
+    await user.type(screen.getByLabelText(/Imi/), "  Ada  ");
+    await user.type(screen.getByLabelText(/Nazwisko/), "  Nowak  ");
+    await user.type(screen.getByLabelText(/Has/), "StrongPass1!");
+    await user.click(screen.getByRole("radio", { name: /co najmniej 18 lat/i }));
+    await user.click(screen.getByLabelText(/regulamin konkursu/i));
+    await user.click(screen.getByLabelText(/przetwarzanie danych osobowych/i));
+    await user.click(screen.getByRole("button", { name: /Utw/ }));
+
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect(post).toHaveBeenCalledWith({
+        token: "invite-token",
+        body: {
+            nameFirst: "Ada",
+            nameLast: "Nowak",
+            password: "StrongPass1!",
+            acceptedRodo: true,
+            acceptedRules: true,
+            declaredAtLeast13: false,
+            declaredAtLeast18: true,
+        },
+    });
+});
+
+it("shows an expired-link error when the registration token is rejected", async () => {
+    server.use(
+        http.post(
+            `${apiUrl}${apiEndpoints.links}/register/:token`,
+            () => new HttpResponse(null, { status: 404 })
+        )
+    );
+    const { user } = renderRegistration();
+    await dismissOnboarding(user);
+    await user.type(screen.getByLabelText(/Imi/), "Ada");
+    await user.type(screen.getByLabelText(/Nazwisko/), "Nowak");
+    await user.type(screen.getByLabelText(/Has/), "StrongPass1!");
+    await user.click(screen.getByRole("radio", { name: /co najmniej 18 lat/i }));
+    await user.click(screen.getByLabelText(/regulamin konkursu/i));
+    await user.click(screen.getByLabelText(/przetwarzanie danych osobowych/i));
+    await user.click(screen.getByRole("button", { name: /Utw/ }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Link rejestracyjny/);
+});
+
+it("shows a retry message when registration fails unexpectedly", async () => {
+    server.use(
+        http.post(
+            `${apiUrl}${apiEndpoints.links}/register/:token`,
+            () => new HttpResponse(null, { status: 500 })
+        )
+    );
+    const { user } = renderRegistration();
+    await dismissOnboarding(user);
+    await fillRequiredFields(user);
+    await user.click(screen.getByRole("radio", { name: /co najmniej 13 lat/i }));
+    await user.click(screen.getByLabelText(/regulamin konkursu/i));
+    await user.click(screen.getByLabelText(/przetwarzanie danych osobowych/i));
+    await user.click(screen.getByRole("button", { name: /Utw/ }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/SprĂłbuj ponownie/);
+});
+
+it("shows a missing-token message without the registration form", () => {
+    renderWithRouter(<CompleteRegistrationScreen />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/brakuje tokenu/);
+    expect(screen.queryByRole("button", { name: /Utw/ })).not.toBeInTheDocument();
+});
