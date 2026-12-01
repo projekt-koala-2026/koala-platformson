@@ -261,8 +261,9 @@ const SchoolsTable = ({
                                         <td className="school-table-only hidden px-3 py-3 text-ink-secondary">
                                             {school.nameShort || "—"}
                                         </td>
-                                        <td className="school-table-only hidden px-3 py-3 text-ink-secondary">
-                                            {school.type}
+                                        <td className="order-0 col-span-2 min-w-0 pb-2 text-sm text-ink-secondary [overflow-wrap:anywhere]">
+                                            <span className="school-card-only">Typ placówki: </span>
+                                            {school.type || "Nie podano"}
                                         </td>
                                         <td className="school-table-only hidden px-3 py-3 text-ink-secondary">
                                             {school.state}

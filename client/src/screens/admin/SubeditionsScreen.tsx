@@ -10,16 +10,11 @@ import SelectListbox from "../../components/SelectListbox";
 import type { ApiEdition, ApiSubedition } from "../../types/models";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
+import { localTimeHint, parseLocalDateTime, toDateTimeLocal } from "../../utils/localDateTime";
 
 const inputClass =
     "mt-2 w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink-heading focus:border-brand-focus focus:outline-none focus:ring-2 focus:ring-brand-muted";
 const statusLabels = { INACTIVE: "Nieaktywna", ACTIVE: "Aktywna", CLOSED: "Zakończona" };
-const localDate = (value: string) => {
-    const date = new Date(value);
-    return Number.isNaN(date.getTime())
-        ? ""
-        : new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-};
 
 export default function SubeditionsScreen() {
     const navigate = useNavigate();
@@ -87,8 +82,8 @@ export default function SubeditionsScreen() {
             item
                 ? {
                       name: item.name,
-                      answerOpen: localDate(item.answerOpen),
-                      answerClose: localDate(item.answerClose),
+                      answerOpen: toDateTimeLocal(item.answerOpen),
+                      answerClose: toDateTimeLocal(item.answerClose),
                   }
                 : { name: "", answerOpen: "", answerClose: "" }
         );
@@ -97,8 +92,14 @@ export default function SubeditionsScreen() {
     };
     const save = async (event: FormEvent) => {
         event.preventDefault();
-        const start = new Date(form.answerOpen);
-        const end = new Date(form.answerClose);
+        let start: Date, end: Date;
+        try {
+            start = parseLocalDateTime(form.answerOpen, editing?.answerOpen);
+            end = parseLocalDateTime(form.answerClose, editing?.answerClose);
+        } catch (error) {
+            setError((error as Error).message);
+            return;
+        }
         if (
             !form.name.trim() ||
             Number.isNaN(start.getTime()) ||
@@ -397,6 +398,7 @@ export default function SubeditionsScreen() {
                 maxWidth="md"
             >
                 <form onSubmit={(event) => void save(event)} className="space-y-4">
+                    <p className="text-xs text-ink-secondary">{localTimeHint}</p>
                     {error && (
                         <p role="alert" className="app-status-danger rounded-xl border p-3">
                             {error}
