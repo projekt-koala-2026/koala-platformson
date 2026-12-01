@@ -22,17 +22,17 @@ namespace koala.src.Modules.Core.Data.Migrations
                 table: "editions");
 
             migrationBuilder.DropForeignKey(
-                name: "FK_Etap1Series_editions_edition_id",
+                name: "FK_subeditions_editions_edition_id",
                 schema: "core",
-                table: "Etap1Series");
+                table: "subeditions");
 
             migrationBuilder.DropForeignKey(
-                name: "FK_rankings_Etap1Series_Etap1SeriesId",
+                name: "FK_rankings_subeditions_SubEditionId",
                 schema: "core",
                 table: "rankings");
 
             migrationBuilder.DropForeignKey(
-                name: "FK_tasks_Etap1Series_Etap1Series_id",
+                name: "FK_tasks_subeditions_subedition_id",
                 schema: "core",
                 table: "tasks");
 
@@ -41,9 +41,9 @@ namespace koala.src.Modules.Core.Data.Migrations
                 schema: "core");
 
             migrationBuilder.DropPrimaryKey(
-                name: "PK_Etap1Series",
+                name: "PK_subeditions",
                 schema: "core",
-                table: "Etap1Series");
+                table: "subeditions");
 
             migrationBuilder.DropIndex(
                 name: "IX_editions_winner_tier1_id",
@@ -71,16 +71,40 @@ namespace koala.src.Modules.Core.Data.Migrations
                 table: "editions");
 
             migrationBuilder.RenameTable(
-                name: "Etap1Series",
+                name: "subeditions",
                 schema: "core",
                 newName: "etap1series",
                 newSchema: "core");
 
             migrationBuilder.RenameIndex(
-                name: "IX_Etap1Series_edition_id",
+                name: "IX_subeditions_edition_id",
                 schema: "core",
                 table: "etap1series",
                 newName: "IX_etap1series_edition_id");
+
+            migrationBuilder.RenameColumn(
+                name: "SubEditionId",
+                schema: "core",
+                table: "rankings",
+                newName: "Etap1SeriesId");
+
+            migrationBuilder.RenameIndex(
+                name: "IX_rankings_SubEditionId",
+                schema: "core",
+                table: "rankings",
+                newName: "IX_rankings_Etap1SeriesId");
+
+            migrationBuilder.RenameColumn(
+                name: "subedition_id",
+                schema: "core",
+                table: "tasks",
+                newName: "Etap1Series_id");
+
+            migrationBuilder.RenameIndex(
+                name: "IX_tasks_subedition_id",
+                schema: "core",
+                table: "tasks",
+                newName: "IX_tasks_Etap1Series_id");
 
             migrationBuilder.AddPrimaryKey(
                 name: "PK_etap1series",
@@ -144,14 +168,38 @@ namespace koala.src.Modules.Core.Data.Migrations
             migrationBuilder.RenameTable(
                 name: "etap1series",
                 schema: "core",
-                newName: "Etap1Series",
+                newName: "subeditions",
                 newSchema: "core");
 
             migrationBuilder.RenameIndex(
                 name: "IX_etap1series_edition_id",
                 schema: "core",
-                table: "Etap1Series",
-                newName: "IX_Etap1Series_edition_id");
+                table: "subeditions",
+                newName: "IX_subeditions_edition_id");
+
+            migrationBuilder.RenameColumn(
+                name: "Etap1SeriesId",
+                schema: "core",
+                table: "rankings",
+                newName: "SubEditionId");
+
+            migrationBuilder.RenameIndex(
+                name: "IX_rankings_Etap1SeriesId",
+                schema: "core",
+                table: "rankings",
+                newName: "IX_rankings_SubEditionId");
+
+            migrationBuilder.RenameColumn(
+                name: "Etap1Series_id",
+                schema: "core",
+                table: "tasks",
+                newName: "subedition_id");
+
+            migrationBuilder.RenameIndex(
+                name: "IX_tasks_Etap1Series_id",
+                schema: "core",
+                table: "tasks",
+                newName: "IX_tasks_subedition_id");
 
             migrationBuilder.AddColumn<bool>(
                 name: "are_winners_public",
@@ -176,9 +224,9 @@ namespace koala.src.Modules.Core.Data.Migrations
                 nullable: true);
 
             migrationBuilder.AddPrimaryKey(
-                name: "PK_Etap1Series",
+                name: "PK_subeditions",
                 schema: "core",
-                table: "Etap1Series",
+                table: "subeditions",
                 column: "id");
 
             migrationBuilder.CreateTable(
@@ -246,9 +294,9 @@ namespace koala.src.Modules.Core.Data.Migrations
                 onDelete: ReferentialAction.SetNull);
 
             migrationBuilder.AddForeignKey(
-                name: "FK_Etap1Series_editions_edition_id",
+                name: "FK_subeditions_editions_edition_id",
                 schema: "core",
-                table: "Etap1Series",
+                table: "subeditions",
                 column: "edition_id",
                 principalSchema: "core",
                 principalTable: "editions",
@@ -256,21 +304,21 @@ namespace koala.src.Modules.Core.Data.Migrations
                 onDelete: ReferentialAction.Cascade);
 
             migrationBuilder.AddForeignKey(
-                name: "FK_rankings_Etap1Series_Etap1SeriesId",
+                name: "FK_rankings_subeditions_SubEditionId",
                 schema: "core",
                 table: "rankings",
-                column: "Etap1SeriesId",
+                column: "SubEditionId",
                 principalSchema: "core",
-                principalTable: "Etap1Series",
+                principalTable: "subeditions",
                 principalColumn: "id");
 
             migrationBuilder.AddForeignKey(
-                name: "FK_tasks_Etap1Series_Etap1Series_id",
+                name: "FK_tasks_subeditions_subedition_id",
                 schema: "core",
                 table: "tasks",
-                column: "Etap1Series_id",
+                column: "subedition_id",
                 principalSchema: "core",
-                principalTable: "Etap1Series",
+                principalTable: "subeditions",
                 principalColumn: "id",
                 onDelete: ReferentialAction.Cascade);
         }
