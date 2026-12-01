@@ -177,14 +177,6 @@ const EditPostScreen = () => {
             setFeedback({ tone: "error", message: "Tytuł musi mieć od 3 do 200 znaków." });
             return;
         }
-        if (title.length > 50 || !/^[\p{L}\s-]+$/u.test(title)) {
-            setFeedback({
-                tone: "error",
-                message:
-                    "Tytuł może mieć maksymalnie 50 znaków i zawierać tylko litery, spacje lub łączniki.",
-            });
-            return;
-        }
         if (!markdownBody.trim()) {
             setFeedback({ tone: "error", message: "Treść wpisu nie może być pusta." });
             return;
@@ -194,20 +186,12 @@ const EditPostScreen = () => {
             return;
         }
 
-        const suppliedName = value.name.trim();
-        const name =
-            suppliedName ||
-            title
-                .replace(/[^\p{L}\s-]/gu, " ")
-                .replace(/\s+/g, " ")
-                .trim()
-                .slice(0, 50) ||
-            "Wpis";
-        if (suppliedName && (suppliedName.length > 50 || !/^[\p{L}\s-]+$/u.test(suppliedName))) {
+        const name = value.name.trim();
+        if (!name || name.length > 50 || !/^[\p{L}\s-]+$/u.test(name)) {
             setFeedback({
                 tone: "error",
                 message:
-                    "Nazwa robocza może mieć maksymalnie 50 znaków i zawierać tylko litery, spacje lub łączniki.",
+                    "Podaj nazwę roboczą: maksymalnie 50 znaków, tylko litery, spacje lub łączniki.",
             });
             return;
         }
@@ -304,10 +288,11 @@ const EditPostScreen = () => {
         <fieldset disabled={saving} className="min-w-0">
             <div className="space-y-5">
                 <label className="block text-sm font-medium text-ink">
-                    Nazwa robocza (opcjonalna)
+                    Nazwa robocza *
                     <input
                         type="text"
                         value={value.name}
+                        required
                         maxLength={50}
                         onChange={(event) =>
                             onChange((current) => ({
@@ -318,7 +303,8 @@ const EditPostScreen = () => {
                         className="mt-2 w-full rounded-xl border border-line-strong px-3 py-2.5"
                     />
                     <span className="mt-1 block text-xs text-ink-muted">
-                        Jeśli pozostawisz to pole puste, nazwa zostanie utworzona z tytułu wpisu.
+                        Wewnętrzna nazwa do wyszukiwania w panelu: do 50 znaków, tylko litery,
+                        spacje i łączniki. Tytuł publiczny wpisz poniżej.
                     </span>
                 </label>
                 <label className="block text-sm font-medium text-ink">
@@ -443,7 +429,7 @@ const EditPostScreen = () => {
                         Ładowanie wpisów…
                     </div>
                 ) : (
-                    <div className="grid items-start gap-8 xl:grid-cols-2">
+                    <div className="grid items-start gap-8 desktop:grid-cols-2">
                         <section className="min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6">
                             <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
                                 <div>
@@ -456,11 +442,32 @@ const EditPostScreen = () => {
 
                             <div className="space-y-5">
                                 <label className="block text-sm font-medium text-ink">
+                                    Nazwa robocza *
+                                    <input
+                                        type="text"
+                                        required
+                                        value={form.name}
+                                        maxLength={50}
+                                        onChange={(event) =>
+                                            setForm((current) => ({
+                                                ...current,
+                                                name: event.target.value,
+                                            }))
+                                        }
+                                        className="mt-2 w-full rounded-xl border border-line-strong px-3 py-2.5"
+                                    />
+                                    <span className="mt-1 block text-xs text-ink-muted">
+                                        Wewnętrzna nazwa do wyszukiwania w panelu: do 50 znaków,
+                                        tylko litery, spacje i łączniki. Tytuł publiczny wpisz
+                                        poniżej.
+                                    </span>
+                                </label>
+                                <label className="block text-sm font-medium text-ink">
                                     Tytuł *
                                     <input
                                         type="text"
                                         value={form.title}
-                                        maxLength={50}
+                                        maxLength={200}
                                         onChange={(event) =>
                                             setForm((current) => ({
                                                 ...current,
@@ -536,8 +543,8 @@ const EditPostScreen = () => {
                             </div>
                         </section>
 
-                        <section className="min-w-0 xl:sticky xl:top-24">
-                            <div className="mb-4 flex rounded-xl bg-surface-subtle p-1">
+                        <section className="min-h-0 min-w-0 desktop:sticky desktop:top-24 desktop:flex desktop:max-h-[calc(100dvh-8rem)] desktop:flex-col desktop:overflow-hidden">
+                            <div className="mb-4 flex shrink-0 rounded-xl bg-surface-subtle p-1">
                                 {(["preview", "posts"] as SidePanel[]).map((panel) => (
                                     <button
                                         key={panel}
@@ -551,19 +558,19 @@ const EditPostScreen = () => {
                             </div>
 
                             {sidePanel === "posts" && (
-                                <label className="mb-4 block text-sm font-medium text-ink">
+                                <label className="mb-4 block shrink-0 text-sm font-medium text-ink">
                                     Wyszukaj wpis
                                     <input
                                         type="search"
                                         value={searchInput}
                                         onChange={(event) => setSearchInput(event.target.value)}
-                                        placeholder="Tytuł lub nazwa robocza…"
+                                        placeholder="Szukaj po nazwie roboczej…"
                                         className="mt-2 w-full rounded-xl border border-line bg-surface px-3 py-2 text-ink-heading"
                                     />
                                 </label>
                             )}
                             {sidePanel === "preview" ? (
-                                <article className="max-h-[70dvh] overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6 xl:max-h-[calc(100dvh-10rem)]">
+                                <article className="min-h-0 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6 desktop:flex-1 desktop:overflow-y-auto desktop:overscroll-contain">
                                     <p className="text-xs font-semibold uppercase tracking-wide text-brand-text">
                                         {editionTitle(form.editionId)}
                                     </p>
@@ -612,7 +619,7 @@ const EditPostScreen = () => {
                                     role="region"
                                     aria-label="Lista wpisów"
                                     tabIndex={0}
-                                    className="max-h-[70dvh] space-y-4 overflow-y-auto overscroll-contain rounded-2xl border border-line bg-canvas p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus xl:max-h-[calc(100dvh-10rem)]"
+                                    className="min-h-0 space-y-4 rounded-2xl border border-line bg-canvas p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus desktop:flex-1 desktop:overflow-y-auto desktop:overscroll-contain"
                                 >
                                     {postsNewestFirst.map((post) => (
                                         <article
@@ -627,6 +634,9 @@ const EditPostScreen = () => {
                                                     <h3 className="mt-1 break-words text-lg font-semibold">
                                                         {post.title}
                                                     </h3>
+                                                    <p className="mt-1 break-words text-xs text-ink-muted">
+                                                        Nazwa robocza: {postNames[post.id]}
+                                                    </p>
                                                     <span
                                                         className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${post.isVisible ? "bg-brand-soft text-brand-text" : "bg-surface-muted text-ink-secondary"}`}
                                                     >
@@ -706,7 +716,7 @@ const EditPostScreen = () => {
                             {sidePanel === "posts" && (
                                 <nav
                                     aria-label="Strony wpisów"
-                                    className="mt-4 flex flex-wrap items-center justify-between gap-3"
+                                    className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-3"
                                 >
                                     <Button
                                         text="Poprzednia"

@@ -8,7 +8,12 @@ import { renderWithRouter } from "../../helpers/renderWithRouter";
 import { server } from "../../mocks/server";
 
 vi.mock("../../../src/components/MarkdownEditor", () => ({
-    default: () => <textarea aria-label="Treść Markdown" />,
+    default: ({ onChange }: { onChange?: (value: string) => void }) => (
+        <textarea
+            aria-label="Treść Markdown"
+            onChange={(event) => onChange?.(event.target.value)}
+        />
+    ),
 }));
 
 const edition = {
@@ -28,6 +33,36 @@ const post = (i: number) => ({
     updatedAt: "2026-01-01T00:00:00Z",
     isVisible: true,
     version: 1,
+});
+
+it("wymaga osobnej nazwy roboczej i zapisuje niezależny tytuł publiczny", async () => {
+    let payload: { name: string; contentJson: string } | undefined;
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.editions}`, ({ request }) =>
+            HttpResponse.json({
+                data: new URL(request.url).searchParams.getAll("States").includes("ACTIVE")
+                    ? [edition]
+                    : [],
+            })
+        ),
+        http.get(`${apiUrl}${apiEndpoints.posts}`, () => HttpResponse.json({ data: [] })),
+        http.post(`${apiUrl}${apiEndpoints.posts}`, async ({ request }) => {
+            payload = (await request.json()) as typeof payload;
+            return HttpResponse.json({ data: { ...post(1), ...payload } });
+        })
+    );
+    const { user } = renderWithRouter(<EditPostScreen />);
+    const title = "Ważny komunikat 2026/2027: termin przesyłania zgłoszeń — przypomnienie!";
+    await user.type(await screen.findByPlaceholderText("Tytuł wpisu"), title);
+    await user.type(screen.getByRole("textbox", { name: "Treść Markdown" }), "Treść wpisu");
+    await user.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Podaj nazwę roboczą");
+    expect(payload).toBeUndefined();
+    await user.type(screen.getByRole("textbox", { name: /Nazwa robocza/ }), "Termin zgłoszeń");
+    await user.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
+    await waitFor(() => expect(payload).toBeDefined());
+    expect(payload!.name).toBe("Termin zgłoszeń");
+    expect(JSON.parse(payload!.contentJson).title_pl).toBe(title);
 });
 
 it("wyszukuje przez API na wszystkich stronach i wraca do pierwszej strony wyników", async () => {

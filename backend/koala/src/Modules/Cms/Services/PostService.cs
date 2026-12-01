@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using System.Text.Json;
 using koala.src.Modules.Cms.Data;
 using koala.src.Modules.Cms.Dtos;
 using koala.src.Modules.Cms.Entities;
@@ -175,18 +174,12 @@ namespace koala.src.Modules.Cms.Services
                 query = query.Where(p => p.IsVisible == !postQueryDto.ShowHidden.Value);
             }
 
-            var queryResults = await query.OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id).ToListAsync();
             if (!string.IsNullOrWhiteSpace(postQueryDto.Search))
             {
-                var search = postQueryDto.Search.Trim();
-                queryResults = queryResults.Where(p =>
-                {
-                    using var content = JsonDocument.Parse(p.ContentJson);
-                    var title = content.RootElement.TryGetProperty("title_pl", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-                    return p.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                        (title?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false);
-                }).ToList();
+                var search = postQueryDto.Search.Trim().ToLowerInvariant();
+                query = query.Where(p => p.Name.ToLower().Contains(search));
             }
+            var queryResults = await query.OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id).ToListAsync();
             var posts = queryResults
                 .Select
                 (

@@ -9,9 +9,9 @@ namespace koala.src.Modules.Cms.Tests.UnitTests;
 public class PostServiceTests
 {
     [Theory]
-    [InlineData("  SPOTKANIE  ")]
+    [InlineData("  WEWNETRZNA  ")]
     [InlineData("wewnetrzna")]
-    public async Task GetPosts_SearchesTitleAndNameBeforePagination(string search)
+    public async Task GetPosts_SearchesOnlyNameBeforePagination(string search)
     {
         await using var db = await CmsTestDatabase.CreateSeededAsync();
         var records = db.Posts.ToList();
@@ -26,7 +26,7 @@ public class PostServiceTests
         var (items, pagination) = await service.GetPostsAsync(principal, new PageQueryDto(1, 1), new PostQueryDto(null, null, null, search));
         Assert.Single(items);
         Assert.Equal(records.Count, pagination.TotalNumber);
-        var (missing, emptyPagination) = await service.GetPostsAsync(principal, new PageQueryDto(0, 10), new PostQueryDto(null, null, null, "nonexistent"));
+        var (missing, emptyPagination) = await service.GetPostsAsync(principal, new PageQueryDto(0, 10), new PostQueryDto(null, null, null, "Spotkanie"));
         Assert.Empty(missing);
         Assert.Equal(0, emptyPagination.TotalNumber);
     }
