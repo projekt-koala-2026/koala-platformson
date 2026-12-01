@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import breakpoints from "../config/breakpoints.json";
 import type { NavigationOption } from "../types/ui";
 
 interface HamburgerProps {
@@ -7,7 +8,7 @@ interface HamburgerProps {
 }
 
 const desktopMenuKey = "koala-desktop-navigation-open";
-const desktopQuery = "(min-width: 1280px)";
+const desktopQuery = `(min-width: ${breakpoints.desktopNavigation})`;
 
 const desktopMenuIsOpen = () => {
     try {

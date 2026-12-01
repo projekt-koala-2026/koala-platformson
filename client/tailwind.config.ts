@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import breakpoints from "./src/config/breakpoints.json";
 
 const color = (name: string) => `rgb(var(--color-${name}) / <alpha-value>)`;
 
@@ -6,6 +7,7 @@ export default {
     content: ["./index.html", "./src/**/*.{ts,tsx}"],
     theme: {
         extend: {
+            screens: { desktop: breakpoints.desktopNavigation },
             colors: {
                 canvas: color("canvas"),
                 surface: {

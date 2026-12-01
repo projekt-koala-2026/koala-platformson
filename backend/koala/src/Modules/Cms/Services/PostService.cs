@@ -174,7 +174,12 @@ namespace koala.src.Modules.Cms.Services
                 query = query.Where(p => p.IsVisible == !postQueryDto.ShowHidden.Value);
             }
 
-            var queryResults = await query.ToListAsync();
+            if (!string.IsNullOrWhiteSpace(postQueryDto.Search))
+            {
+                var search = postQueryDto.Search.Trim().ToLowerInvariant();
+                query = query.Where(p => p.Name.ToLower().Contains(search));
+            }
+            var queryResults = await query.OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id).ToListAsync();
             var posts = queryResults
                 .Select
                 (

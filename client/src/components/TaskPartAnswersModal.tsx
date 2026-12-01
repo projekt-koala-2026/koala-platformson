@@ -49,6 +49,15 @@ export default function TaskPartAnswersModal({
             setError("Podaj wzorzec nieprzekraczający limitu odpowiedzi.");
             return;
         }
+        if (
+            !deleting &&
+            answers.some(
+                (answer) => answer.id !== editing?.id && answer.answer.trim() === value.trim()
+            )
+        ) {
+            setError("Taki wzorzec odpowiedzi już istnieje dla tego pola.");
+            return;
+        }
         setBusy(true);
         setError("");
         const target = deleting ?? editing;
@@ -78,7 +87,12 @@ export default function TaskPartAnswersModal({
             setEditing(null);
             setDeleting(null);
             onSaved();
-        } else setError(result.error?.message ?? "Nie udało się zapisać wzorca.");
+        } else
+            setError(
+                result.error?.code === "KOALA_TASK_ANSWER_ALREADY_EXISTS"
+                    ? "Taki wzorzec odpowiedzi już istnieje dla tego pola."
+                    : (result.error?.message ?? "Nie udało się zapisać wzorca.")
+            );
         setBusy(false);
     };
     return (

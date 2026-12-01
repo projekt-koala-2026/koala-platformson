@@ -13,7 +13,7 @@ it("keeps public navigation usable at mobile widths while retaining a desktop na
 
     expect(screen.getByRole("button", { name: "Otwórz nawigację" })).toBeInTheDocument();
     const desktopNav = screen.getByRole("navigation", { name: "Główna nawigacja" });
-    expect(desktopNav).toHaveClass("hidden", "lg:flex");
+    expect(desktopNav).toHaveClass("hidden", "header-shortcuts");
     expect(desktopNav.querySelectorAll("button")).toHaveLength(6);
 });
 

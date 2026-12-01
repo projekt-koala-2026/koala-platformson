@@ -92,8 +92,8 @@ const AdminHeader = ({ navigate }: AdminHeaderProps) => {
 
     return (
         <>
-            <header className="sticky top-0 z-40 border-b border-line bg-surface/90 px-4 py-3 backdrop-blur-md sm:px-6">
-                <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-4 xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+            <header className="site-header sticky top-0 z-40 border-b border-line bg-surface/90 px-4 py-3 backdrop-blur-md sm:px-6">
+                <div className="header-layout grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
                     <div className="flex min-w-0 items-center gap-3">
                         <Hamburger
                             options={links.map((link) => ({
@@ -121,7 +121,7 @@ const AdminHeader = ({ navigate }: AdminHeaderProps) => {
 
                     <nav
                         aria-label="Nawigacja panelu"
-                        className="hidden items-center gap-1 xl:flex"
+                        className="header-shortcuts hidden items-center gap-1"
                     >
                         {desktopLinks.map((link) => {
                             const isActive = location.pathname === link.path;

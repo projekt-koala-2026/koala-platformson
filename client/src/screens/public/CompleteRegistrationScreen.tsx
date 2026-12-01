@@ -182,7 +182,7 @@ const CompleteRegistrationScreen = () => {
                                         >
                                             Podczas rejestracji podajesz imię, nazwisko, adres
                                             e-mail i hasło. Dane osobowe są przetwarzane zgodnie z
-                                            RODO.
+                                            zasadami RODO.
                                         </p>
                                         <div className="mt-5 rounded-xl border border-brand-border bg-brand-soft p-4 text-sm leading-6 text-ink">
                                             <p className="font-semibold text-ink-heading">
@@ -190,23 +190,24 @@ const CompleteRegistrationScreen = () => {
                                             </p>
                                             <ul className="mt-2 list-disc space-y-1 pl-5">
                                                 <li>
-                                                    Administratorem Twoich danych jest WMI UAM.??
+                                                    Administratorem Twoich danych jest Politechnika
+                                                    Poznańska z siedzibą przy pl. Marii
+                                                    Skłodowskiej-Curie 5, 60-965 Poznań.
                                                 </li>
                                                 <li>
                                                     Twoje dane będą przetwarzane na potrzeby
-                                                    konkursu KOALA i zostaną usunięte po roku od
-                                                    zakończenia ostatniej edycji konkursu.
+                                                    konkursu KOALA.
                                                 </li>
                                                 <li>
                                                     Poznaj swoje prawa dotyczące danych osobowych.
                                                     <a
-                                                        href="/polityka-prywatnosci"
+                                                        href="/rules"
                                                         target="_blank"
                                                         rel="noopener noreferrer"
                                                         className="mt-4 inline-flex font-medium text-brand-text underline underline-offset-4 hover:text-brand-text-strong"
                                                     >
-                                                        Przeczytaj politykę prywatności - do
-                                                        wstawienia zasady RODO
+                                                        Przeczytaj politykę prywatności - punkt 5,
+                                                        sekcji V regulaminu.
                                                     </a>
                                                 </li>
                                             </ul>
@@ -226,7 +227,7 @@ const CompleteRegistrationScreen = () => {
                                             onClick={() => setOnboardingOpen(false)}
                                             className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink-secondary hover:bg-surface-muted"
                                         >
-                                            Pomiń wprowadzenie
+                                            Przejdź do formularza rejestracji
                                         </button>
                                     ) : (
                                         <button
@@ -302,11 +303,19 @@ const CompleteRegistrationScreen = () => {
                                     className={inputClass}
                                     type="password"
                                     autoComplete="new-password"
+                                    aria-describedby="registration-password-help"
                                     value={password}
                                     onChange={(event) => setPassword(event.target.value)}
                                     disabled={submitting}
                                     required
                                 />
+                                <span
+                                    id="registration-password-help"
+                                    className="mt-2 block text-xs font-normal text-ink-secondary"
+                                >
+                                    Co najmniej 8 znaków, mała i wielka litera, cyfra oraz znak
+                                    specjalny.
+                                </span>
                             </label>
                             <fieldset>
                                 <legend className="text-sm font-medium text-ink">

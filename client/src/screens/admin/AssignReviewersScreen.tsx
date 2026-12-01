@@ -61,10 +61,14 @@ export default function AssignReviewersScreen() {
         ).then(({ data }) => {
             if (!active) return;
             if (data) {
-                // The API permits assigning reviewers only after the answer deadline.
+                // Review work belongs to active series after their answer deadline.
                 const eligible = data.filter((item) => {
                     const deadline = Date.parse(item.answerClose);
-                    return Number.isFinite(deadline) && deadline < Date.now();
+                    return (
+                        item.state === "ACTIVE" &&
+                        Number.isFinite(deadline) &&
+                        deadline < Date.now()
+                    );
                 });
                 setSubeditions(eligible);
                 setSubeditionId(eligible[0]?.id ?? "");
@@ -85,6 +89,7 @@ export default function AssignReviewersScreen() {
         ).then(({ data }) => {
             if (!active) return;
             if (data) {
+                setError("");
                 setTasks(data);
                 setTaskId(data[0]?.id ?? "");
             } else setError("Nie udało się pobrać zadań.");
@@ -168,7 +173,7 @@ export default function AssignReviewersScreen() {
                                     />
                                 ) : (
                                     <p className="py-3 text-sm text-ink-secondary">
-                                        Brak etapów po terminie odpowiadania.
+                                        Brak aktywnych serii po terminie odpowiadania.
                                     </p>
                                 )}
                             </div>

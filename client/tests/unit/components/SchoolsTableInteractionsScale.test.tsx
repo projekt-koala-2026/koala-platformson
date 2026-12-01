@@ -16,6 +16,21 @@ const schools: School[] = Array.from({ length: 250 }, (_, index) => ({
     updatedAt: "2026-01-02T00:00:00Z",
 }));
 
+it("finds a school by combined name and locality without navigating wide columns", async () => {
+    const user = userEvent.setup();
+    const onRowClick = vi.fn();
+    render(<SchoolsTable schools={schools} onRowClick={onRowClick} compact />);
+    await user.click(screen.getByRole("button", { name: "Ostatnia strona" }));
+    await user.type(screen.getByRole("searchbox", { name: "Znajdź szkołę" }), "School 249 City");
+    expect(screen.getAllByRole("row")).toHaveLength(2);
+    await user.click(screen.getByText("Mock School 249"));
+    expect(onRowClick).toHaveBeenCalledWith(schools[248]);
+    expect(screen.getByRole("button", { name: "Pierwsza strona" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Wyczyść filtry" }));
+    expect(screen.getByRole("searchbox", { name: "Znajdź szkołę" })).toHaveValue("");
+    expect(screen.getByText("Mock School 001")).toBeInTheDocument();
+});
+
 it("filters a large school list from its last page and returns to the matching first page", async () => {
     const user = userEvent.setup();
     render(<SchoolsTable schools={schools} />);

@@ -343,8 +343,11 @@ const EditEditionScreen = () => {
                                                 text={
                                                     <>
                                                         <FaEdit />
-                                                        <span className="sr-only">
-                                                            Edytuj {edition.title}
+                                                        <span>
+                                                            Edytuj{" "}
+                                                            <span className="sr-only">
+                                                                {edition.title}
+                                                            </span>
                                                         </span>
                                                     </>
                                                 }
@@ -356,8 +359,11 @@ const EditEditionScreen = () => {
                                                     text={
                                                         <>
                                                             <FaPlay />
-                                                            <span className="sr-only">
-                                                                Aktywuj {edition.title}
+                                                            <span>
+                                                                Aktywuj{" "}
+                                                                <span className="sr-only">
+                                                                    {edition.title}
+                                                                </span>
                                                             </span>
                                                         </>
                                                     }
@@ -371,8 +377,11 @@ const EditEditionScreen = () => {
                                                     text={
                                                         <>
                                                             <FaFlagCheckered />
-                                                            <span className="sr-only">
-                                                                Zakończ {edition.title}
+                                                            <span>
+                                                                Zakończ{" "}
+                                                                <span className="sr-only">
+                                                                    {edition.title}
+                                                                </span>
                                                             </span>
                                                         </>
                                                     }
