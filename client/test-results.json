@@ -1,5 +1,0 @@
-﻿
-> client@0.0.0 test
-> vitest run --reporter=json
-
-JSON report written to C:/Users/Alicja/Documents/studia/Inżynierka/koala-platformson/client/.vitest/json/output.json
