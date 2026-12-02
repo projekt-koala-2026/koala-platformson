@@ -56,7 +56,7 @@ it("shows the unpublished state when the mocked coalition list is empty", async 
     server.use(http.get(peopleUrl, () => HttpResponse.json({ data: [] })));
     renderWithRouter(<KoalicjaScreen />);
 
-    expect(await screen.findByText(/Lista koalicjantĂłw nie zosta/)).toBeInTheDocument();
+    expect(await screen.findByText(/Lista koalicjantów nie zosta/)).toBeInTheDocument();
     expect(screen.queryByRole("article")).not.toBeInTheDocument();
 });
 
@@ -66,5 +66,5 @@ it("shows a separate load warning when the coalition API fails", async () => {
 
     expect(await screen.findByRole("status")).toHaveTextContent(/Nie uda/);
     expect(screen.queryByRole("article")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Lista koalicjantĂłw nie zosta/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Lista koalicjantów nie zosta/)).not.toBeInTheDocument();
 });

@@ -68,8 +68,8 @@ it("merges reversed mock review pairs and keeps reviewer actions wrapped", async
     );
 
     expect(await screen.findByText("Odpowiedzi w tym zestawie: 12")).toBeInTheDocument();
-    expect(screen.getByText(/Reviewer1 Mock/)).toBeInTheDocument();
-    expect(screen.getByText(/Reviewer2 Mock/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Reviewer1 Mock/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Reviewer2 Mock/).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("button", { name: /Zmie/ })).toHaveLength(2);
     expect(container.querySelector(".flex.flex-wrap.gap-3")).toBeInTheDocument();
 });
@@ -88,7 +88,7 @@ it("warns when a large mocked task has submissions assigned to different active 
         <TaskAssignmentStatus taskId="task-1" subeditionId="series-1" reviewers={[]} />
     );
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/rĂłĹĽne przydzia/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/różne przydzia/);
     expect(screen.getByText(/Odpowiedzi: 180/)).toBeInTheDocument();
 });
 
@@ -99,7 +99,7 @@ it("explains why assignment cannot start when a mock review is incomplete", asyn
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/Niepe/);
-    expect(screen.queryByRole("button", { name: "Przydziel parÄ™" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Przydziel parę" })).not.toBeInTheDocument();
 });
 
 it("assigns two distinct reviewers to mocked unassigned submissions", async () => {
@@ -118,7 +118,7 @@ it("assigns two distinct reviewers to mocked unassigned submissions", async () =
         <TaskAssignmentStatus taskId="task-1" subeditionId="series-1" reviewers={reviewers} />
     );
 
-    await user.click(await screen.findByRole("button", { name: "Przydziel parÄ™" }));
+    await user.click(await screen.findByRole("button", { name: "Przydziel parę" }));
     await user.click(screen.getByRole("button", { name: "Recenzent 1" }));
     await user.click(screen.getByRole("option", { name: /Reviewer1 Mock/ }));
     await user.click(screen.getByRole("button", { name: "Recenzent 2" }));
@@ -135,8 +135,8 @@ it("keeps assignment disabled when fewer than two reviewers are available", asyn
         <TaskAssignmentStatus taskId="task-1" subeditionId="series-1" reviewers={[reviewers[0]]} />
     );
 
-    expect(await screen.findByRole("button", { name: "Przydziel parÄ™" })).toBeDisabled();
-    expect(screen.getByText(/co najmniej dwa konta recenzentĂłw/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Przydziel parę" })).toBeDisabled();
+    expect(screen.getByText(/co najmniej dwa konta recenzentów/)).toBeInTheDocument();
 });
 
 it("explains when a task has no submissions to assign", async () => {
@@ -146,7 +146,7 @@ it("explains when a task has no submissions to assign", async () => {
     );
 
     expect(await screen.findByText(/Brak odpowiedzi dla tego zadania/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Przydziel parÄ™" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Przydziel parę" })).not.toBeInTheDocument();
 });
 
 it("shows a historical summary when a mock reviewer pair has finished all submissions", async () => {
@@ -167,7 +167,7 @@ it("shows a historical summary when a mock reviewer pair has finished all submis
         <TaskAssignmentStatus taskId="task-1" subeditionId="series-1" reviewers={reviewers} />
     );
 
-    expect(await screen.findByText(/ZakoĹ„czone zestawy odpowiedzi/)).toBeInTheDocument();
+    expect(await screen.findByText(/Zakończone zestawy odpowiedzi/)).toBeInTheDocument();
     expect(screen.getByText(/Reviewer1 Mock: 14 \/ 14/)).toBeInTheDocument();
     expect(screen.getByText(/Wszystkie przydzielone odpowiedzi zosta/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Zmie/ })).not.toBeInTheDocument();
@@ -192,7 +192,7 @@ it("labels unavailable reviewers in historical mock pairs instead of hiding them
     );
 
     expect(
-        await screen.findByText(/NiedostÄ™pny recenzent \(removed-reviewer\)/)
+        await screen.findByText(/Niedostępny recenzent \(removed-reviewer\)/)
     ).toBeInTheDocument();
 });
 
@@ -229,17 +229,13 @@ it("keeps the assignment dialog open and shows a retry error after the API rejec
         <TaskAssignmentStatus taskId="task-1" subeditionId="series-1" reviewers={reviewers} />
     );
 
-    await user.click(await screen.findByRole("button", { name: "Przydziel parÄ™" }));
+    await user.click(await screen.findByRole("button", { name: "Przydziel parę" }));
     await user.click(screen.getByRole("button", { name: "Recenzent 1" }));
     await user.click(screen.getByRole("option", { name: /Reviewer1 Mock/ }));
     await user.click(screen.getByRole("button", { name: "Recenzent 2" }));
     await user.click(screen.getByRole("option", { name: /Reviewer2 Mock/ }));
     await user.click(screen.getByRole("button", { name: "Zapisz" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-        /Nie udaĹ‚o siÄ™ zapisaÄ‡ przydziaĹ‚u/
-    );
-    expect(
-        screen.getByRole("dialog", { name: "Przydziel parÄ™ recenzentĂłw" })
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Nie udało się zapisać przydziału/);
+    expect(screen.getByRole("dialog", { name: "Przydziel parę recenzentów" })).toBeInTheDocument();
 });

@@ -98,7 +98,7 @@ it("renders a large mock review queue as responsive cards", async () => {
 
     const cards = await screen.findAllByRole("article");
     expect(cards).toHaveLength(42);
-    expect(screen.getByText("OdpowiedĹş 42")).toBeInTheDocument();
+    expect(cards[41]).toHaveTextContent("Odpowiedź 42");
     expect(cards[0]).toHaveClass("p-5");
     expect(cards[0].querySelector("div.flex.flex-wrap")).toBeInTheDocument();
     expect(container.querySelector("main .sm\\:grid-cols-2")).toBeInTheDocument();
@@ -111,7 +111,7 @@ it("marks conflicting mock scores and keeps the answer review action available",
     const card = (await screen.findAllByRole("article"))[0];
     expect(card).toHaveClass("border-danger-border", "bg-danger-soft");
     expect(screen.getByText("Konflikt opinii")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "ZmieĹ„ ocenÄ™" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Zmień ocenę" })).toBeEnabled();
 });
 
 it("saves the selected reviewer score and closes the modal after success", async () => {
@@ -129,10 +129,10 @@ it("saves the selected reviewer score and closes the modal after success", async
     );
     const { user } = renderWithRouter(<ReviewerTasksScreen />);
 
-    await user.click(await screen.findByRole("button", { name: "OceĹ„" }));
+    await user.click(await screen.findByRole("button", { name: "Oceń" }));
     expect(screen.getByText("Mock answer 0")).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "Poprawna" }));
-    await user.click(screen.getByRole("button", { name: "Zapisz ocenÄ™" }));
+    await user.click(screen.getByRole("button", { name: "Zapisz ocenę" }));
 
     await waitFor(() => expect(payload).toEqual({ score: true }));
     expect(await screen.findByRole("status")).toHaveTextContent(/Zapisano ocen/);
@@ -150,9 +150,9 @@ it("keeps the modal answer visible and reports a conflict when the server reject
     );
     const { user } = renderWithRouter(<ReviewerTasksScreen />);
 
-    await user.click(await screen.findByRole("button", { name: "OceĹ„" }));
+    await user.click(await screen.findByRole("button", { name: "Oceń" }));
     await user.click(screen.getByRole("radio", { name: "Niepoprawna" }));
-    await user.click(screen.getByRole("button", { name: "Zapisz ocenÄ™" }));
+    await user.click(screen.getByRole("button", { name: "Zapisz ocenę" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/zmieniona/);
     expect(screen.getByText("Mock answer 0")).toBeInTheDocument();
@@ -163,8 +163,9 @@ it("preselects the reviewer's saved score and explains when both reviewers have 
     mockReviewerData([submission(0, { review1Score: true, review2Score: true })]);
     const { user } = renderWithRouter(<ReviewerTasksScreen />);
 
-    expect(await screen.findByText("Ocena uzgodniona")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "ZmieĹ„ ocenÄ™" }));
+    const card = (await screen.findAllByRole("article"))[0];
+    expect(card).toHaveTextContent("Ocena uzgodniona");
+    await user.click(screen.getByRole("button", { name: "Zmień ocenę" }));
     expect(screen.getByRole("radio", { name: "Poprawna" })).toBeChecked();
-    expect(screen.getByText(/niedostÄ™pny po ocenie obu recenzentĂłw/)).toBeInTheDocument();
+    expect(screen.getByText(/niedostępny po ocenie obu recenzentów/)).toBeInTheDocument();
 });

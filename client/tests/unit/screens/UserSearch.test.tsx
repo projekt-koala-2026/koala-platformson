@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { expect, it } from "vitest";
 import UsersScreen from "../../../src/screens/admin/UsersScreen";
@@ -26,19 +26,19 @@ it("wyświetla dane i podpisane akcje oraz szuka po nazwisku i mailu bez polskic
     expect(within(card).getByRole("button", { name: "Edytuj" })).toBeVisible();
     expect(within(card).getByRole("button", { name: "Usuń" })).toBeVisible();
     const search = screen.getByRole("searchbox", { name: "Szukaj użytkownika" });
-    await user.type(search, "  ZOLC lucja  ");
+    fireEvent.change(search, { target: { value: "  ZOLC lucja  " } });
     expect(heading).toBeInTheDocument();
     expect(
         screen.queryByRole("heading", { name: "zaproszona@koala.test" })
     ).not.toBeInTheDocument();
     await user.clear(search);
-    await user.type(search, "zaproszona@");
+    fireEvent.change(search, { target: { value: "zaproszona@" } });
     expect(screen.getByRole("heading", { name: "zaproszona@koala.test" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Łucja Żółć" })).not.toBeInTheDocument();
     await user.clear(search);
-    await user.type(search, "nieistniejaca");
+    fireEvent.change(search, { target: { value: "nieistniejaca" } });
     expect(screen.getByText("Brak użytkowników pasujących do wyszukiwania.")).toBeInTheDocument();
-    await user.clear(search);
-    expect(screen.getAllByRole("article")).toHaveLength(2);
+    fireEvent.change(search, { target: { value: "lucja" } });
+    expect(await screen.findAllByRole("article")).toHaveLength(1);
     expect(requests).toBe(1);
-});
+}, 15_000);

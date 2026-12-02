@@ -15,7 +15,8 @@ it("keeps very long modal content in a bounded scroll area with a wrapping title
         </Modal>
     );
 
-    const dialog = screen.getByRole("dialog", { name: title });
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveAccessibleName(title.trim());
     const scrollArea = dialog.querySelector(".overflow-y-auto")!;
     expect(dialog).toHaveClass("max-h-full", "min-w-0", "max-w-5xl");
     expect(dialog.querySelector("h2")).toHaveClass("break-words");

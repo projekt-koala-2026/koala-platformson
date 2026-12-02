@@ -38,7 +38,7 @@ it("shows the no-editions state when the mock API has no closed competitions", a
     );
     renderWithRouter(<ProblemsPublicScreen />);
 
-    expect(await screen.findByText(/Brak dostÄ™pnych edycji konkursu/)).toBeInTheDocument();
+    expect(await screen.findByText(/Brak dostępnych edycji konkursu/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Edycja konkursu")).not.toBeInTheDocument();
 });
 
@@ -49,9 +49,9 @@ it("keeps edition navigation and reports when the task document is missing", asy
     );
     renderWithRouter(<ProblemsPublicScreen />);
 
-    expect(await screen.findByRole("status")).toHaveTextContent(/Lista moĹĽe byÄ‡ niepeĹ‚na/);
+    expect(await screen.findByRole("status")).toHaveTextContent(/Lista może być niepełna/);
     expect(screen.getByLabelText("Edycja konkursu")).toHaveValue("edition-1");
-    expect(screen.getByRole("heading", { name: "Brak materiaĹ‚Ăłw" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Brak materiałów" })).toBeInTheDocument();
 });
 
 it("shows an empty-material state for a selected mock edition with no stages", async () => {
@@ -63,7 +63,7 @@ it("shows an empty-material state for a selected mock edition with no stages", a
     );
     renderWithRouter(<ProblemsPublicScreen />);
 
-    expect(await screen.findByRole("heading", { name: "Brak materiaĹ‚Ăłw" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Brak materiałów" })).toBeInTheDocument();
     expect(screen.getByText(/Dla wybranej edycji nie dodano/)).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
 });

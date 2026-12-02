@@ -138,7 +138,7 @@ describe("zarządzanie etapami", () => {
         expect(editionList).toHaveClass("max-h-52", "overflow-auto");
         expect(screen.getAllByRole("option")).toHaveLength(28);
         await user.click(screen.getByRole("option", { name: "Mock edition 27" }));
-        expect(await screen.findByText(/Brak etapĂłw/)).toBeInTheDocument();
+        expect(await screen.findByText(/Brak etapów/)).toBeInTheDocument();
         expect(screen.queryByRole("article")).not.toBeInTheDocument();
     });
 });

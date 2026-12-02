@@ -155,7 +155,7 @@ it("renders an empty-state message when no mock series is eligible", async () =>
     });
 
     expect(await screen.findByText(/Brak aktywnych serii po terminie/)).toBeInTheDocument();
-    expect(screen.getByText("Brak zadaĹ„")).toBeInTheDocument();
+    expect(screen.getByText("Brak zadań")).toBeInTheDocument();
     expect(screen.queryByTestId("assignment-context")).not.toBeInTheDocument();
 });
 
@@ -201,7 +201,7 @@ it("shows a loading error when reviewer account data cannot be retrieved", async
     setup({ reviewers: null });
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-        /Nie udaĹ‚o siÄ™ pobraÄ‡ edycji lub recenzent/
+        /Nie udało się pobrać edycji lub recenzent/
     );
     expect(screen.queryByTestId("assignment-context")).not.toBeInTheDocument();
 });
@@ -209,6 +209,6 @@ it("shows a loading error when reviewer account data cannot be retrieved", async
 it("shows a task-loading error when an eligible series task request fails", async () => {
     setup({ failTasks: ["series-1"] });
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Nie udaĹ‚o siÄ™ pobraÄ‡ zada/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Nie udało się pobrać zada/);
     expect(screen.queryByTestId("assignment-context")).not.toBeInTheDocument();
 });

@@ -228,35 +228,42 @@ describe("apiRequestResult", () => {
     });
 
     it("uploads a file and adapts the returned asset metadata", async () => {
-        server.use(
-            http.post(`${apiUrl}${apiEndpoints.publicFiles}`, async ({ request }) => {
-                const body = await request.formData();
-                expect(body.get("Name")).toBe("Mock upload");
-                expect(body.get("Description")).toBe("Mock description");
-                expect((body.get("File") as File | null)?.name).toBe("mock.pdf");
-                return HttpResponse.json({
-                    data: {
-                        id: "uploaded-1",
-                        name: "Mock upload",
-                        path: "uploads/mock.pdf",
-                        type: ".pdf",
-                        description: "Mock description",
-                        createdAt: "2026-01-01T00:00:00Z",
-                        version: 1,
-                    },
-                });
+        const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+            HttpResponse.json({
+                data: {
+                    id: "uploaded-1",
+                    name: "Mock upload",
+                    path: "uploads/mock.pdf",
+                    type: ".pdf",
+                    description: "Mock description",
+                    createdAt: "2026-01-01T00:00:00Z",
+                    version: 1,
+                },
             })
         );
         const file = new File(["mock pdf"], "mock.pdf", { type: "application/pdf" });
 
-        await expect(
-            uploadFile(file, "Mock upload", "ignored", undefined, " Mock description ")
-        ).resolves.toMatchObject({
+        const result = await uploadFile(
+            file,
+            "Mock upload",
+            "ignored",
+            undefined,
+            " Mock description "
+        );
+        expect(result).toMatchObject({
             id: "uploaded-1",
             title: "Mock upload",
             filePath: "/api/koala/content/uploads/mock.pdf",
             description: "Mock description",
         });
+        expect(fetchSpy).toHaveBeenCalledWith(
+            `${apiUrl}${apiEndpoints.publicFiles}`,
+            expect.objectContaining({ method: "POST", credentials: "include" })
+        );
+        const formData = fetchSpy.mock.calls[0]?.[1]?.body as FormData;
+        expect(formData.get("Name")).toBe("Mock upload");
+        expect(formData.get("Description")).toBe("Mock description");
+        expect((formData.get("File") as File | null)?.name).toBe("mock.pdf");
     });
 
     it("clears a stale session and redirects when a file upload is unauthorized", async () => {

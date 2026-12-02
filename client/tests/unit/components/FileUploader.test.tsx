@@ -109,9 +109,9 @@ describe("FileUploader", () => {
 
         fireEvent.dragEnter(dropzone, { dataTransfer });
         fireEvent.dragEnter(dropzone, { dataTransfer });
-        expect(screen.getByText("UpuĹ›Ä‡ plik tutaj")).toBeInTheDocument();
+        expect(screen.getByText("Upuść plik tutaj")).toBeInTheDocument();
         fireEvent.dragLeave(dropzone, { dataTransfer });
-        expect(screen.getByText("UpuĹ›Ä‡ plik tutaj")).toBeInTheDocument();
+        expect(screen.getByText("Upuść plik tutaj")).toBeInTheDocument();
         fireEvent.dragLeave(dropzone, { dataTransfer });
         expect(screen.getByText("Wybierz plik")).toBeInTheDocument();
     });

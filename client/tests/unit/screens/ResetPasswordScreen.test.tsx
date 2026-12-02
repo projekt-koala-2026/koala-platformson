@@ -21,9 +21,9 @@ it("normalizes the email on a reset-link request and shows a privacy-safe confir
     const { user } = renderWithRouter(<ResetPasswordScreen />);
 
     await user.type(screen.getByRole("textbox", { name: "E-mail" }), "PERSON@EXAMPLE.ORG");
-    await user.click(screen.getByRole("button", { name: "WyĹ›lij link" }));
+    await user.click(screen.getByRole("button", { name: "Wyślij link" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent(/JeĹĽeli konto istnieje/);
+    expect(await screen.findByRole("status")).toHaveTextContent(/Jeżeli konto istnieje/);
     expect(payload).toEqual({ email: "person@example.org" });
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
 });
@@ -44,18 +44,18 @@ it("rejects weak and mismatched new passwords without calling the reset endpoint
     const confirmation = screen.getByLabelText(/Powt/);
     await user.type(password, "weakpass");
     await user.type(confirmation, "different");
-    await user.click(screen.getByRole("button", { name: "Zapisz nowe hasĹ‚o" }));
+    await user.click(screen.getByRole("button", { name: "Zapisz nowe hasło" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/co najmniej 8/);
     await user.clear(password);
     await user.type(password, "StrongPass1!");
     await user.clear(confirmation);
     await user.type(confirmation, "DifferentPass1!");
-    await user.click(screen.getByRole("button", { name: "Zapisz nowe hasĹ‚o" }));
+    await user.click(screen.getByRole("button", { name: "Zapisz nowe hasło" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/nie jest zgodne/);
     expect(request).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "WrĂłÄ‡ do logowania" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Wróć do logowania" })).toBeInTheDocument();
 });
 
 it("reports an expired reset token and keeps the password form available for retry", async () => {
@@ -71,9 +71,9 @@ it("reports an expired reset token and keeps the password form available for ret
 
     await user.type(screen.getByLabelText(/Nowe has/), "StrongPass1!");
     await user.type(screen.getByLabelText(/Powt/), "StrongPass1!");
-    await user.click(screen.getByRole("button", { name: "Zapisz nowe hasĹ‚o" }));
+    await user.click(screen.getByRole("button", { name: "Zapisz nowe hasło" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/nieprawid/);
     expect(screen.getByLabelText(/Nowe has/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "WrĂłÄ‡ do logowania" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Wróć do logowania" })).toBeInTheDocument();
 });

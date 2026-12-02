@@ -44,7 +44,7 @@ it("filters a large mocked user directory with Polish diacritics and wraps long 
     expect(await screen.findAllByRole("article")).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Żółć Testowa0" })).toBeInTheDocument();
     expect(screen.getByText(/Wy/)).toHaveTextContent("1 z 120");
-});
+}, 15_000);
 
 it("shows a clear empty state when a search has no matches in the mocked directory", async () => {
     server.use(

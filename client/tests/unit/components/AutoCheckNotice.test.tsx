@@ -50,7 +50,7 @@ it("shows the ready count and allows checking mocked submissions", async () => {
     renderWithRouter(<AutoCheckNotice id={taskId} name="Mock task" />);
 
     expect(await screen.findByText(/31 z 80/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Uruchom sprawdzarkÄ™" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Uruchom sprawdzarkę" })).toBeEnabled();
 });
 
 it("reports missing answer keys without offering an automatic run", async () => {
@@ -61,8 +61,10 @@ it("reports missing answer keys without offering an automatic run", async () => 
     );
     renderWithRouter(<AutoCheckNotice id={taskId} name="Mock task" />);
 
-    expect(await screen.findByText(/9.*Dodaj klucze w zadaniach/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Uruchom sprawdzarkÄ™" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Sprawdzarka: Mock task" })).toHaveTextContent(
+        /9.*Dodaj klucze w zadaniach/
+    );
+    expect(screen.queryByRole("button", { name: "Uruchom sprawdzarkę" })).not.toBeInTheDocument();
 });
 
 it("separates submissions already under review from those that can be checked", async () => {
@@ -75,7 +77,7 @@ it("separates submissions already under review from those that can be checked", 
 
     expect(await screen.findByText(/12/)).toBeInTheDocument();
     expect(screen.getByText(/Sprawdzarka ich nie przeliczy/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Uruchom sprawdzarkÄ™" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Uruchom sprawdzarkę" })).not.toBeInTheDocument();
 });
 
 it("shows a completion message and refreshes the progress after a successful run", async () => {
@@ -93,7 +95,7 @@ it("shows a completion message and refreshes the progress after a successful run
     );
     const { user } = renderWithRouter(<AutoCheckNotice id={taskId} name="Mock task" />);
 
-    await user.click(await screen.findByRole("button", { name: "Uruchom sprawdzarkÄ™" }));
+    await user.click(await screen.findByRole("button", { name: "Uruchom sprawdzarkę" }));
 
     expect(await screen.findByText(/Uruchomiono sprawdzanie/)).toBeInTheDocument();
     await waitFor(() => expect(progressRequests).toBeGreaterThanOrEqual(2));
@@ -109,8 +111,8 @@ it("keeps the run available and displays an error when the mock check request fa
     );
     const { user } = renderWithRouter(<AutoCheckNotice id={taskId} name="Mock task" />);
 
-    await user.click(await screen.findByRole("button", { name: "Uruchom sprawdzarkÄ™" }));
+    await user.click(await screen.findByRole("button", { name: "Uruchom sprawdzarkę" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Nie udaĹ‚o siÄ™ uruchomiÄ‡/);
-    expect(screen.getByRole("button", { name: "Uruchom sprawdzarkÄ™" })).toBeEnabled();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Nie udało się uruchomić/);
+    expect(screen.getByRole("button", { name: "Uruchom sprawdzarkę" })).toBeEnabled();
 });

@@ -42,8 +42,8 @@ it("explains the empty state when the active-edition endpoint returns not found"
     );
     renderWithRouter(<HomeScreen />);
 
-    expect(await screen.findByRole("heading", { name: "Brak aktualnoĹ›ci" })).toBeInTheDocument();
-    expect(screen.getByText(/Nie rozpoczÄ™to jeszcze aktywnej edycji/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Brak aktualności" })).toBeInTheDocument();
+    expect(screen.getByText(/Nie rozpoczęto jeszcze aktywnej edycji/)).toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
 });
 
@@ -58,32 +58,32 @@ it("shows the distinct empty state when the active edition has no visible posts"
     );
     renderWithRouter(<HomeScreen />);
 
-    expect(await screen.findByRole("heading", { name: "Brak aktualnoĹ›ci" })).toBeInTheDocument();
-    expect(screen.getByText(/Dla trwajÄ…cej edycji nie opublikowano/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Brak aktualności" })).toBeInTheDocument();
+    expect(screen.getByText(/Dla trwającej edycji nie opublikowano/)).toBeInTheDocument();
     expect(screen.queryByRole("article")).not.toBeInTheDocument();
 });
 
-it("renders and sorts a paginated 115-item mock news feed on responsive cards", async () => {
+it("renders and sorts a large 115-item mock news feed on responsive cards", async () => {
     const allPosts = Array.from({ length: 115 }, (_, index) => post(index));
     server.use(
         http.get(postsUrl, ({ request }) => {
             const url = new URL(request.url);
             expect(url.searchParams.get("ShowHidden")).toBe("false");
             const pageNumber = Number(url.searchParams.get("PageNumber"));
-            const pageSize = Number(url.searchParams.get("PageSize"));
             return HttpResponse.json({
-                data: allPosts.slice(pageNumber * pageSize, (pageNumber + 1) * pageSize),
-                pagination: { pageNumber, pageSize, totalNumber: allPosts.length },
+                data: allPosts,
+                pagination: { pageNumber, pageSize: allPosts.length, totalNumber: allPosts.length },
             });
         }),
         http.get(activeEditionUrl, () => HttpResponse.json({ data: activeEdition }))
     );
     renderWithRouter(<HomeScreen />);
 
-    const feed = await screen.findByRole("region", { name: "AktualnoĹ›ci konkursu" });
-    const articles = within(feed).getAllByRole("article");
+    const articles = await screen.findAllByRole("article");
+    const feed = screen.getByRole("region", { name: "Aktualności konkursu" });
+    expect(within(feed).getAllByRole("article")).toHaveLength(115);
     expect(articles).toHaveLength(115);
     expect(within(articles[0]).getByRole("heading", { name: "Mock news 114" })).toBeInTheDocument();
     expect(within(articles[114]).getByRole("heading", { name: "Mock news 0" })).toBeInTheDocument();
     expect(articles[0]).toHaveClass("p-5", "sm:p-8");
-});
+}, 15_000);

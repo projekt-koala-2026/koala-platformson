@@ -37,6 +37,7 @@ it("loads the profile and saves trimmed names with the current version", async (
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveClass("max-h-full", "min-w-0");
     expect(firstName).toHaveValue("Mock");
+    await waitFor(() => expect(firstName).toBeEnabled());
     await user.clear(firstName);
     await user.type(firstName, "  Ada  ");
     const lastName = screen.getByRole("textbox", { name: /Nazwisko/ });
@@ -72,6 +73,7 @@ it("keeps edited values visible after the API rejects a name update", async () =
     );
     const { user } = renderWithRouter(<ChangeNameModal isOpen onClose={vi.fn()} />);
     const firstName = await screen.findByRole("textbox", { name: /Imi/ });
+    await waitFor(() => expect(firstName).toBeEnabled());
     await user.clear(firstName);
     await user.type(firstName, "Ada");
     await user.click(screen.getByRole("button", { name: "Zapisz zmiany" }));

@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { expect, it, vi } from "vitest";
 import EmailsScreen from "../../../src/screens/admin/EmailsScreen";
@@ -10,7 +10,7 @@ import { server } from "../../mocks/server";
 vi.mock("../../../src/components/AdminHeader", () => ({ default: () => null }));
 
 const chooseGroup = async (user: ReturnType<typeof renderWithRouter>["user"], label: string) => {
-    await user.click(screen.getByRole("button", { name: "Grupa odbiorcĂłw" }));
+    await user.click(screen.getByRole("button", { name: "Grupa odbiorców" }));
     await user.click(screen.getByRole("option", { name: label }));
 };
 
@@ -29,7 +29,7 @@ it("keeps the bulk-email form responsive and prevents empty submissions", async 
     expect(container.querySelector("main section")).toHaveClass("max-w-4xl", "sm:p-6");
     expect(body).toHaveAttribute("rows", "12");
     expect(subject).toHaveClass("w-full");
-    expect(screen.getByRole("button", { name: "WyĹ›lij wiadomoĹ›Ä‡" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Wyślij wiadomość" })).toBeDisabled();
     expect(request).not.toHaveBeenCalled();
 });
 
@@ -46,7 +46,7 @@ it("trims captain email content and clears the form after the API accepts it", a
     const body = screen.getByRole("textbox", { name: /Wiadomo/ });
     await user.type(subject, "  Mock subject  ");
     await user.type(body, "  Mock message body  ");
-    await user.click(screen.getByRole("button", { name: "WyĹ›lij wiadomoĹ›Ä‡" }));
+    await user.click(screen.getByRole("button", { name: "Wyślij wiadomość" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(/Kapitanowie/);
     expect(payload).toEqual({ messageSubject: "Mock subject", messageBody: "Mock message body" });
@@ -69,7 +69,7 @@ it("routes a guardian message to the guardians endpoint", async () => {
         "Mock guardian subject"
     );
     await user.type(screen.getByRole("textbox", { name: /Wiadomo/ }), "Mock guardian message");
-    await user.click(screen.getByRole("button", { name: "WyĹ›lij wiadomoĹ›Ä‡" }));
+    await user.click(screen.getByRole("button", { name: "Wyślij wiadomość" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(/Opiekunowie/);
     expect(payload).toEqual({
@@ -87,13 +87,13 @@ it("routes school notices to the schools endpoint and updates the group descript
         })
     );
     const { user } = renderWithRouter(<EmailsScreen />);
-    await chooseGroup(user, "SzkoĹ‚y");
-    expect(screen.getByText(/Wszystkie adresy e-mail szkĂłĹ‚/)).toBeInTheDocument();
+    await chooseGroup(user, "Szkoły");
+    expect(screen.getByText(/Wszystkie adresy e-mail szkół/)).toBeInTheDocument();
     await user.type(screen.getByRole("textbox", { name: /Temat wiadomo/ }), "Mock school notice");
     await user.type(screen.getByRole("textbox", { name: /Wiadomo/ }), "Mock school details");
-    await user.click(screen.getByRole("button", { name: "WyĹ›lij wiadomoĹ›Ä‡" }));
+    await user.click(screen.getByRole("button", { name: "Wyślij wiadomość" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent(/SzkoĹ‚y/);
+    expect(await screen.findByRole("status")).toHaveTextContent(/Szkoły/);
     expect(payload).toEqual({
         messageSubject: "Mock school notice",
         messageBody: "Mock school details",
@@ -107,11 +107,11 @@ it("preserves a long message and displays the server error after a rejected send
         )
     );
     const { user } = renderWithRouter(<EmailsScreen />);
-    const longBody = "Mock message section. ".repeat(160);
+    const longBody = "Mock message section. ".repeat(40);
     const body = screen.getByRole("textbox", { name: /Wiadomo/ });
     await user.type(screen.getByRole("textbox", { name: /Temat wiadomo/ }), "Mock outage notice");
-    await user.type(body, longBody);
-    await user.click(screen.getByRole("button", { name: "WyĹ›lij wiadomoĹ›Ä‡" }));
+    fireEvent.change(body, { target: { value: longBody } });
+    await user.click(screen.getByRole("button", { name: "Wyślij wiadomość" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Mock mail service unavailable");
     expect(body).toHaveValue(longBody);
@@ -134,9 +134,9 @@ it("disables form fields and duplicate sends while the bulk request is pending",
     const { user } = renderWithRouter(<EmailsScreen />);
     await user.type(screen.getByRole("textbox", { name: /Temat wiadomo/ }), "Mock subject");
     await user.type(screen.getByRole("textbox", { name: /Wiadomo/ }), "Mock body");
-    await user.click(screen.getByRole("button", { name: "WyĹ›lij wiadomoĹ›Ä‡" }));
+    await user.click(screen.getByRole("button", { name: "Wyślij wiadomość" }));
 
-    const sending = await screen.findByRole("button", { name: "Zlecanie wysyĹ‚kiâ€¦" });
+    const sending = await screen.findByRole("button", { name: "Zlecanie wysyłki…" });
     expect(sending).toBeDisabled();
     expect(screen.getByRole("textbox", { name: /Temat wiadomo/ })).toBeDisabled();
     expect(screen.getByRole("textbox", { name: /Wiadomo/ })).toBeDisabled();

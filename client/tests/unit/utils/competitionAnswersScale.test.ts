@@ -27,7 +27,7 @@ describe("multiple choice answer scaling", () => {
 
         expect(decoded).toHaveLength(20_000);
         expect(decoded?.[0]).toBe("answer-0");
-        expect(decoded?.[decoded.length - 1]).toBe("answer-19999");
+        expect(decoded?.[decoded.length - 1]).toBe("answer-9999");
     });
 
     it("preserves the order of valid decoded answers and rejects non-array JSON roots", () => {

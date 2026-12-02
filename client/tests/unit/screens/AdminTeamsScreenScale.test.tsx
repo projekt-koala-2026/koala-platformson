@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { expect, it, vi } from "vitest";
 import AdminTeamsScreen from "../../../src/screens/admin/AdminTeamsScreen";
@@ -20,7 +20,7 @@ const school: ApiSchool = {
     nameFull: "Mock Technical School",
     nameShort: "MTS",
     state: "Wielkopolskie",
-    city: "PoznaĹ„",
+    city: "Poznań",
     road: "Testowa",
     building: "1",
     rspo: "12345",
@@ -112,8 +112,8 @@ it("keeps personal member fields out of the ordinary admin team list", async () 
 
     expect(await screen.findByRole("cell", { name: "Mock team 001" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Mock Technical School" })).toBeInTheDocument();
-    expect(screen.queryByRole("columnheader", { name: "CzĹ‚onkowie" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("columnheader", { name: "SzczegĂłĹ‚y" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Członkowie" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Szczegóły" })).not.toBeInTheDocument();
 });
 
 it("renders a large mock team directory in a horizontally scrollable table", async () => {
@@ -131,18 +131,27 @@ it("renders a large mock team directory in a horizontally scrollable table", asy
 it("filters mock teams by joined school and edition lookup names", async () => {
     handlers([
         adminTeam(1),
-        { ...adminTeam(2), name: "Alternate team", schoolId: "school-unknown" },
+        {
+            ...adminTeam(2),
+            name: "Alternate team",
+            schoolId: "school-unknown",
+            editionId: "edition-unknown",
+        },
     ]);
     const { user } = renderWithRouter(<AdminTeamsScreen />);
     const search = await screen.findByRole("searchbox", { name: /Szukaj po nazwie dru/ });
 
     await user.type(search, "mock edition");
     expect(screen.getByRole("cell", { name: "Mock team 001" })).toBeInTheDocument();
-    expect(screen.queryByRole("cell", { name: "Alternate team" })).not.toBeInTheDocument();
+    await waitFor(() =>
+        expect(screen.queryByRole("cell", { name: "Alternate team" })).not.toBeInTheDocument()
+    );
     await user.clear(search);
     await user.type(search, "mock technical school");
     expect(screen.getByRole("cell", { name: "Mock team 001" })).toBeInTheDocument();
-    expect(screen.queryByRole("cell", { name: "Alternate team" })).not.toBeInTheDocument();
+    await waitFor(() =>
+        expect(screen.queryByRole("cell", { name: "Alternate team" })).not.toBeInTheDocument()
+    );
 });
 
 it("keeps team rows visible and labels missing schools when lookup requests fail", async () => {
@@ -151,14 +160,14 @@ it("keeps team rows visible and labels missing schools when lookup requests fail
 
     expect(await screen.findByRole("status")).toHaveTextContent(/nazw wszystkich szk/);
     expect(screen.getByRole("cell", { name: "Mock team 001" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "Nieznana szkoĹ‚a" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Nieznana szkoła" })).toBeInTheDocument();
 });
 
 it("shows a separate empty state for an empty mock team directory", async () => {
     handlers([]);
     renderWithRouter(<AdminTeamsScreen />);
 
-    expect(await screen.findByText(/Brak druĹĽyn speĹ‚niajÄ…cych kryteria/)).toBeInTheDocument();
+    expect(await screen.findByText(/Brak drużyn spełniających kryteria/)).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
 });
 
@@ -173,7 +182,7 @@ it("groups many guardian teams and expands the hidden overflow in the guardian v
     expect(within(row).getByRole("cell", { name: "Mock Guardian" })).toBeInTheDocument();
     expect(within(row).getAllByRole("button", { name: /Mock team/ })).toHaveLength(3);
     expect(within(row).getByLabelText(/a-very-long-mock-guardian/)).toHaveAttribute("title");
-    await user.click(within(row).getByRole("button", { name: /PokaĹĽ pozostaĹ‚e 4/ }));
+    await user.click(within(row).getByRole("button", { name: /Pokaż pozostałe 4/ }));
     expect(within(row).getAllByRole("button", { name: /Mock team/ })).toHaveLength(7);
 });
 
@@ -181,8 +190,8 @@ it("opens a responsive team detail dialog with captain and guardian information"
     handlers([moderatorTeam(1)], { moderator: true });
     const { user } = renderWithRouter(<AdminTeamsScreen />);
 
-    await user.click(await screen.findByRole("button", { name: "SzczegĂłĹ‚y" }));
-    const dialog = screen.getByRole("dialog", { name: "SzczegĂłĹ‚y druĹĽyny" });
+    await user.click(await screen.findByRole("button", { name: "Szczegóły" }));
+    const dialog = screen.getByRole("dialog", { name: "Szczegóły drużyny" });
     expect(dialog).toHaveClass("max-h-full", "min-w-0");
     expect(within(dialog).getByText("Mock Captain1")).toBeInTheDocument();
     expect(within(dialog).getByText("Mock Guardian")).toBeInTheDocument();

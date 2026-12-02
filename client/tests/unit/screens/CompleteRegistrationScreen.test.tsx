@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { expect, it, vi } from "vitest";
 import CompleteRegistrationScreen from "../../../src/screens/public/CompleteRegistrationScreen";
@@ -13,7 +13,8 @@ const renderRegistration = () =>
     });
 
 const dismissOnboarding = async (user: ReturnType<typeof renderRegistration>["user"]) => {
-    await user.click(screen.getByRole("button", { name: /Przejd/ }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: /formularza rejestracji/ }));
 };
 
 const fillRequiredFields = async (user: ReturnType<typeof renderRegistration>["user"]) => {
@@ -46,7 +47,12 @@ it("requires a strong password before submitting", async () => {
     );
     const { user } = renderRegistration();
     await dismissOnboarding(user);
+    await user.type(screen.getByLabelText(/Imi/), "Ada");
+    await user.type(screen.getByLabelText(/Nazwisko/), "Nowak");
     await user.type(screen.getByLabelText(/Has/), "weakpass");
+    await user.click(screen.getByRole("radio", { name: /co najmniej 18 lat/i }));
+    await user.click(screen.getByLabelText(/regulamin konkursu/i));
+    await user.click(screen.getByLabelText(/przetwarzanie danych osobowych/i));
     await user.click(screen.getByRole("button", { name: /Utw/ }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/co najmniej 8/);
@@ -155,7 +161,7 @@ it("shows a retry message when registration fails unexpectedly", async () => {
     await user.click(screen.getByLabelText(/przetwarzanie danych osobowych/i));
     await user.click(screen.getByRole("button", { name: /Utw/ }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/SprĂłbuj ponownie/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Spróbuj ponownie/);
 });
 
 it("shows a missing-token message without the registration form", () => {

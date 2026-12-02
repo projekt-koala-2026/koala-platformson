@@ -103,6 +103,6 @@ it("reports an API failure without attempting to render a team panel", async () 
     server.use(http.get(teamsUrl, () => new HttpResponse(null, { status: 500 })));
     renderCaptainTasks();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Nie udaĹ‚o siÄ™ pobraÄ‡ dru/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Nie udało się pobrać dru/);
     expect(screen.queryByText(/Mock panel:/)).not.toBeInTheDocument();
 });

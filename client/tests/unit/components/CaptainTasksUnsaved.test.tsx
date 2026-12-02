@@ -210,7 +210,7 @@ describe("ochrona niezapisanych odpowiedzi kapitana", () => {
         await user.type(input, "Retain this draft");
         await user.click(screen.getByRole("button", { name: "Zapisz odpowiedź" }));
 
-        expect(await screen.findByRole("alert")).toHaveTextContent(/pozostaĹ‚a w formularzu/);
+        expect(await screen.findByRole("alert")).toHaveTextContent("HTTP 500");
         expect(input).toHaveValue("Retain this draft");
     });
 

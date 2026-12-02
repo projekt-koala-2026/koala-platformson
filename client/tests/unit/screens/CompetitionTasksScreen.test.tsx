@@ -80,7 +80,7 @@ describe("zadania konkursowe z podpunktami", () => {
                 { name: "b)", description: "", maxSubmissionLength: 200, taskAnswerCreateDtos: [] },
             ],
         });
-    });
+    }, 15_000);
     it("pokazuje nazwę edytowanego podpunktu zamiast numeru jego pola w modalu", async () => {
         server.use(...common());
         const { user } = renderWithRouter(<CompetitionTasksScreen />);

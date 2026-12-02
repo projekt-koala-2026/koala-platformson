@@ -75,7 +75,7 @@ it("shows the empty archive state after selecting an edition without posts", asy
     const tabs = await screen.findByRole("tablist", { name: "Edycje konkursu" });
     await user.click(within(tabs).getByRole("tab", { name: "Mock empty edition" }));
 
-    expect(await screen.findByText(/Brak wpisĂłw dla tej edycji/)).toBeInTheDocument();
+    expect(await screen.findByText(/Brak wpisów dla tej edycji/)).toBeInTheDocument();
     expect(within(screen.getByRole("tabpanel")).queryByRole("article")).not.toBeInTheDocument();
 });
 

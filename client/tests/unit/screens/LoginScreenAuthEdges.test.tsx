@@ -70,14 +70,14 @@ it("creates a guardian registration with a normalized email and selected account
     );
     const { user } = renderWithRouter(<LoginScreen />);
 
-    await user.click(screen.getByRole("button", { name: "Nie masz konta? Zarejestruj siÄ™" }));
+    await user.click(screen.getByRole("button", { name: "Nie masz konta? Zarejestruj się" }));
     const roleGrid = screen.getByRole("radio", { name: "Kapitan" }).closest("div")!;
     expect(roleGrid).toHaveClass("sm:grid-cols-2");
     await user.type(screen.getByRole("textbox", { name: "E-mail" }), "GUARDIAN@EXAMPLE.ORG");
     await user.click(screen.getByRole("radio", { name: "Opiekun" }));
     await user.click(screen.getByRole("button", { name: "Zarejestruj" }));
 
-    expect(await screen.findByRole("heading", { name: "SprawdĹş pocztÄ™" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Sprawdź pocztę" })).toBeInTheDocument();
     expect(payload).toEqual({ email: "guardian@example.org", userRoles: ["TEAM_GUARDIAN"] });
 });
 
@@ -92,12 +92,12 @@ it("maps an existing-account API error to a recovery message", async () => {
     );
     const { user } = renderWithRouter(<LoginScreen />);
 
-    await user.click(screen.getByRole("button", { name: "Nie masz konta? Zarejestruj siÄ™" }));
+    await user.click(screen.getByRole("button", { name: "Nie masz konta? Zarejestruj się" }));
     await user.type(screen.getByRole("textbox", { name: "E-mail" }), "exists@example.org");
     await user.click(screen.getByRole("button", { name: "Zarejestruj" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-        /Konto z tym adresem e-mail juĹĽ istnieje/
+        /Konto z tym adresem e-mail już istnieje/
     );
     expect(screen.getByRole("textbox", { name: "E-mail" })).toHaveValue("exists@example.org");
 });
@@ -110,10 +110,10 @@ it("explains that registration is unavailable when no active edition exists", as
     );
     const { user } = renderWithRouter(<LoginScreen />);
 
-    await user.click(screen.getByRole("button", { name: "Nie masz konta? Zarejestruj siÄ™" }));
+    await user.click(screen.getByRole("button", { name: "Nie masz konta? Zarejestruj się" }));
     await user.type(screen.getByRole("textbox", { name: "E-mail" }), "new@example.org");
     await user.click(screen.getByRole("button", { name: "Zarejestruj" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/nie trwa ĹĽadna aktywna edycja/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/nie trwa żadna aktywna edycja/);
     expect(screen.getByRole("textbox", { name: "E-mail" })).toHaveValue("new@example.org");
 });

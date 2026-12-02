@@ -104,7 +104,7 @@ describe("other API adapter paths", () => {
             nameFull: "Mock School Without Street",
             nameShort: "MSW",
             state: "Wielkopolskie",
-            city: "PoznaĹ„",
+            city: "Poznań",
             road: "",
             building: "7",
             rspo: "654321",
