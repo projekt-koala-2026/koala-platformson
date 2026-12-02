@@ -1,7 +1,14 @@
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { apiEndpoints } from "../../../src/utils/apiEndpoints";
-import { apiListRequestResult, apiRequestResult, apiUrl } from "../../../src/utils/apiFetcher";
+import {
+    apiFormRequest,
+    apiListRequestResult,
+    apiRequest,
+    apiRequestResult,
+    apiUrl,
+    uploadFile,
+} from "../../../src/utils/apiFetcher";
 import { server } from "../../mocks/server";
 
 const editionsUrl = `${apiUrl}${apiEndpoints.editions}`;
@@ -191,5 +198,114 @@ describe("apiRequestResult", () => {
         const result = await apiRequestResult(apiEndpoints.editions, null, "GET");
 
         expect(result).toMatchObject({ data: null, status: 502, error: { message: "HTTP 502" } });
+    });
+
+    it("unwraps successful payloads through the convenience apiRequest helper", async () => {
+        server.use(http.get(editionsUrl, () => HttpResponse.json({ data: [{ id: "ed-1" }] })));
+
+        await expect(
+            apiRequest<{ id: string }[]>(apiEndpoints.editions, null, "GET")
+        ).resolves.toEqual([{ id: "ed-1" }]);
+    });
+
+    it("sends FormData through apiFormRequest without converting it to JSON", async () => {
+        const formData = new FormData();
+        formData.append("description", "Mock attachment");
+        server.use(
+            http.post(`${apiUrl}${apiEndpoints.publicFiles}`, async ({ request }) => {
+                const received = await request.formData();
+                expect(received.get("description")).toBe("Mock attachment");
+                expect(request.headers.get("content-type")).toContain("multipart/form-data");
+                return HttpResponse.json({ data: { id: "file-1" } });
+            })
+        );
+
+        await expect(
+            apiFormRequest<{ id: string }>(apiEndpoints.publicFiles, formData)
+        ).resolves.toEqual({
+            id: "file-1",
+        });
+    });
+
+    it("uploads a file and adapts the returned asset metadata", async () => {
+        server.use(
+            http.post(`${apiUrl}${apiEndpoints.publicFiles}`, async ({ request }) => {
+                const body = await request.formData();
+                expect(body.get("Name")).toBe("Mock upload");
+                expect(body.get("Description")).toBe("Mock description");
+                expect((body.get("File") as File | null)?.name).toBe("mock.pdf");
+                return HttpResponse.json({
+                    data: {
+                        id: "uploaded-1",
+                        name: "Mock upload",
+                        path: "uploads/mock.pdf",
+                        type: ".pdf",
+                        description: "Mock description",
+                        createdAt: "2026-01-01T00:00:00Z",
+                        version: 1,
+                    },
+                });
+            })
+        );
+        const file = new File(["mock pdf"], "mock.pdf", { type: "application/pdf" });
+
+        await expect(
+            uploadFile(file, "Mock upload", "ignored", undefined, " Mock description ")
+        ).resolves.toMatchObject({
+            id: "uploaded-1",
+            title: "Mock upload",
+            filePath: "/api/koala/content/uploads/mock.pdf",
+            description: "Mock description",
+        });
+    });
+
+    it("clears a stale session and redirects when a file upload is unauthorized", async () => {
+        localStorage.setItem("userId", "stale-user");
+        localStorage.setItem("userRoles", JSON.stringify({ isAdmin: true }));
+        window.history.replaceState({}, "", "/admin/files");
+        const navigate = vi.fn();
+        server.use(
+            http.post(
+                `${apiUrl}${apiEndpoints.publicFiles}`,
+                () => new HttpResponse(null, { status: 401 })
+            )
+        );
+
+        const result = await uploadFile(
+            new File(["data"], "mock.png", { type: "image/png" }),
+            "Mock image",
+            "ignored",
+            navigate
+        );
+
+        expect(result).toBeNull();
+        expect(localStorage.getItem("userId")).toBeNull();
+        expect(navigate).toHaveBeenCalledWith("/admin/login");
+    });
+
+    it("returns null when the multipart request fails at the network layer", async () => {
+        server.use(http.post(`${apiUrl}${apiEndpoints.publicFiles}`, () => HttpResponse.error()));
+        const formData = new FormData();
+
+        await expect(apiFormRequest(apiEndpoints.publicFiles, formData)).resolves.toBeNull();
+    });
+
+    it("parses successful non-JSON responses without losing their text body", async () => {
+        server.use(
+            http.get(
+                editionsUrl,
+                () =>
+                    new HttpResponse("mock health response", {
+                        headers: { "content-type": "text/plain" },
+                    })
+            )
+        );
+
+        await expect(
+            apiRequestResult(editionsUrl.replace(apiUrl, ""), null, "GET")
+        ).resolves.toEqual({
+            data: "mock health response",
+            status: 200,
+        });
     });
 });

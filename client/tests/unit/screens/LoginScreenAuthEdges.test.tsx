@@ -59,3 +59,61 @@ it("clears a non-participant session and refuses organization-only credentials",
     expect(localStorage.getItem("userId")).toBeNull();
     expect(screen.getByRole("textbox", { name: "Login lub e-mail" })).toBeInTheDocument();
 });
+
+it("creates a guardian registration with a normalized email and selected account role", async () => {
+    let payload: unknown;
+    server.use(
+        http.post(`${apiUrl}${apiEndpoints.users}`, async ({ request }) => {
+            payload = await request.json();
+            return HttpResponse.json({ data: null }, { status: 201 });
+        })
+    );
+    const { user } = renderWithRouter(<LoginScreen />);
+
+    await user.click(screen.getByRole("button", { name: "Nie masz konta? Zarejestruj siÄ™" }));
+    const roleGrid = screen.getByRole("radio", { name: "Kapitan" }).closest("div")!;
+    expect(roleGrid).toHaveClass("sm:grid-cols-2");
+    await user.type(screen.getByRole("textbox", { name: "E-mail" }), "GUARDIAN@EXAMPLE.ORG");
+    await user.click(screen.getByRole("radio", { name: "Opiekun" }));
+    await user.click(screen.getByRole("button", { name: "Zarejestruj" }));
+
+    expect(await screen.findByRole("heading", { name: "SprawdĹş pocztÄ™" })).toBeInTheDocument();
+    expect(payload).toEqual({ email: "guardian@example.org", userRoles: ["TEAM_GUARDIAN"] });
+});
+
+it("maps an existing-account API error to a recovery message", async () => {
+    server.use(
+        http.post(`${apiUrl}${apiEndpoints.users}`, () =>
+            HttpResponse.json(
+                { errorCode: "KOALA_USER_ALREADY_EXISTS", detail: "Account already exists" },
+                { status: 409 }
+            )
+        )
+    );
+    const { user } = renderWithRouter(<LoginScreen />);
+
+    await user.click(screen.getByRole("button", { name: "Nie masz konta? Zarejestruj siÄ™" }));
+    await user.type(screen.getByRole("textbox", { name: "E-mail" }), "exists@example.org");
+    await user.click(screen.getByRole("button", { name: "Zarejestruj" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+        /Konto z tym adresem e-mail juĹĽ istnieje/
+    );
+    expect(screen.getByRole("textbox", { name: "E-mail" })).toHaveValue("exists@example.org");
+});
+
+it("explains that registration is unavailable when no active edition exists", async () => {
+    server.use(
+        http.post(`${apiUrl}${apiEndpoints.users}`, () =>
+            HttpResponse.json({ errorCode: "KOALA_ACTIVE_EDITION_NOT_FOUND" }, { status: 409 })
+        )
+    );
+    const { user } = renderWithRouter(<LoginScreen />);
+
+    await user.click(screen.getByRole("button", { name: "Nie masz konta? Zarejestruj siÄ™" }));
+    await user.type(screen.getByRole("textbox", { name: "E-mail" }), "new@example.org");
+    await user.click(screen.getByRole("button", { name: "Zarejestruj" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/nie trwa ĹĽadna aktywna edycja/);
+    expect(screen.getByRole("textbox", { name: "E-mail" })).toHaveValue("new@example.org");
+});
