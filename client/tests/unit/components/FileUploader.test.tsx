@@ -88,4 +88,54 @@ describe("FileUploader", () => {
 
         expect(onFileSelect).not.toHaveBeenCalled();
     });
+
+    it("selects only the first item from a mocked multi-file upload", async () => {
+        const onFileSelect = vi.fn();
+        const user = userEvent.setup();
+        const { container } = render(<FileUploader onFileSelect={onFileSelect} />);
+        const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+        const files = [testFile("first.png"), testFile("second.png")];
+
+        await user.upload(input, files);
+
+        expect(onFileSelect).toHaveBeenCalledOnce();
+        expect(onFileSelect).toHaveBeenCalledWith(files[0]);
+    });
+
+    it("keeps drag feedback active until every nested drag target has been left", () => {
+        render(<FileUploader onFileSelect={vi.fn()} />);
+        const dropzone = screen.getByText("Wybierz plik").closest("label")!;
+        const dataTransfer = { files: [], types: ["Files"], dropEffect: "none" };
+
+        fireEvent.dragEnter(dropzone, { dataTransfer });
+        fireEvent.dragEnter(dropzone, { dataTransfer });
+        expect(screen.getByText("Upuść plik tutaj")).toBeInTheDocument();
+        fireEvent.dragLeave(dropzone, { dataTransfer });
+        expect(screen.getByText("Upuść plik tutaj")).toBeInTheDocument();
+        fireEvent.dragLeave(dropzone, { dataTransfer });
+        expect(screen.getByText("Wybierz plik")).toBeInTheDocument();
+    });
+
+    it("applies the same validation rules to dropped files as selected files", async () => {
+        const onFileSelect = vi.fn();
+        const onValidationError = vi.fn();
+        render(
+            <FileUploader
+                onFileSelect={onFileSelect}
+                onValidationError={onValidationError}
+                validateFile={(file) => (file.size > 4 ? "Plik przekracza limit rozmiaru." : null)}
+            />
+        );
+        const dropzone = screen.getByText("Wybierz plik").closest("label")!;
+        const tooLarge = new File(["12345"], "large.png", { type: "image/png" });
+
+        fireEvent.drop(dropzone, {
+            dataTransfer: { files: [tooLarge], types: ["Files"], dropEffect: "none" },
+        });
+
+        await waitFor(() =>
+            expect(onValidationError).toHaveBeenCalledWith("Plik przekracza limit rozmiaru.")
+        );
+        expect(onFileSelect).not.toHaveBeenCalled();
+    });
 });

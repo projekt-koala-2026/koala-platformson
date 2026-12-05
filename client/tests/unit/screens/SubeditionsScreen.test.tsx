@@ -100,4 +100,45 @@ describe("zarządzanie etapami", () => {
         expect(await screen.findByText("Nowa nazwa")).toBeInTheDocument();
         expect(put).toHaveBeenCalledOnce();
     });
+
+    it("keeps a large mocked edition picker and stage collection usable in a narrow layout", async () => {
+        const editions = Array.from({ length: 28 }, (_, index) => ({
+            id: `edition-${index}`,
+            name: `Mock edition ${String(index).padStart(2, "0")}`,
+            state: index === 0 ? "ACTIVE" : "CLOSED",
+        }));
+        const stages = Array.from({ length: 24 }, (_, index) => ({
+            ...subedition,
+            id: `stage-${index}`,
+            editionId: "edition-0",
+            name: `Mock stage ${String(index + 1).padStart(2, "0")}`,
+            state: "ACTIVE",
+            answerClose: "2099-01-01T10:00:00Z",
+        }));
+        server.use(
+            http.get(editionsUrl, () => HttpResponse.json({ data: editions })),
+            ...editions.map((item) =>
+                http.get(`${apiUrl}${apiEndpoints.subeditions(item.id)}`, () =>
+                    HttpResponse.json({ data: item.id === "edition-0" ? stages : [] })
+                )
+            )
+        );
+
+        const { user } = renderWithRouter(<SubeditionsScreen />);
+        expect(await screen.findAllByRole("article")).toHaveLength(24);
+        expect(screen.getByRole("heading", { name: "Mock stage 24" })).toBeInTheDocument();
+        const firstCard = screen
+            .getByRole("heading", { name: "Mock stage 01" })
+            .closest("article")!;
+        expect(firstCard).toHaveClass("p-5");
+        expect(firstCard.querySelector("div.flex.flex-wrap")).toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: "Edycja konkursu" }));
+        const editionList = screen.getByRole("listbox", { name: "Edycja konkursu" });
+        expect(editionList).toHaveClass("max-h-52", "overflow-auto");
+        expect(screen.getAllByRole("option")).toHaveLength(28);
+        await user.click(screen.getByRole("option", { name: "Mock edition 27" }));
+        expect(await screen.findByText(/Brak etapów/)).toBeInTheDocument();
+        expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    });
 });
