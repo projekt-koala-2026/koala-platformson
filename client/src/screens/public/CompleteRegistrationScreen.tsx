@@ -104,7 +104,7 @@ const CompleteRegistrationScreen = () => {
                                 aria-modal="true"
                                 aria-labelledby="onboarding-title"
                                 aria-describedby="onboarding-description"
-                                className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 text-ink sm:p-8"
+                                className="max-h-[calc(100dvh-3rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-6 text-ink sm:p-8"
                             >
                                 <div className="flex items-center justify-between">
                                     <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
@@ -220,7 +220,7 @@ const CompleteRegistrationScreen = () => {
                                     </>
                                 )}
 
-                                <div className="mt-7 flex items-center justify-between gap-3">
+                                <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
                                     {onboardingStep === 0 ? (
                                         <button
                                             type="button"

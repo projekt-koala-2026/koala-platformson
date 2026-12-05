@@ -53,6 +53,7 @@ function SelectListbox<T extends string>({
     };
 
     const openListbox = (index = selectedIndex) => {
+        if (!options.length) return;
         setActiveIndex(index);
         setIsOpen(true);
         requestAnimationFrame(() => optionRefs.current[index]?.focus());
@@ -69,10 +70,11 @@ function SelectListbox<T extends string>({
     };
 
     return (
-        <div ref={rootRef} className={`relative ${className}`}>
+        <div ref={rootRef} className={`relative min-w-0 ${className}`}>
             <button
                 ref={triggerRef}
                 type="button"
+                disabled={!options.length}
                 aria-haspopup="listbox"
                 aria-expanded={isOpen}
                 aria-controls={listboxId}
@@ -89,7 +91,9 @@ function SelectListbox<T extends string>({
                 }}
                 className="flex w-full items-center justify-between gap-3 rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-left text-ink-heading outline-none transition hover:border-brand-border focus:border-brand-focus focus:ring-2 focus:ring-brand-muted"
             >
-                <span className="min-w-0 break-words">{selectedOption?.label}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                    {selectedOption?.label ?? "Brak dostępnych opcji"}
+                </span>
                 <FaChevronDown
                     aria-hidden="true"
                     className={`shrink-0 text-xs text-brand-text transition-transform ${
@@ -151,7 +155,9 @@ function SelectListbox<T extends string>({
                                           : "text-ink-secondary"
                                 }`}
                             >
-                                <span className="min-w-0 break-words">{option.label}</span>
+                                <span className="min-w-0 [overflow-wrap:anywhere]">
+                                    {option.label}
+                                </span>
                                 {isSelected && (
                                     <FaCheck
                                         aria-hidden="true"

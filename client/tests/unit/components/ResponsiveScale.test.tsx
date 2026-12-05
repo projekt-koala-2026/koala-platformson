@@ -33,6 +33,26 @@ const mockImage = (index: number): ApiPublicFile => ({
     version: 1,
 });
 
+it("does not open a listbox with no available options", async () => {
+    const user = userEvent.setup();
+    render(
+        <>
+            <span id="empty-options-label">Wybór</span>
+            <SelectListbox
+                value=""
+                options={[]}
+                onChange={vi.fn()}
+                ariaLabelledBy="empty-options-label"
+            />
+        </>
+    );
+    const trigger = screen.getByRole("button", { name: "Wybór" });
+    expect(trigger).toBeDisabled();
+    expect(trigger).toHaveTextContent("Brak dostępnych opcji");
+    await user.click(trigger);
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+});
+
 it("keeps school results within their container without a wide scrolling table", () => {
     const { container } = render(<SchoolsTable schools={mockSchools(2)} compact />);
     const table = screen.getByRole("table");
