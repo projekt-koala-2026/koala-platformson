@@ -18,6 +18,7 @@ import PublicFooter from "../../components/PublicFooter";
 import PublicHeader from "../../components/PublicHeader";
 import RecordDates from "../../components/RecordDates";
 import SchoolsTable from "../../components/SchoolsTable";
+import SelectListbox from "../../components/SelectListbox";
 import type {
     ApiEdition,
     ApiSchool,
@@ -40,6 +41,7 @@ type Feedback = { tone: "success" | "error"; message: string } | null;
 const CaptainHomeScreen = () => {
     const navigate = useNavigate();
     const createTeamFormId = useId();
+    const teamSelectorLabelId = useId();
     const currentUserId = useMemo(() => getStoredUserId(), []);
     const roles = useMemo(() => getUserRoles(), []);
     const [teams, setTeams] = useState<ApiTeam[]>([]);
@@ -714,25 +716,20 @@ const CaptainHomeScreen = () => {
                     />
                 </header>
                 {teams.length > 1 && (
-                    <label className="mb-6 block max-w-xl text-sm font-medium text-ink">
-                        Wyświetlana drużyna
-                        <select
+                    <div className="mb-6 max-w-xl text-sm font-medium text-ink">
+                        <p id={teamSelectorLabelId} className="mb-2">
+                            Wyświetlana drużyna
+                        </p>
+                        <SelectListbox
+                            ariaLabelledBy={teamSelectorLabelId}
                             value={team?.id ?? ""}
-                            onChange={(event) => {
-                                const selected = teams.find(
-                                    (item) => item.id === event.target.value
-                                );
+                            options={teams.map((item) => ({ value: item.id, label: item.name }))}
+                            onChange={(id) => {
+                                const selected = teams.find((item) => item.id === id);
                                 if (selected) selectTeam(selected);
                             }}
-                            className={inputClass}
-                        >
-                            {teams.map((item) => (
-                                <option key={item.id} value={item.id}>
-                                    {item.name}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
+                        />
+                    </div>
                 )}
                 {team && roles.isGuardian && (
                     <form
@@ -916,7 +913,8 @@ const CaptainHomeScreen = () => {
                             {roles.isGuardian && (
                                 <p className="mt-2 text-sm text-ink-muted">
                                     Usuwanie zgód jest chwilowo niedostępne. Dokument możesz
-                                    zastąpić nowym plikiem.
+                                    zastąpić nowym plikiem. Obsługiwane pliki: PDF, JPG, PNG lub
+                                    WebP, maksymalnie 4 MB.
                                 </p>
                             )}
                             {roles.isGuardian && !allStagesFinished && (

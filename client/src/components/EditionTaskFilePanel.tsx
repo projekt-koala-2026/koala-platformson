@@ -5,15 +5,11 @@ import type { ApiEdition } from "../types/models";
 import { apiEndpoints } from "../utils/apiEndpoints";
 import { apiRequestResult, apiUrl } from "../utils/apiFetcher";
 import { clearStoredSession } from "../utils/authService";
+import { localTimeHint, parseLocalDateTime, toDateTimeLocal } from "../utils/localDateTime";
 import Button from "./Button";
 import FileUploader from "./FileUploader";
 import Modal from "./Modal";
 
-const localDate = (value?: string | null) => {
-    if (!value || Number.isNaN(Date.parse(value))) return "";
-    const date = new Date(value);
-    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-};
 const inputClass =
     "mt-2 w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink-heading focus:outline-none focus:ring-2 focus:ring-brand-muted";
 
@@ -41,14 +37,23 @@ export default function EditionTaskFilePanel({
         setFile(null);
         setError("");
         setNotice("");
-        setStart(localDate(edition.taskFileTimeWindowOpen));
-        setEnd(localDate(edition.taskFileTimeWindowClose));
+        setStart(toDateTimeLocal(edition.taskFileTimeWindowOpen));
+        setEnd(toDateTimeLocal(edition.taskFileTimeWindowClose));
     };
     const submit = async (event: FormEvent) => {
         event.preventDefault();
         if (busy || !mode) return;
-        const from = new Date(start),
-            to = new Date(end);
+        let from = new Date(0),
+            to = new Date(0);
+        if (mode !== "delete") {
+            try {
+                from = parseLocalDateTime(start, edition.taskFileTimeWindowOpen);
+                to = parseLocalDateTime(end, edition.taskFileTimeWindowClose);
+            } catch (error) {
+                setError((error as Error).message);
+                return;
+            }
+        }
         if (
             mode !== "delete" &&
             (!start ||
@@ -186,6 +191,9 @@ export default function EditionTaskFilePanel({
                 maxWidth="lg"
             >
                 <form onSubmit={(event) => void submit(event)} className="space-y-4">
+                    {mode !== "delete" && (
+                        <p className="text-xs text-ink-secondary">{localTimeHint}</p>
+                    )}
                     {error && (
                         <p role="alert" className="app-status-danger rounded-xl border p-3">
                             {error}
@@ -204,7 +212,7 @@ export default function EditionTaskFilePanel({
                                         <FileUploader
                                             accept=".pdf,application/pdf"
                                             label="Wybierz lub przeciągnij PDF"
-                                            hint="PDF, maksymalnie 64 MB"
+                                            hint="PDF, maksymalnie 10 MB"
                                             disabled={busy}
                                             onFileSelect={setFile}
                                             onValidationError={setError}
@@ -212,8 +220,8 @@ export default function EditionTaskFilePanel({
                                                 !/\.pdf$/i.test(candidate.name)
                                                     ? "Wybierz plik PDF."
                                                     : candidate.size === 0 ||
-                                                        candidate.size > 64 * 1024 * 1024
-                                                      ? "Plik musi mieć od 1 bajta do 64 MB."
+                                                        candidate.size > 10 * 1024 * 1024
+                                                      ? "Plik musi mieć od 1 bajta do 10 MB."
                                                       : null
                                             }
                                         />

@@ -30,7 +30,9 @@ export default function RankingsPublicScreen() {
                         src={`${import.meta.env.BASE_URL}images/koala/koala_mis2d.png`}
                     />
                 </header>
-                <section className="mb-6 grid gap-4 rounded-2xl border border-line bg-surface p-5 sm:grid-cols-2">
+                <section
+                    className={`mb-6 grid gap-4 rounded-2xl border border-line bg-surface p-5 ${browser.rankings.length > 0 ? "sm:grid-cols-2" : ""}`}
+                >
                     <div>
                         <p
                             id="public-ranking-edition"
@@ -45,25 +47,27 @@ export default function RankingsPublicScreen() {
                             ariaLabelledBy="public-ranking-edition"
                         />
                     </div>
-                    <div>
-                        <p
-                            id="public-ranking-name"
-                            className="mb-2 text-sm font-semibold text-ink-heading"
-                        >
-                            Ranking serii lub suma I etapu
-                        </p>
-                        <SelectListbox
-                            value={browser.rankingId}
-                            options={browser.rankings.map((r) => ({
-                                value: r.rankingId,
-                                label: r.etap1SeriesId
-                                    ? r.name
-                                    : `Suma I etapu · ${r.tier === "TIER_1" ? "szkoły podstawowe" : "szkoły ponadpodstawowe"}`,
-                            }))}
-                            onChange={browser.chooseRanking}
-                            ariaLabelledBy="public-ranking-name"
-                        />
-                    </div>
+                    {browser.rankings.length > 0 && (
+                        <div>
+                            <p
+                                id="public-ranking-name"
+                                className="mb-2 text-sm font-semibold text-ink-heading"
+                            >
+                                Ranking serii lub suma I etapu
+                            </p>
+                            <SelectListbox
+                                value={browser.rankingId}
+                                options={browser.rankings.map((r) => ({
+                                    value: r.rankingId,
+                                    label: r.etap1SeriesId
+                                        ? r.name
+                                        : `Suma I etapu · ${r.tier === "TIER_1" ? "szkoły podstawowe" : "szkoły ponadpodstawowe"}`,
+                                }))}
+                                onChange={browser.chooseRanking}
+                                ariaLabelledBy="public-ranking-name"
+                            />
+                        </div>
+                    )}
                 </section>
                 {browser.error ? (
                     <div role="alert" className="app-status-warning mb-6 rounded-xl border p-4">
