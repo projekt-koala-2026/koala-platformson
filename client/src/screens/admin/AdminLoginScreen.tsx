@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import Button from "../../components/Button";
 import { useLoading } from "../../contexts/LoadingContext";
+import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
 import type { SessionUser } from "../../types/models";
 import { apiEndpoints } from "../../utils/apiEndpoints";
 import { apiRequestResult } from "../../utils/apiFetcher";
@@ -22,7 +23,7 @@ const AdminLoginScreen = () => {
     const { startLoading, stopLoading } = useLoading();
     const [login, setLogin] = useState("");
     const [password, setPassword] = useState("");
-    const [error, setError] = useState("");
+    const notifyError = useFeedbackNotifier<string>("error");
     const [submitting, setSubmitting] = useState(false);
 
     useEffect(() => {
@@ -33,7 +34,7 @@ const AdminLoginScreen = () => {
     const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (submitting) return;
-        setError("");
+        notifyError("");
         setSubmitting(true);
         startLoading();
         try {
@@ -44,7 +45,7 @@ const AdminLoginScreen = () => {
                 navigate
             );
             if (!data) {
-                setError("Nie udało się zalogować. Sprawdź login i hasło.");
+                notifyError("Nie udało się zalogować. Sprawdź login i hasło.");
                 return;
             }
 
@@ -52,7 +53,7 @@ const AdminLoginScreen = () => {
             if (!roles.isAdmin && !roles.isEditor && !roles.isReviewer && !roles.isRodoModerator) {
                 await apiRequestResult<boolean>(LOGIN_ENDPOINT, null, "DELETE", navigate);
                 clearStoredSession();
-                setError("To konto nie ma dostępu do panelu administracyjnego.");
+                notifyError("To konto nie ma dostępu do panelu administracyjnego.");
                 return;
             }
 
@@ -77,15 +78,6 @@ const AdminLoginScreen = () => {
                 <p className="mt-2 text-sm text-ink-muted">
                     Użyj konta administratora, edytora, recenzenta lub moderatora RODO.
                 </p>
-
-                {error && (
-                    <p
-                        role="alert"
-                        className="mt-5 rounded-xl border p-3 text-sm app-status-danger"
-                    >
-                        {error}
-                    </p>
-                )}
 
                 <div className="mt-6 space-y-4">
                     <label className="block text-sm font-medium text-ink">

@@ -1,5 +1,6 @@
 import type { KeyboardEvent } from "react";
 import { useMemo, useState } from "react";
+import { FaAngleDoubleLeft, FaAngleDoubleRight, FaAngleLeft, FaAngleRight } from "react-icons/fa";
 import type { School } from "../types/models";
 import RecordDates from "./RecordDates";
 
@@ -94,7 +95,8 @@ const SchoolsTable = ({
     };
 
     const pageButton =
-        "rounded-lg border border-line bg-surface px-3 py-2 text-sm font-medium text-ink transition hover:border-brand-border-strong hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-40";
+        "rounded-lg border border-line bg-surface px-3 py-2 text-sm font-medium text-ink transition hover:border-brand-border-strong hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-line disabled:hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus";
+    const navigationButton = `${pageButton} inline-flex h-10 w-10 shrink-0 items-center justify-center`;
     const filterInput =
         "mt-2 w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-sm font-normal text-ink-strong outline-none placeholder:text-ink-subtle focus:border-brand-focus focus:ring-2 focus:ring-brand-muted";
 
@@ -143,44 +145,42 @@ const SchoolsTable = ({
                         <button
                             type="button"
                             aria-label="Pierwsza strona"
+                            title="Pierwsza strona"
                             onClick={() => setCurrentPage(1)}
                             disabled={visiblePage === 1}
-                            className={pageButton}
+                            className={navigationButton}
                         >
-                            «
+                            <FaAngleDoubleLeft aria-hidden="true" />
                         </button>
                         <button
                             type="button"
                             aria-label="Poprzednia strona"
+                            title="Poprzednia strona"
                             onClick={() => setCurrentPage(Math.max(1, visiblePage - 1))}
                             disabled={visiblePage === 1}
-                            className={pageButton}
+                            className={navigationButton}
                         >
-                            <span className="hidden sm:inline">Poprzednia</span>
-                            <span className="sm:hidden" aria-hidden="true">
-                                ?
-                            </span>
+                            <FaAngleLeft aria-hidden="true" />
                         </button>
                         <button
                             type="button"
                             aria-label="Następna strona"
+                            title="Następna strona"
                             onClick={() => setCurrentPage(Math.min(totalPages, visiblePage + 1))}
                             disabled={visiblePage === totalPages}
-                            className={pageButton}
+                            className={navigationButton}
                         >
-                            <span className="hidden sm:inline">Następna</span>
-                            <span className="sm:hidden" aria-hidden="true">
-                                ›
-                            </span>
+                            <FaAngleRight aria-hidden="true" />
                         </button>
                         <button
                             type="button"
                             aria-label="Ostatnia strona"
+                            title="Ostatnia strona"
                             onClick={() => setCurrentPage(totalPages)}
                             disabled={visiblePage === totalPages}
-                            className={pageButton}
+                            className={navigationButton}
                         >
-                            »
+                            <FaAngleDoubleRight aria-hidden="true" />
                         </button>
                     </div>
                 </div>

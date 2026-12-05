@@ -7,6 +7,7 @@ import MarkdownEditor from "../../components/MarkdownEditor";
 import MarkdownRenderer from "../../components/MarkdownRenderer";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
+import { useFeedbackState } from "../../hooks/useFeedbackState";
 import type { ApiEdition, ApiPost, Edition, Post } from "../../types/models";
 import { adaptEdition, adaptPost } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
@@ -53,7 +54,7 @@ const EditPostScreen = () => {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [deletingId, setDeletingId] = useState<string | null>(null);
-    const [feedback, setFeedback] = useState<Feedback>(null);
+    const [feedback, setFeedback, notifyFeedback] = useFeedbackState<Feedback>(null, "error");
 
     useEffect(() => {
         let active = true;
@@ -88,7 +89,7 @@ const EditPostScreen = () => {
         return () => {
             active = false;
         };
-    }, [navigate]);
+    }, [navigate, setFeedback]);
 
     useEffect(() => {
         const timer = window.setTimeout(() => {
@@ -156,7 +157,7 @@ const EditPostScreen = () => {
         setEditForm(value);
         setInitialEditForm(value);
         setEditingPostId(post.id);
-        setFeedback(null);
+        notifyFeedback(null);
     };
     const closeEditing = () => {
         if (saving) return;
@@ -166,7 +167,7 @@ const EditPostScreen = () => {
         )
             return;
         setEditingPostId(null);
-        setFeedback(null);
+        notifyFeedback(null);
     };
 
     const savePost = async (markdownBody: string, editing = false) => {
@@ -174,21 +175,21 @@ const EditPostScreen = () => {
         const postId = editing ? editingPostId : null;
         const title = value.title.trim();
         if (title.length < 3 || title.length > 200) {
-            setFeedback({ tone: "error", message: "Tytuł musi mieć od 3 do 200 znaków." });
+            notifyFeedback({ tone: "error", message: "Tytuł musi mieć od 3 do 200 znaków." });
             return;
         }
         if (!markdownBody.trim()) {
-            setFeedback({ tone: "error", message: "Treść wpisu nie może być pusta." });
+            notifyFeedback({ tone: "error", message: "Treść wpisu nie może być pusta." });
             return;
         }
         if (!value.editionId) {
-            setFeedback({ tone: "error", message: "Wybierz edycję konkursu." });
+            notifyFeedback({ tone: "error", message: "Wybierz edycję konkursu." });
             return;
         }
 
         const name = value.name.trim();
         if (!name || name.length > 50 || !/^[\p{L}\s-]+$/u.test(name)) {
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
                 message:
                     "Podaj nazwę roboczą: maksymalnie 50 znaków, tylko litery, spacje lub łączniki.",
@@ -197,14 +198,14 @@ const EditPostScreen = () => {
         }
         const edition = editions.find((item) => item.id === value.editionId);
         if (!edition || (!postId && edition.state === "CLOSED")) {
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
                 message: "Wybierz edycję dostępną dla tego wpisu.",
             });
             return;
         }
         setSaving(true);
-        setFeedback(null);
+        notifyFeedback(null);
         const payload = {
             name,
             contentJson: JSON.stringify({ version: "1", title_pl: title, body_pl: markdownBody }),
@@ -222,7 +223,7 @@ const EditPostScreen = () => {
         );
 
         if (!data) {
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
                 message:
                     error?.message ?? "Nie udało się zapisać wpisu. Formularz został zachowany.",
@@ -239,7 +240,7 @@ const EditPostScreen = () => {
                 ? current.map((post) => (post.id === postId ? adapted : post))
                 : [adapted, ...current]
         );
-        setFeedback({
+        notifyFeedback({
             tone: "success",
             message: postId ? "Zmiany zostały zapisane." : "Wpis został utworzony.",
         });
@@ -252,7 +253,7 @@ const EditPostScreen = () => {
     const deletePost = async (post: Post) => {
         if (!window.confirm(`Czy na pewno chcesz usunąć wpis „${post.title}”?`)) return;
         setDeletingId(post.id);
-        setFeedback(null);
+        notifyFeedback(null);
         const { status } = await apiRequestResult(
             `${POSTS_ENDPOINT}/${post.id}`,
             null,
@@ -260,11 +261,11 @@ const EditPostScreen = () => {
             navigate
         );
         if (status !== 200 && status !== 204) {
-            setFeedback({ tone: "error", message: "Nie udało się usunąć wpisu." });
+            notifyFeedback({ tone: "error", message: "Nie udało się usunąć wpisu." });
         } else {
             setPosts((current) => current.filter((item) => item.id !== post.id));
             if (editingPostId === post.id) resetForm();
-            setFeedback({ tone: "success", message: "Wpis został usunięty." });
+            notifyFeedback({ tone: "success", message: "Wpis został usunięty." });
         }
         setDeletingId(null);
     };

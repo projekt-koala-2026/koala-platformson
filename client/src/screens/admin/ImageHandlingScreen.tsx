@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import FileUploader from "../../components/FileUploader";
 import ImagePicker, { type ImagePickerHandle } from "../../components/ImagePicker";
+import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
 import type { ManagedFile } from "../../types/models";
 import { apiEndpoints } from "../../utils/apiEndpoints";
 import { apiRequestResult, uploadFile } from "../../utils/apiFetcher";
@@ -23,18 +24,18 @@ const validateImage = (file: File) => {
 const ImageHandlingScreen = () => {
     const navigate = useNavigate();
     const pickerRef = useRef<ImagePickerHandle>(null);
-    const [feedback, setFeedback] = useState<Feedback>(null);
+    const notifyFeedback = useFeedbackNotifier<Feedback>("error");
     const [uploading, setUploading] = useState(false);
     const [deletingId, setDeletingId] = useState<string | null>(null);
 
     const addFile = async (file: File) => {
-        setFeedback(null);
+        notifyFeedback(null);
         setUploading(true);
         const uploaded = await uploadFile(file, file.name, "images", navigate);
         if (!uploaded) {
-            setFeedback({ tone: "error", message: "Nie udało się przesłać obrazu." });
+            notifyFeedback({ tone: "error", message: "Nie udało się przesłać obrazu." });
         } else {
-            setFeedback({ tone: "success", message: `Dodano obraz ${uploaded.title}.` });
+            notifyFeedback({ tone: "success", message: `Dodano obraz ${uploaded.title}.` });
             pickerRef.current?.refresh();
         }
         setUploading(false);
@@ -42,7 +43,7 @@ const ImageHandlingScreen = () => {
 
     const deleteFile = async (file: ManagedFile) => {
         if (!window.confirm(`Czy na pewno chcesz usunąć obraz „${file.title}”?`)) return;
-        setFeedback(null);
+        notifyFeedback(null);
         setDeletingId(file.id);
         const { status } = await apiRequestResult(
             `${apiEndpoints.publicFiles}/${file.id}`,
@@ -51,9 +52,9 @@ const ImageHandlingScreen = () => {
             navigate
         );
         if (status !== 200 && status !== 204) {
-            setFeedback({ tone: "error", message: "Nie udało się usunąć obrazu." });
+            notifyFeedback({ tone: "error", message: "Nie udało się usunąć obrazu." });
         } else {
-            setFeedback({ tone: "success", message: `Usunięto obraz ${file.title}.` });
+            notifyFeedback({ tone: "success", message: `Usunięto obraz ${file.title}.` });
             pickerRef.current?.refresh();
         }
         setDeletingId(null);
@@ -76,17 +77,6 @@ const ImageHandlingScreen = () => {
                     </p>
                 </header>
 
-                {feedback && (
-                    <p
-                        role="status"
-                        className={`mb-6 rounded-xl border px-4 py-3 text-sm ${
-                            feedback.tone === "success" ? "app-status-success" : "app-status-danger"
-                        }`}
-                    >
-                        {feedback.message}
-                    </p>
-                )}
-
                 <section className="rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6">
                     <h2 className="text-xl font-semibold">Dodaj obraz</h2>
                     <p className="mb-5 mt-1 text-sm text-ink-muted">
@@ -98,7 +88,7 @@ const ImageHandlingScreen = () => {
                         hint="JPG, PNG, WebP · maksymalnie 10 MB"
                         disabled={uploading}
                         validateFile={validateImage}
-                        onValidationError={(message) => setFeedback({ tone: "error", message })}
+                        onValidationError={(message) => notifyFeedback({ tone: "error", message })}
                         onFileSelect={addFile}
                     />
                 </section>

@@ -6,6 +6,7 @@ import Button from "../../components/Button";
 import Modal from "../../components/Modal";
 import RankingResults from "../../components/RankingResults";
 import SelectListbox from "../../components/SelectListbox";
+import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
 import { useRankingBrowser } from "../../hooks/useRankingBrowser";
 import type { ApiRankingData } from "../../types/models";
 import { apiEndpoints } from "../../utils/apiEndpoints";
@@ -24,11 +25,12 @@ const inputClass =
     "mt-1.5 w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink-heading outline-none focus:border-brand-focus focus:ring-2 focus:ring-brand-muted";
 
 export default function RankingsScreen() {
+    const notifyError = useFeedbackNotifier<string>("error");
     const browser = useRankingBrowser();
     const navigate = useNavigate();
     const [mode, setMode] = useState<Mode | null>(null);
     const [busy, setBusy] = useState(false);
-    const [notice, setNotice] = useState("");
+    const notifyNotice = useFeedbackNotifier<string>("success");
     const [row, setRow] = useState<ApiRankingData | null>(null);
     const [name, setName] = useState("");
     const [points, setPoints] = useState("0");
@@ -50,7 +52,7 @@ export default function RankingsScreen() {
 
     const open = (next: Mode, item?: ApiRankingData) => {
         browser.setError("");
-        setNotice("");
+        notifyNotice("");
         setRow(item ?? null);
         setName(item?.teamName ?? "");
         setPoints(String(item?.pointsAchived ?? 0));
@@ -68,14 +70,14 @@ export default function RankingsScreen() {
         if (busy) return;
         setBusy(true);
         browser.setError("");
-        setNotice("");
+        notifyNotice("");
         const result = await apiRequestResult(url, body, method, navigate);
         if (result.status !== null && result.status >= 200 && result.status < 300) {
             setMode(null);
-            setNotice(message);
+            notifyNotice(message);
             browser.refresh();
         } else
-            browser.setError(
+            notifyError(
                 result.error?.message ??
                     "Nie udało się zapisać zmian. Odśwież wyniki przed ponowną edycją."
             );
@@ -97,7 +99,7 @@ export default function RankingsScreen() {
                 max < 0 ||
                 achieved > max
             ) {
-                browser.setError(
+                notifyError(
                     "Podaj nazwę oraz całkowite punkty od zera, nieprzekraczające maksimum."
                 );
                 return;
@@ -174,11 +176,7 @@ export default function RankingsScreen() {
                         {browser.error}
                     </p>
                 )}
-                {notice && (
-                    <p role="status" className="app-status-success mb-5 rounded-xl border p-4">
-                        {notice}
-                    </p>
-                )}
+
                 <section className="rounded-2xl border border-line bg-surface p-5">
                     <fieldset
                         disabled={busy || mode !== null}

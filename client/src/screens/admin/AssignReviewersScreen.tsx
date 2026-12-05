@@ -18,7 +18,6 @@ export default function AssignReviewersScreen() {
     const [reviewers, setReviewers] = useState<User[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
-    const [notice, setNotice] = useState("");
     useEffect(() => {
         let active = true;
         void Promise.all([
@@ -72,7 +71,7 @@ export default function AssignReviewersScreen() {
                 });
                 setSubeditions(eligible);
                 setSubeditionId(eligible[0]?.id ?? "");
-            } else setError("Nie udało się pobrać etapów.");
+            } else setError("Nie udało się pobrać serii I etapu.");
         });
         return () => {
             active = false;
@@ -115,11 +114,7 @@ export default function AssignReviewersScreen() {
                         {error}
                     </p>
                 )}
-                {notice && (
-                    <p role="status" className="app-status-success mt-6 rounded-xl border p-3">
-                        {notice}
-                    </p>
-                )}
+
                 {loading ? (
                     <p className="mt-8">Ładowanie…</p>
                 ) : editions.length === 0 ? (
@@ -142,7 +137,6 @@ export default function AssignReviewersScreen() {
                                         setSubeditionId("");
                                         setTasks([]);
                                         setTaskId("");
-                                        setNotice("");
                                         setError("");
                                     }}
                                 />
@@ -152,7 +146,7 @@ export default function AssignReviewersScreen() {
                                     id="assign-subedition"
                                     className="mb-2 block text-sm text-ink"
                                 >
-                                    Etap
+                                    Seria I etapu
                                 </span>
                                 {subeditionId ? (
                                     <SelectListbox
@@ -167,7 +161,6 @@ export default function AssignReviewersScreen() {
                                             setSubeditionId(id);
                                             setTasks([]);
                                             setTaskId("");
-                                            setNotice("");
                                             setError("");
                                         }}
                                     />
@@ -188,7 +181,6 @@ export default function AssignReviewersScreen() {
                                         options={tasks.map((t) => ({ value: t.id, label: t.name }))}
                                         onChange={(id) => {
                                             setTaskId(id);
-                                            setNotice("");
                                             setError("");
                                         }}
                                     />

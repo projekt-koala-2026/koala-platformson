@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FaSave } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
+import { useFeedbackState } from "../hooks/useFeedbackState";
 import type { ApiStaticPage } from "../types/models";
 import { staticPageMarkdown } from "../utils/apiAdapters";
 import { apiEndpoints } from "../utils/apiEndpoints";
@@ -25,7 +26,7 @@ const StaticPageEditor = ({ title, description, pageName }: StaticPageEditorProp
     const [page, setPage] = useState<ApiStaticPage | null>(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const [feedback, setFeedback] = useState<Feedback>(null);
+    const [feedback, setFeedback, notifyFeedback] = useFeedbackState<Feedback>(null, "error");
 
     useEffect(() => {
         let active = true;
@@ -52,22 +53,22 @@ const StaticPageEditor = ({ title, description, pageName }: StaticPageEditorProp
         return () => {
             active = false;
         };
-    }, [navigate, pageName]);
+    }, [navigate, pageName, setFeedback]);
 
     const save = async (content: string) => {
         if (!content.trim()) {
-            setFeedback({ tone: "error", message: "Treść strony nie może być pusta." });
+            notifyFeedback({ tone: "error", message: "Treść strony nie może być pusta." });
             return;
         }
         setSaving(true);
-        setFeedback(null);
+        notifyFeedback(null);
         if (!content.trim()) {
-            setFeedback({ tone: "error", message: "Treść strony nie może być pusta." });
+            notifyFeedback({ tone: "error", message: "Treść strony nie może być pusta." });
             setSaving(false);
             return;
         }
         if (!page) {
-            setFeedback({ tone: "error", message: "Nie znaleziono strony do zapisania." });
+            notifyFeedback({ tone: "error", message: "Nie znaleziono strony do zapisania." });
             setSaving(false);
             return;
         }
@@ -83,7 +84,7 @@ const StaticPageEditor = ({ title, description, pageName }: StaticPageEditorProp
 
         if (data) setPage(data);
 
-        setFeedback(
+        notifyFeedback(
             data === null
                 ? {
                       tone: "error",
@@ -137,7 +138,11 @@ const StaticPageEditor = ({ title, description, pageName }: StaticPageEditorProp
                             <p className="mb-5 mt-1 text-sm text-ink-muted">
                                 Zmiany są widoczne w podglądzie po prawej stronie.
                             </p>
-                            <RecordDates updatedAt={page?.updatedAt} className="mb-4" />
+                            <RecordDates
+                                updatedAt={page?.updatedAt}
+                                className="mb-4"
+                                variant="badge"
+                            />
                             <MarkdownEditor
                                 initialValue={markdownBody}
                                 onChange={setMarkdownBody}

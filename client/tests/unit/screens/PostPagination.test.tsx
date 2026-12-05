@@ -60,7 +60,7 @@ it("wymaga osobnej nazwy roboczej i zapisuje niezależny tytuł publiczny", asyn
         target: { value: "Treść wpisu" },
     });
     await user.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Podaj nazwę roboczą");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Podaj nazwę roboczą");
     expect(payload).toBeUndefined();
     fireEvent.change(screen.getByRole("textbox", { name: /Nazwa robocza/ }), {
         target: { value: "Termin zgłoszeń" },

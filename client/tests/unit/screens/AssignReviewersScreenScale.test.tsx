@@ -127,7 +127,9 @@ it("loads the active edition, eligible series, task and reviewer list", async ()
 
     expect(await screen.findByTestId("assignment-context")).toHaveTextContent("task-1|series-1|1");
     expect(screen.getByRole("button", { name: "Edycja" })).toHaveTextContent("Mock active edition");
-    expect(screen.getByRole("button", { name: "Etap" })).toHaveTextContent("Mock eligible series");
+    expect(screen.getByRole("button", { name: "Seria I etapu" })).toHaveTextContent(
+        "Mock eligible series"
+    );
     expect(screen.getByRole("button", { name: "Zadanie" })).toHaveTextContent("Mock task 1");
 });
 
@@ -141,7 +143,7 @@ it("excludes future-deadline and closed mock series from reviewer assignment", a
     });
 
     await screen.findByTestId("assignment-context");
-    await user.click(screen.getByRole("button", { name: "Etap" }));
+    await user.click(screen.getByRole("button", { name: "Seria I etapu" }));
     const options = screen.getAllByRole("option");
     expect(options).toHaveLength(1);
     expect(options[0]).toHaveTextContent("Eligible past deadline");
@@ -194,7 +196,9 @@ it("loads the selected series and task catalog after switching editions", async 
     await user.click(screen.getByRole("option", { name: "Mock closed edition" }));
 
     expect(await screen.findByTestId("assignment-context")).toHaveTextContent("task-2|series-2|1");
-    expect(screen.getByRole("button", { name: "Etap" })).toHaveTextContent("Second edition series");
+    expect(screen.getByRole("button", { name: "Seria I etapu" })).toHaveTextContent(
+        "Second edition series"
+    );
 });
 
 it("shows a loading error when reviewer account data cannot be retrieved", async () => {

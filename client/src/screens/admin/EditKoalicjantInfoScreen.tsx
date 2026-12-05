@@ -7,6 +7,7 @@ import Button from "../../components/Button";
 import ImagePicker from "../../components/ImagePicker";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
+import { useFeedbackState } from "../../hooks/useFeedbackState";
 import type { ApiKoalicjant, Koalicjant, ManagedFile } from "../../types/models";
 import { adaptKoalicjant } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
@@ -40,9 +41,10 @@ const EditKoalicjantInfo = () => {
     const [form, setForm] = useState<KoalicjantForm>(emptyForm);
     const [showImages, setShowImages] = useState(false);
     const [saving, setSaving] = useState(false);
-    const [feedback, setFeedback] = useState<{ tone: "success" | "error"; message: string } | null>(
-        null
-    );
+    const [feedback, setFeedback, notifyFeedback] = useFeedbackState<{
+        tone: "success" | "error";
+        message: string;
+    } | null>(null, "error");
 
     useEffect(() => {
         let active = true;
@@ -68,7 +70,7 @@ const EditKoalicjantInfo = () => {
         return () => {
             active = false;
         };
-    }, [navigate]);
+    }, [navigate, setFeedback]);
 
     const openEdit = (person: Koalicjant) => {
         const source = rawKoalicjants[person.id];
@@ -82,7 +84,7 @@ const EditKoalicjantInfo = () => {
         });
         setShowImages(false);
         setModal(person);
-        setFeedback(null);
+        notifyFeedback(null);
     };
     const closeModal = () => {
         if (!saving) {
@@ -99,7 +101,7 @@ const EditKoalicjantInfo = () => {
     const submit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (saving) return;
-        setFeedback(null);
+        notifyFeedback(null);
         const normalized: KoalicjantForm = {
             nameFirst: form.nameFirst.trim(),
             nameLast: form.nameLast.trim(),
@@ -109,19 +111,19 @@ const EditKoalicjantInfo = () => {
             isVisible: form.isVisible,
         };
         if (!normalized.nameFirst || !normalized.nameLast) {
-            setFeedback({ tone: "error", message: "Imię i nazwisko są wymagane." });
+            notifyFeedback({ tone: "error", message: "Imię i nazwisko są wymagane." });
             return;
         }
         if (!normalized.email) {
-            setFeedback({ tone: "error", message: "Adres e-mail jest wymagany." });
+            notifyFeedback({ tone: "error", message: "Adres e-mail jest wymagany." });
             return;
         }
         if (!normalized.profilePicture) {
-            setFeedback({ tone: "error", message: "Wybierz zdjęcie lub podaj jego adres." });
+            notifyFeedback({ tone: "error", message: "Wybierz zdjęcie lub podaj jego adres." });
             return;
         }
         if (!normalized.description) {
-            setFeedback({ tone: "error", message: "Opis koalicjanta jest wymagany." });
+            notifyFeedback({ tone: "error", message: "Opis koalicjanta jest wymagany." });
             return;
         }
         setSaving(true);
@@ -152,9 +154,9 @@ const EditKoalicjantInfo = () => {
                 setRawKoalicjants((items) => ({ ...items, [updated.id]: updated }));
                 setModal(null);
                 setForm(emptyForm);
-                setFeedback({ tone: "success", message: "Dane koalicjanta zostały zapisane." });
+                notifyFeedback({ tone: "success", message: "Dane koalicjanta zostały zapisane." });
             } else
-                setFeedback({
+                notifyFeedback({
                     tone: "error",
                     message: "Nie udało się zapisać danych koalicjanta.",
                 });

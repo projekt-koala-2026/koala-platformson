@@ -6,6 +6,7 @@ import Button from "../../components/Button";
 import FileUploader from "../../components/FileUploader";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
+import { useFeedbackState } from "../../hooks/useFeedbackState";
 import type {
     ApiEdition,
     ApiStaticPage,
@@ -49,7 +50,7 @@ const EditProblemsScreen = () => {
     const [loading, setLoading] = useState(true);
     const [uploading, setUploading] = useState(false);
     const [deletingId, setDeletingId] = useState<string | null>(null);
-    const [feedback, setFeedback] = useState<Feedback>(null);
+    const [feedback, setFeedback, notifyFeedback] = useFeedbackState<Feedback>(null, "error");
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
     useEffect(() => {
@@ -87,7 +88,7 @@ const EditProblemsScreen = () => {
         return () => {
             active = false;
         };
-    }, [canEdit, navigate]);
+    }, [canEdit, navigate, setFeedback]);
 
     const saveMetadata = async (data: ProblemsByEdition) => {
         if (!taskPage) return false;
@@ -114,12 +115,12 @@ const EditProblemsScreen = () => {
         if (uploading) return;
         setIsAddModalOpen(false);
         resetUploadForm();
-        if (feedback?.tone === "error") setFeedback(null);
+        if (feedback?.tone === "error") notifyFeedback(null);
     };
 
     const openAddModal = () => {
         resetUploadForm();
-        setFeedback(null);
+        notifyFeedback(null);
         setIsAddModalOpen(true);
     };
 
@@ -127,26 +128,26 @@ const EditProblemsScreen = () => {
         event.preventDefault();
         const subpoint = titleInputValue.trim();
         if (!selectedEditionId) {
-            setFeedback({ tone: "error", message: "Wybierz edycję konkursu." });
+            notifyFeedback({ tone: "error", message: "Wybierz edycję konkursu." });
             return;
         }
         if (!subpoint) {
-            setFeedback({ tone: "error", message: "Wpisz nazwę dokumentu." });
+            notifyFeedback({ tone: "error", message: "Wpisz nazwę dokumentu." });
             return;
         }
         if (!selectedFile) {
-            setFeedback({ tone: "error", message: "Wybierz plik PDF." });
+            notifyFeedback({ tone: "error", message: "Wybierz plik PDF." });
             return;
         }
         const description = descriptionInputValue.trim();
         const validationError = validatePdf(selectedFile);
         if (validationError) {
-            setFeedback({ tone: "error", message: validationError });
+            notifyFeedback({ tone: "error", message: validationError });
             return;
         }
 
         setUploading(true);
-        setFeedback(null);
+        notifyFeedback(null);
         const uploadedFile = await uploadFile(
             selectedFile,
             subpoint,
@@ -155,7 +156,7 @@ const EditProblemsScreen = () => {
             description || undefined
         );
         if (!uploadedFile) {
-            setFeedback({ tone: "error", message: "Nie udało się wysłać pliku na serwer." });
+            notifyFeedback({ tone: "error", message: "Nie udało się wysłać pliku na serwer." });
             setUploading(false);
             return;
         }
@@ -187,7 +188,7 @@ const EditProblemsScreen = () => {
                 "DELETE",
                 navigate
             );
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
                 message:
                     rollback.status === 200 || rollback.status === 204
@@ -201,14 +202,14 @@ const EditProblemsScreen = () => {
         setAllProblemsData(updatedData);
         resetUploadForm();
         setIsAddModalOpen(false);
-        setFeedback({ tone: "success", message: "Dokument został dodany." });
+        notifyFeedback({ tone: "success", message: "Dokument został dodany." });
         setUploading(false);
     };
 
     const deletePdf = async (subpoint: string, pdf: ProblemFile) => {
         if (!window.confirm(`Czy na pewno chcesz usunąć plik „${pdf.title}”?`)) return;
         setDeletingId(pdf.id);
-        setFeedback(null);
+        notifyFeedback(null);
 
         const editionData = allProblemsData[selectedEditionId] ?? {};
         const remainingFiles = (editionData[subpoint] ?? []).filter((item) => item.id !== pdf.id);
@@ -218,7 +219,7 @@ const EditProblemsScreen = () => {
         const updatedData = { ...allProblemsData, [selectedEditionId]: updatedEditionData };
 
         if (!(await saveMetadata(updatedData))) {
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
                 message: "Nie udało się zaktualizować listy. Plik nie został usunięty.",
             });
@@ -234,11 +235,11 @@ const EditProblemsScreen = () => {
             navigate
         );
         if (status !== 200 && status !== 204) {
-            setFeedback({
+            notifyFeedback({
                 tone: "warning",
                 message: "Dokument usunięto z listy, ale serwer nie potwierdził usunięcia pliku.",
             });
-        } else setFeedback({ tone: "success", message: "Dokument został usunięty." });
+        } else notifyFeedback({ tone: "success", message: "Dokument został usunięty." });
         setDeletingId(null);
     };
 
@@ -261,8 +262,7 @@ const EditProblemsScreen = () => {
                     <p className="mt-2 max-w-3xl text-sm text-ink-secondary">
                         Porządkuj pliki dla każdej edycji konkursu.
                     </p>
-                    <br />
-                    <RecordDates updatedAt={taskPage?.updatedAt} />
+                    <RecordDates updatedAt={taskPage?.updatedAt} className="mt-4" variant="badge" />
                 </div>
 
                 {feedback && (
@@ -419,7 +419,7 @@ const EditProblemsScreen = () => {
                             type="text"
                             value={titleInputValue}
                             onChange={(event) => setTitleInputValue(event.target.value)}
-                            placeholder="np. Etap szkolny"
+                            placeholder="np. Seria pierwsza"
                             autoFocus
                             disabled={uploading}
                             className="mt-2 w-full rounded-xl border border-line-strong px-3 py-2.5 shadow-sm outline-none transition focus:border-brand-focus focus:ring-2 focus:ring-brand-muted disabled:cursor-not-allowed disabled:bg-surface-muted"
@@ -432,7 +432,7 @@ const EditProblemsScreen = () => {
                             type="text"
                             value={descriptionInputValue}
                             onChange={(event) => setDescriptionInputValue(event.target.value)}
-                            placeholder="np. Zadania z etapu zdalnego dla szkół ponadpodstawowych"
+                            placeholder="np. Zadania pierwszej serii I etapu dla szkół ponadpodstawowych"
                             disabled={uploading}
                             className="mt-2 w-full rounded-xl border border-line-strong px-3 py-2.5 shadow-sm outline-none transition focus:border-brand-focus focus:ring-2 focus:ring-brand-muted disabled:cursor-not-allowed disabled:bg-surface-muted"
                         />
@@ -449,10 +449,12 @@ const EditProblemsScreen = () => {
                             hint="PDF · maksymalnie 10 MB"
                             disabled={uploading}
                             validateFile={validatePdf}
-                            onValidationError={(message) => setFeedback({ tone: "error", message })}
+                            onValidationError={(message) =>
+                                notifyFeedback({ tone: "error", message })
+                            }
                             onFileSelect={(file) => {
                                 setSelectedFile(file);
-                                setFeedback(null);
+                                notifyFeedback(null);
                             }}
                         />
                     </div>

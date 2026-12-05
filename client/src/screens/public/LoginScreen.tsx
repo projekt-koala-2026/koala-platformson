@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import Button from "../../components/Button";
 import PublicHeader from "../../components/PublicHeader";
 import { useLoading } from "../../contexts/LoadingContext";
+import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
 import type { SessionUser } from "../../types/models";
 import { apiEndpoints } from "../../utils/apiEndpoints";
 import { apiRequestResult } from "../../utils/apiFetcher";
@@ -29,7 +30,7 @@ const LoginScreen = () => {
     const [password, setPassword] = useState("");
     const [registerEmail, setRegisterEmail] = useState("");
     const [registrationRole, setRegistrationRole] = useState<RegistrationRole>("TEAM_CAPTAIN");
-    const [error, setError] = useState("");
+    const notifyError = useFeedbackNotifier<string>("error");
     const headingRef = useRef<HTMLHeadingElement>(null);
     const [submitting, setSubmitting] = useState(false);
 
@@ -44,13 +45,13 @@ const LoginScreen = () => {
 
     const switchMode = (nextMode: Mode) => {
         setMode(nextMode);
-        setError("");
+        notifyError("");
     };
 
     const login = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (submitting) return;
-        setError("");
+        notifyError("");
         setSubmitting(true);
         startLoading();
         try {
@@ -61,7 +62,7 @@ const LoginScreen = () => {
                 navigate
             );
             if (!data) {
-                setError("Nie udało się zalogować. Sprawdź login i hasło.");
+                notifyError("Nie udało się zalogować. Sprawdź login i hasło.");
                 return;
             }
 
@@ -69,7 +70,7 @@ const LoginScreen = () => {
             if (!roles.isCaptain && !roles.isGuardian) {
                 await apiRequestResult<boolean>(LOGIN_ENDPOINT, null, "DELETE", navigate);
                 clearStoredSession();
-                setError("To konto nie ma dostępu do części przeznaczonej dla uczestników.");
+                notifyError("To konto nie ma dostępu do części przeznaczonej dla uczestników.");
                 return;
             }
 
@@ -85,9 +86,9 @@ const LoginScreen = () => {
         event.preventDefault();
         if (submitting) return;
         const normalizedEmail = registerEmail.trim().toLowerCase();
-        setError("");
+        notifyError("");
         if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
-            setError("Podaj prawidłowy adres e-mail.");
+            notifyError("Podaj prawidłowy adres e-mail.");
             return;
         }
         setSubmitting(true);
@@ -103,7 +104,7 @@ const LoginScreen = () => {
                 navigate
             );
             if (status !== 201) {
-                setError(
+                notifyError(
                     registrationError?.code === "KOALA_ACTIVE_EDITION_NOT_FOUND"
                         ? "Rejestracja jest obecnie niedostępna — nie trwa żadna aktywna edycja konkursu. Spróbuj ponownie po rozpoczęciu kolejnej edycji."
                         : registrationError?.code === "KOALA_USER_ALREADY_EXISTS"
@@ -151,14 +152,6 @@ const LoginScreen = () => {
                               : "Użyj loginu lub adresu e-mail przypisanego do konta."}
                     </p>
 
-                    {error && (
-                        <p
-                            role="alert"
-                            className="mt-5 rounded-xl border p-3 text-sm app-status-danger"
-                        >
-                            {error}
-                        </p>
-                    )}
                     {mode === "registration-sent" ? (
                         <div className="mt-6 space-y-4">
                             <p

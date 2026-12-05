@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useFeedbackNotifier, useFeedbackState } from "../hooks/useFeedbackState";
 import type { User } from "../types/models";
 import { apiEndpoints } from "../utils/apiEndpoints";
 import { apiRequestResult } from "../utils/apiFetcher";
@@ -14,9 +15,10 @@ interface ChangeNameModalProps {
 
 const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
     const navigate = useNavigate();
+    const notifySuccess = useFeedbackNotifier<string>("success");
     const [sending, setSending] = useState(false);
     const [loading, setLoading] = useState(false);
-    const [error, setError] = useState("");
+    const [error, setError, notifyError] = useFeedbackState<string>("", "error");
     const [nameFirst, setNameFirst] = useState("");
     const [nameLast, setNameLast] = useState("");
     const [version, setVersion] = useState<number | null>(null);
@@ -53,11 +55,11 @@ const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
         return () => {
             cancelled = true;
         };
-    }, [isOpen, navigate]);
+    }, [isOpen, navigate, setError]);
 
     const close = () => {
         if (sending) return;
-        setError("");
+        notifyError("");
         onClose();
     };
 
@@ -66,22 +68,22 @@ const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
         const first = nameFirst.trim();
         const last = nameLast.trim();
         if (!id) {
-            setError("Sesja wygasła. Zaloguj się ponownie.");
+            notifyError("Sesja wygasła. Zaloguj się ponownie.");
             return;
         }
         if (!first || !last) {
-            setError("Podaj imię i nazwisko.");
+            notifyError("Podaj imię i nazwisko.");
             return;
         }
         if (version === null) {
-            setError(
+            notifyError(
                 "Nie udało się odczytać wersji danych konta. Zamknij i otwórz formularz ponownie."
             );
             return;
         }
 
         setSending(true);
-        setError("");
+        notifyError("");
         const result = await apiRequestResult<null>(
             `${apiEndpoints.users}/${id}/name`,
             { nameFirst: first, nameLast: last, version },
@@ -89,9 +91,10 @@ const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
             navigate
         );
         if (result.status !== null && result.status >= 200 && result.status < 300) {
+            notifySuccess("Imię i nazwisko zostały zapisane.");
             onClose();
         } else {
-            setError("Nie udało się zmienić imienia i nazwiska. Spróbuj ponownie.");
+            notifyError("Nie udało się zmienić imienia i nazwiska. Spróbuj ponownie.");
         }
         setSending(false);
     };

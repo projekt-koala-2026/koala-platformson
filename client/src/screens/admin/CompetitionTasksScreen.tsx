@@ -8,6 +8,7 @@ import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
 import SelectListbox from "../../components/SelectListbox";
 import TaskPartAnswersModal from "../../components/TaskPartAnswersModal";
+import { useFeedbackNotifier, useFeedbackState } from "../../hooks/useFeedbackState";
 import type { ApiEdition, ApiSubedition, ApiTaskItem, ApiTaskPart } from "../../types/models";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
@@ -89,8 +90,8 @@ export default function CompetitionTasksScreen() {
     const [mode, setMode] = useState<Mode | null>(null);
     const [busy, setBusy] = useState(false);
     const [fileBusy, setFileBusy] = useState(false);
-    const [error, setError] = useState("");
-    const [notice, setNotice] = useState("");
+    const [error, setError, notifyError] = useFeedbackState<string>("", "error");
+    const notifyNotice = useFeedbackNotifier<string>("success");
     const [name, setName] = useState("");
     const [primary, setPrimary] = useState(true);
     const [secondary, setSecondary] = useState(false);
@@ -129,7 +130,7 @@ export default function CompetitionTasksScreen() {
         return () => {
             active = false;
         };
-    }, [editionRevision, navigate, params]);
+    }, [editionRevision, navigate, params, setError]);
     useEffect(() => {
         setSeries([]);
         setSeriesId("");
@@ -164,7 +165,7 @@ export default function CompetitionTasksScreen() {
         return () => {
             active = false;
         };
-    }, [editionId, edition?.state, navigate, params]);
+    }, [editionId, edition?.state, navigate, params, setError]);
     useEffect(() => {
         setTasks([]);
         if (!seriesId) return;
@@ -185,10 +186,10 @@ export default function CompetitionTasksScreen() {
         return () => {
             active = false;
         };
-    }, [editionId, seriesId, revision, navigate]);
+    }, [editionId, seriesId, revision, navigate, setError]);
     const open = (next: Mode) => {
-        setError("");
-        setNotice("");
+        notifyError("");
+        notifyNotice("");
         setMode(next);
         setMultiple(false);
         setConfirmSingle(false);
@@ -222,7 +223,7 @@ export default function CompetitionTasksScreen() {
         const taskMode = mode.type === "create-task" || mode.type === "edit-task";
         const deleting = mode.type === "delete-task" || mode.type === "delete-part";
         if (taskMode && (!name.trim() || (!primary && !secondary))) {
-            setError("Podaj nazwę zadania i wybierz co najmniej jedną kategorię szkół.");
+            notifyError("Podaj nazwę zadania i wybierz co najmniej jedną kategorię szkół.");
             return;
         }
         const needsParts =
@@ -239,7 +240,7 @@ export default function CompetitionTasksScreen() {
                         answersOf(p.answers).some((answer) => answer.length > Number(p.maximum))
                 ))
         ) {
-            setError(
+            notifyError(
                 "Podaj nazwę pola i dodatni całkowity limit znaków. Wzorce muszą mieścić się w limicie."
             );
             return;
@@ -249,7 +250,7 @@ export default function CompetitionTasksScreen() {
             new Set(formParts.map((p) => p.name.trim().toLocaleLowerCase())).size !==
                 formParts.length
         ) {
-            setError("Nazwy podpunktów muszą się różnić.");
+            notifyError("Nazwy podpunktów muszą się różnić.");
             return;
         }
         const partPayload = formParts.map((p) => ({
@@ -296,14 +297,14 @@ export default function CompetitionTasksScreen() {
                       : partPayload[0];
         }
         setBusy(true);
-        setError("");
+        notifyError("");
         const result = await apiRequestResult(url, body, method, navigate);
         if (result.status !== null && result.status >= 200 && result.status < 300) {
             setMode(null);
-            setNotice(deleting ? "Usunięto wybrany element." : "Zapisano formularz odpowiedzi.");
+            notifyNotice(deleting ? "Usunięto wybrany element." : "Zapisano formularz odpowiedzi.");
             setRevision((value) => value + 1);
         } else
-            setError(
+            notifyError(
                 result.error?.message ?? "Nie udało się zapisać zmian. Formularz został zachowany."
             );
         setBusy(false);
@@ -381,11 +382,7 @@ export default function CompetitionTasksScreen() {
                         {error}
                     </p>
                 )}
-                {notice && (
-                    <p role="status" className="app-status-success mb-5 rounded-xl border p-4">
-                        {notice}
-                    </p>
-                )}
+
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                     <h2 className="text-xl font-semibold">Formularze odpowiedzi</h2>
                     <Button
@@ -561,7 +558,7 @@ export default function CompetitionTasksScreen() {
                 onClose={() => {
                     if (!busy) {
                         setMode(null);
-                        setError("");
+                        notifyError("");
                     }
                 }}
                 footer={
@@ -572,7 +569,7 @@ export default function CompetitionTasksScreen() {
                             disabled={busy}
                             onClick={() => {
                                 setMode(null);
-                                setError("");
+                                notifyError("");
                             }}
                         >
                             Anuluj

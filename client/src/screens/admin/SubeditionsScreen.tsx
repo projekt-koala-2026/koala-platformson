@@ -4,9 +4,11 @@ import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import AutoCheckNotice from "../../components/AutoCheckNotice";
 import Button from "../../components/Button";
+import DateTimeInput from "../../components/DateTimeInput";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
 import SelectListbox from "../../components/SelectListbox";
+import { useFeedbackNotifier, useFeedbackState } from "../../hooks/useFeedbackState";
 import type { ApiEdition, ApiSubedition } from "../../types/models";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
@@ -23,8 +25,8 @@ export default function SubeditionsScreen() {
     const [items, setItems] = useState<ApiSubedition[]>([]);
     const [loading, setLoading] = useState(true);
     const [loadingItems, setLoadingItems] = useState(true);
-    const [feedback, setFeedback] = useState("");
-    const [error, setError] = useState("");
+    const notifyFeedback = useFeedbackNotifier<string>("success");
+    const [error, setError, notifyError] = useFeedbackState<string>("", "error");
     const [editing, setEditing] = useState<ApiSubedition | null>(null);
     const [modal, setModal] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -55,7 +57,7 @@ export default function SubeditionsScreen() {
         return () => {
             active = false;
         };
-    }, [navigate]);
+    }, [navigate, setError]);
 
     useEffect(() => {
         if (!editionId) return;
@@ -68,13 +70,13 @@ export default function SubeditionsScreen() {
         ).then(({ data }) => {
             if (!active) return;
             if (data) setItems(data);
-            else setError("Nie udało się pobrać etapów.");
+            else setError("Nie udało się pobrać serii I etapu.");
             setLoadingItems(false);
         });
         return () => {
             active = false;
         };
-    }, [editionId, navigate]);
+    }, [editionId, navigate, setError]);
 
     const openForm = (item?: ApiSubedition) => {
         setEditing(item ?? null);
@@ -87,7 +89,7 @@ export default function SubeditionsScreen() {
                   }
                 : { name: "", answerOpen: "", answerClose: "" }
         );
-        setError("");
+        notifyError("");
         setModal(true);
     };
     const save = async (event: FormEvent) => {
@@ -97,7 +99,7 @@ export default function SubeditionsScreen() {
             start = parseLocalDateTime(form.answerOpen, editing?.answerOpen);
             end = parseLocalDateTime(form.answerClose, editing?.answerClose);
         } catch (error) {
-            setError((error as Error).message);
+            notifyError((error as Error).message);
             return;
         }
         if (
@@ -106,11 +108,11 @@ export default function SubeditionsScreen() {
             Number.isNaN(end.getTime()) ||
             end <= start
         ) {
-            setError("Podaj nazwę i poprawny okres odpowiadania.");
+            notifyError("Podaj nazwę i poprawny okres odpowiadania.");
             return;
         }
         setBusy(true);
-        setError("");
+        notifyError("");
         const body = {
             name: form.name.trim(),
             answerOpen: start.toISOString(),
@@ -132,26 +134,26 @@ export default function SubeditionsScreen() {
                     : [...previous, result.data!]
             );
             setModal(false);
-            setFeedback(editing ? "Zapisano zmiany." : "Dodano etap.");
+            notifyFeedback(editing ? "Zapisano zmiany." : "Dodano serię I etapu.");
         } else
-            setError(
+            notifyError(
                 result.status === 409
                     ? "Dane zostały zmienione. Odśwież stronę i spróbuj ponownie."
-                    : "Nie udało się zapisać etapu. Sprawdź nazwę i terminy."
+                    : "Nie udało się zapisać serii I etapu. Sprawdź nazwę i terminy."
             );
         setBusy(false);
     };
     const action = async (item: ApiSubedition, operation: "activate" | "close" | "delete") => {
         const label =
             operation === "delete"
-                ? "usunąć etap wraz z jego zadaniami"
+                ? "usunąć serię I etapu wraz z jej zadaniami"
                 : operation === "close"
-                  ? "zakończyć etap"
-                  : "aktywować etap";
+                  ? "zakończyć serię I etapu"
+                  : "aktywować serię I etapu";
         if (!window.confirm(`Czy na pewno chcesz ${label} „${item.name}”?`)) return;
         setBusy(true);
-        setError("");
-        setFeedback("");
+        notifyError("");
+        notifyFeedback("");
         const result = await apiRequestResult<ApiSubedition>(
             operation === "delete"
                 ? apiEndpoints.subedition(editionId, item.id)
@@ -166,17 +168,17 @@ export default function SubeditionsScreen() {
                     ? previous.filter((entry) => entry.id !== item.id)
                     : previous.map((entry) => (entry.id === item.id ? result.data! : entry))
             );
-            setFeedback("Zaktualizowano etap.");
+            notifyFeedback("Zaktualizowano serię I etapu.");
         } else if (
             operation === "close" &&
             result.error?.message.includes("before the answer deadline")
         )
-            setError("Nie można zakończyć etapu przed upływem terminu odpowiedzi.");
+            notifyError("Nie można zakończyć serii I etapu przed upływem terminu odpowiedzi.");
         else if (operation === "close" && result.error?.message.includes("two matching reviews"))
-            setError(
+            notifyError(
                 "Przed zakończeniem wszystkie nadesłane odpowiedzi muszą mieć dwie zgodne oceny recenzentów."
             );
-        else setError("Nie udało się wykonać operacji. Odśwież dane i spróbuj ponownie.");
+        else notifyError("Nie udało się wykonać operacji. Odśwież dane i spróbuj ponownie.");
         setBusy(false);
     };
 
@@ -187,19 +189,15 @@ export default function SubeditionsScreen() {
                 <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
                     Konkurs
                 </p>
-                <h1 className="mt-2 text-3xl font-bold text-ink-heading">Etapy</h1>
+                <h1 className="mt-2 text-3xl font-bold text-ink-heading">Serie I etapu</h1>
                 <p className="mt-3 text-ink-secondary">
-                    Zarządzaj etapami konkursu i terminami odpowiadania.
+                    Zarządzaj seriami I etapu konkursu i terminami odpowiadania.
                 </p>
                 <p className="mt-2 text-sm text-ink-secondary">
-                    Zakończenie etapu wymaga upływu terminu i dwóch zgodnych ocen każdej nadesłanej
-                    odpowiedzi.
+                    Zakończenie serii I etapu wymaga upływu terminu i dwóch zgodnych ocen każdej
+                    nadesłanej odpowiedzi.
                 </p>
-                {feedback && (
-                    <p role="status" className="app-status-success mt-6 rounded-xl border p-3">
-                        {feedback}
-                    </p>
-                )}
+
                 {error && !modal && (
                     <p role="alert" className="app-status-danger mt-6 rounded-xl border p-3">
                         {error}
@@ -227,8 +225,8 @@ export default function SubeditionsScreen() {
                                         setItems([]);
                                     }
                                     setEditionId(id);
-                                    setError("");
-                                    setFeedback("");
+                                    notifyError("");
+                                    notifyFeedback("");
                                 }}
                                 options={editions.map((e) => ({ value: e.id, label: e.name }))}
                             />
@@ -247,12 +245,12 @@ export default function SubeditionsScreen() {
                                         className="app-status-warning mt-6 rounded-2xl border p-5"
                                     >
                                         <p className="font-semibold">
-                                            Etap „{item.name}” nie został aktywowany.
+                                            Seria I etapu „{item.name}” nie została aktywowana.
                                         </p>
                                         <p className="mt-2 text-sm">
                                             {Date.parse(item.answerClose) < now
                                                 ? "Termin nadsyłania odpowiedzi już minął. Sprawdź i w razie potrzeby zmień terminy przed aktywacją."
-                                                : "Termin nadsyłania odpowiedzi już się rozpoczął, ale drużyny nie mają dostępu do zadań. Aktywuj etap, aby mogły odpowiadać."}
+                                                : "Termin nadsyłania odpowiedzi już się rozpoczął, ale drużyny nie mają dostępu do zadań. Aktywuj serię I etapu, aby mogły odpowiadać."}
                                             {edition?.state !== "ACTIVE" &&
                                                 " Dostęp do zadań wymaga również aktywnej edycji."}
                                         </p>
@@ -281,10 +279,10 @@ export default function SubeditionsScreen() {
                             )}
                         <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
                             <h2 className="text-xl font-semibold text-ink-heading">
-                                Etapy wybranej edycji
+                                Serie I etapu wybranej edycji
                             </h2>
                             <Button
-                                text="Dodaj etap"
+                                text="Dodaj serię I etapu"
                                 icon={<FaPlus />}
                                 disabled={busy || edition?.state === "CLOSED"}
                                 onClick={() => openForm()}
@@ -292,13 +290,15 @@ export default function SubeditionsScreen() {
                         </div>
                         {edition?.state === "CLOSED" && (
                             <p className="mt-2 text-sm text-ink-secondary">
-                                Nie można dodawać etapów do zakończonej edycji.
+                                Nie można dodawać serii I etapu do zakończonej edycji.
                             </p>
                         )}
                         {loadingItems ? (
-                            <p className="mt-5 text-ink-secondary">Ładowanie etapów…</p>
+                            <p className="mt-5 text-ink-secondary">Ładowanie serii I etapu…</p>
                         ) : items.length === 0 ? (
-                            <p className="mt-5 text-ink-secondary">Brak etapów w tej edycji.</p>
+                            <p className="mt-5 text-ink-secondary">
+                                Brak serii I etapu w tej edycji.
+                            </p>
                         ) : (
                             <div className="mt-5 space-y-3">
                                 {items.map((item) => (
@@ -391,10 +391,10 @@ export default function SubeditionsScreen() {
                 onClose={() => {
                     if (!busy) {
                         setModal(false);
-                        setError("");
+                        notifyError("");
                     }
                 }}
-                title={editing ? "Edytuj etap" : "Dodaj etap"}
+                title={editing ? "Edytuj serię I etapu" : "Dodaj serię I etapu"}
                 maxWidth="md"
             >
                 <form onSubmit={(event) => void save(event)} className="space-y-4">
@@ -413,26 +413,20 @@ export default function SubeditionsScreen() {
                             required
                         />
                     </label>
-                    <label className="block text-sm text-ink">
-                        Początek odpowiadania
-                        <input
-                            className={inputClass}
-                            type="datetime-local"
-                            value={form.answerOpen}
-                            onChange={(e) => setForm({ ...form, answerOpen: e.target.value })}
-                            required
-                        />
-                    </label>
-                    <label className="block text-sm text-ink">
-                        Koniec odpowiadania
-                        <input
-                            className={inputClass}
-                            type="datetime-local"
-                            value={form.answerClose}
-                            onChange={(e) => setForm({ ...form, answerClose: e.target.value })}
-                            required
-                        />
-                    </label>
+                    <DateTimeInput
+                        label="Początek odpowiadania"
+                        value={form.answerOpen}
+                        onChange={(value) => setForm({ ...form, answerOpen: value })}
+                        disabled={busy}
+                        required
+                    />
+                    <DateTimeInput
+                        label="Koniec odpowiadania"
+                        value={form.answerClose}
+                        onChange={(value) => setForm({ ...form, answerClose: value })}
+                        disabled={busy}
+                        required
+                    />
                     <div className="flex justify-end gap-2">
                         <Button
                             text="Anuluj"

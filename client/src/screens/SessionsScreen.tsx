@@ -7,6 +7,7 @@ import Modal from "../components/Modal";
 import PublicFooter from "../components/PublicFooter";
 import PublicHeader from "../components/PublicHeader";
 import SelectListbox from "../components/SelectListbox";
+import { useFeedbackNotifier, useFeedbackState } from "../hooks/useFeedbackState";
 import type { ApiSession } from "../types/models";
 import { apiEndpoints, firstPage } from "../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../utils/apiFetcher";
@@ -36,8 +37,8 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
     const [action, setAction] = useState<Action | null>(null);
-    const [error, setError] = useState("");
-    const [notice, setNotice] = useState("");
+    const [error, setError, notifyError] = useFeedbackState<string>("", "error");
+    const notifyNotice = useFeedbackNotifier<string>("success");
     const loginPath = area === "organization" ? "/admin/login" : "/login";
 
     useEffect(() => {
@@ -77,14 +78,14 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
         return () => {
             active = false;
         };
-    }, [filter, revision, loginPath, navigate]);
+    }, [filter, revision, loginPath, navigate, setError]);
 
     const submit = async (event: FormEvent) => {
         event.preventDefault();
         if (busy || !action) return;
         setBusy(true);
-        setError("");
-        setNotice("");
+        notifyError("");
+        notifyNotice("");
         const url =
             action.type === "all"
                 ? apiEndpoints.allSessions
@@ -102,7 +103,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
             return;
         }
         if (result.status === null || result.status < 200 || result.status >= 300) {
-            setError(
+            notifyError(
                 result.error?.message ??
                     "Nie udało się zakończyć operacji. Odśwież listę i spróbuj ponownie."
             );
@@ -128,7 +129,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
             navigate(loginPath, { replace: true });
             return;
         }
-        setNotice(
+        notifyNotice(
             action.type === "deactivate"
                 ? "Dezaktywowano sesję. Wpis pozostaje w historii."
                 : "Usunięto sesję."
@@ -186,7 +187,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
                         disabled={busy || loading || sessions.length === 0}
                         className="bg-danger hover:bg-danger-hover"
                         onClick={() => {
-                            setError("");
+                            notifyError("");
                             setAction({ type: "all" });
                         }}
                     />
@@ -196,11 +197,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
                         {error}
                     </p>
                 )}
-                {notice && (
-                    <p role="status" className="app-status-success mb-4 rounded-xl border p-4">
-                        {notice}
-                    </p>
-                )}
+
                 <p className="mb-4 text-sm text-ink-secondary">
                     Lista nie wskazuje, która sesja należy do tego okna. Zakończenie jej spowoduje
                     wylogowanie również tutaj.
@@ -266,7 +263,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
                                                                     busy || !isActive(session)
                                                                 }
                                                                 onClick={() => {
-                                                                    setError("");
+                                                                    notifyError("");
                                                                     setAction({
                                                                         type: "deactivate",
                                                                         session,
@@ -279,7 +276,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
                                                                 className="bg-danger hover:bg-danger-hover"
                                                                 disabled={busy}
                                                                 onClick={() => {
-                                                                    setError("");
+                                                                    notifyError("");
                                                                     setAction({
                                                                         type: "delete",
                                                                         session,
@@ -323,7 +320,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
                 onClose={() => {
                     if (!busy) {
                         setAction(null);
-                        setError("");
+                        notifyError("");
                     }
                 }}
                 title={
@@ -354,7 +351,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
                             disabled={busy}
                             onClick={() => {
                                 setAction(null);
-                                setError("");
+                                notifyError("");
                             }}
                         />
                         <Button

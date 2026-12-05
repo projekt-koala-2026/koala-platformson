@@ -48,7 +48,12 @@ const RuleScreen = () => {
                         <p className="mt-3 max-w-2xl text-ink-secondary">
                             Zasady uczestnictwa, przebieg konkursu i sposób oceniania drużyn.
                         </p>
-                        <RecordDates updatedAt={updatedAt} className="mb-5" dateOnly />
+                        <RecordDates
+                            updatedAt={updatedAt}
+                            className="mt-4"
+                            dateOnly
+                            variant="badge"
+                        />
                     </div>
                     <KoalaIllustration
                         src={`${import.meta.env.BASE_URL}images/koala/koala_mis2a.png`}

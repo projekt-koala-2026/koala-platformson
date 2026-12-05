@@ -4,10 +4,12 @@ import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
+import StatusBadge from "../../components/StatusBadge";
 import type { ApiAdminTeam, ApiEdition, ApiSchool, ApiTeam } from "../../types/models";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult } from "../../utils/apiFetcher";
 import { isRodoModerator } from "../../utils/authService";
+import { teamNameStatus } from "../../utils/teamStatus";
 
 const emailPreviewLimit = 48;
 const teamPreviewLimit = 3;
@@ -292,13 +294,9 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
                                             </td>
                                             {canViewMembers && (
                                                 <td className="px-4 py-4">
-                                                    <span
-                                                        className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${team.isCensored ? "bg-warning-muted text-warning-text" : "bg-brand-muted text-brand-text-strong"}`}
-                                                    >
-                                                        {team.isCensored
-                                                            ? "do weryfikacji"
-                                                            : "zaakceptowana"}
-                                                    </span>
+                                                    <StatusBadge
+                                                        status={teamNameStatus(team.isCensored)}
+                                                    />
                                                 </td>
                                             )}
                                             {canViewMembers && (
