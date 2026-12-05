@@ -1,6 +1,6 @@
 ﻿import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { http, HttpResponse, type RequestHandler } from "msw";
+import { describe, expect, it, vi } from "vitest";
 import CaptainTasksPanel from "../../../src/components/CaptainTasksPanel";
 import type { ApiTeam } from "../../../src/types/models";
 import { apiEndpoints } from "../../../src/utils/apiEndpoints";
@@ -46,7 +46,7 @@ const tasks = ["Pierwsze", "Drugie"].map((name, index) => ({
         },
     ],
 }));
-function setup() {
+function setup(overrides: RequestHandler[] = []) {
     server.use(
         http.get(`${apiUrl}${apiEndpoints.editions}`, () =>
             HttpResponse.json({ data: [{ id: team.editionId, state: "ACTIVE" }] })
@@ -67,6 +67,7 @@ function setup() {
             )
         )
     );
+    if (overrides.length) server.use(...overrides);
     return renderWithRouter(<CaptainTasksPanel team={team} />);
 }
 
@@ -143,5 +144,108 @@ describe("ochrona niezapisanych odpowiedzi kapitana", () => {
         await user.click(screen.getByRole("button", { name: "Zadanie" }));
         await user.click(screen.getByRole("option", { name: "Drugie" }));
         expect(screen.getByRole("dialog", { name: "Niezapisane odpowiedzi" })).toBeInTheDocument();
+    });
+
+    it("rejects blank answers without sending a write request", async () => {
+        const put = vi.fn();
+        server.use(
+            http.put(
+                `${apiUrl}${apiEndpoints.teamTaskSubmission("part-0", team.id, series.id)}`,
+                put
+            )
+        );
+        const { user } = setup();
+        const input = await screen.findByRole("textbox", { name: "Pole 1" });
+        await waitFor(() => expect(input).toBeEnabled());
+        await user.clear(input);
+        await user.click(screen.getByRole("button", { name: "Zapisz odpowiedź" }));
+
+        expect(await screen.findByRole("alert")).toHaveTextContent(/Wpisz odpowied/);
+        expect(put).not.toHaveBeenCalled();
+    });
+
+    it("creates a first answer with version zero when the submission endpoint returns not found", async () => {
+        let payload: unknown;
+        const target = `${apiUrl}${apiEndpoints.teamTaskSubmission("part-0", team.id, series.id)}`;
+        const overrides: RequestHandler[] = [
+            http.get(target, () => new HttpResponse(null, { status: 404 })),
+            http.put(target, async ({ request }) => {
+                payload = await request.json();
+                return HttpResponse.json({ data: { submission: "First answer", version: 1 } });
+            }),
+        ];
+        const { user } = setup(overrides);
+        const input = await screen.findByRole("textbox", { name: "Pole 1" });
+        await waitFor(() => expect(input).toBeEnabled());
+        await user.clear(input);
+        await user.type(input, "First answer");
+        await user.click(screen.getByRole("button", { name: "Zapisz odpowiedź" }));
+
+        await screen.findByText("Odpowiedź zapisana.");
+        expect(payload).toEqual({ submission: "First answer", version: 0 });
+    });
+
+    it("enforces the field length and reports the live count on a long mocked answer", async () => {
+        const { user } = setup();
+        const input = await screen.findByRole("textbox", { name: "Pole 1" });
+        await waitFor(() => expect(input).toBeEnabled());
+        await user.clear(input);
+        await user.type(input, "x".repeat(130));
+
+        expect(input).toHaveValue("x".repeat(100));
+        expect(screen.getByText(/100 \/ 100/)).toBeInTheDocument();
+    });
+
+    it("keeps an edited answer available after an unexpected write failure", async () => {
+        server.use(
+            http.put(
+                `${apiUrl}${apiEndpoints.teamTaskSubmission("part-0", team.id, series.id)}`,
+                () => new HttpResponse(null, { status: 500 })
+            )
+        );
+        const { user } = setup();
+        const input = await screen.findByRole("textbox", { name: "Pole 1" });
+        await waitFor(() => expect(input).toBeEnabled());
+        await user.clear(input);
+        await user.type(input, "Retain this draft");
+        await user.click(screen.getByRole("button", { name: "Zapisz odpowiedź" }));
+
+        expect(await screen.findByRole("alert")).toHaveTextContent("HTTP 500");
+        expect(input).toHaveValue("Retain this draft");
+    });
+
+    it("filters secondary-only mock tasks from a primary-school team's task list", async () => {
+        const secondaryTask = {
+            ...tasks[0],
+            id: "secondary-task",
+            name: "Secondary only task",
+            isPrimarySchoolTask: false,
+            isSecondarySchoolTask: true,
+            taskPartDtos: [{ ...tasks[0].taskPartDtos[0], id: "secondary-part" }],
+        };
+        const { user } = setup([
+            http.get(`${apiUrl}${apiEndpoints.activeTaskItems}`, () =>
+                HttpResponse.json({ data: [...tasks, secondaryTask] })
+            ),
+        ]);
+
+        await screen.findByRole("textbox", { name: "Pole 1" });
+        await user.click(screen.getByRole("button", { name: "Zadanie" }));
+
+        expect(screen.getAllByRole("option")).toHaveLength(2);
+        expect(
+            screen.queryByRole("option", { name: "Secondary only task" })
+        ).not.toBeInTheDocument();
+    });
+
+    it("shows the no-open-series state when every mocked series is closed", async () => {
+        setup([
+            http.get(`${apiUrl}${apiEndpoints.subeditions(team.editionId)}`, () =>
+                HttpResponse.json({ data: [{ ...series, state: "CLOSED" }] })
+            ),
+        ]);
+
+        expect(await screen.findByText(/Nie ma obecnie serii przyjmuj/)).toBeInTheDocument();
+        expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     });
 });

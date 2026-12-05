@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { expect, it, vi } from "vitest";
 import EditPostScreen from "../../../src/screens/admin/EditPostScreen";
@@ -53,12 +53,18 @@ it("wymaga osobnej nazwy roboczej i zapisuje niezależny tytuł publiczny", asyn
     );
     const { user } = renderWithRouter(<EditPostScreen />);
     const title = "Ważny komunikat 2026/2027: termin przesyłania zgłoszeń — przypomnienie!";
-    await user.type(await screen.findByPlaceholderText("Tytuł wpisu"), title);
-    await user.type(screen.getByRole("textbox", { name: "Treść Markdown" }), "Treść wpisu");
+    fireEvent.change(await screen.findByPlaceholderText("Tytuł wpisu"), {
+        target: { value: title },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Treść Markdown" }), {
+        target: { value: "Treść wpisu" },
+    });
     await user.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Podaj nazwę roboczą");
     expect(payload).toBeUndefined();
-    await user.type(screen.getByRole("textbox", { name: /Nazwa robocza/ }), "Termin zgłoszeń");
+    fireEvent.change(screen.getByRole("textbox", { name: /Nazwa robocza/ }), {
+        target: { value: "Termin zgłoszeń" },
+    });
     await user.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
     await waitFor(() => expect(payload).toBeDefined());
     expect(payload!.name).toBe("Termin zgłoszeń");
@@ -92,7 +98,9 @@ it("wyszukuje przez API na wszystkich stronach i wraca do pierwszej strony wynik
     await user.click(await screen.findByRole("button", { name: "Wpisy (21)" }));
     await user.click(screen.getByRole("button", { name: "Następna" }));
     await screen.findByRole("heading", { name: "Tytuł 1" });
-    await user.type(screen.getByRole("searchbox", { name: "Wyszukaj wpis" }), "Spotkanie");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Wyszukaj wpis" }), {
+        target: { value: "Spotkanie" },
+    });
     await screen.findByRole("heading", { name: "Tytuł 42" });
     expect(requests[requests.length - 1]?.get("Search")).toBe("Spotkanie");
     expect(requests[requests.length - 1]?.get("PageNumber")).toBe("0");

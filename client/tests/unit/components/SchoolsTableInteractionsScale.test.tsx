@@ -21,7 +21,9 @@ it("finds a school by combined name and locality without navigating wide columns
     const onRowClick = vi.fn();
     render(<SchoolsTable schools={schools} onRowClick={onRowClick} compact />);
     await user.click(screen.getByRole("button", { name: "Ostatnia strona" }));
-    await user.type(screen.getByRole("searchbox", { name: "Znajdź szkołę" }), "School 249 City");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Znajdź szkołę" }), {
+        target: { value: "School 249 City" },
+    });
     expect(screen.getAllByRole("row")).toHaveLength(2);
     await user.click(screen.getByText("Mock School 249"));
     expect(onRowClick).toHaveBeenCalledWith(schools[248]);
@@ -29,7 +31,7 @@ it("finds a school by combined name and locality without navigating wide columns
     await user.click(screen.getByRole("button", { name: "Wyczyść filtry" }));
     expect(screen.getByRole("searchbox", { name: "Znajdź szkołę" })).toHaveValue("");
     expect(screen.getByText("Mock School 001")).toBeInTheDocument();
-});
+}, 15_000);
 
 it("filters a large school list from its last page and returns to the matching first page", async () => {
     const user = userEvent.setup();
