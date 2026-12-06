@@ -169,9 +169,19 @@ const Hamburger = ({ options }: HamburgerProps) => {
                                                 if (!isWide) changeOpen(false);
                                                 void option.onClick();
                                             }}
-                                            className={`block w-full rounded-lg py-3 pr-4 ${option.indentLevel === 2 ? "pl-12" : option.indentLevel === 1 ? "pl-8" : "pl-4"} text-left text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-focus disabled:cursor-not-allowed disabled:opacity-50 ${option.active ? "bg-brand-soft text-brand-text-strong" : "text-ink-strong hover:bg-brand-soft hover:text-brand-text-strong active:bg-brand-muted"}`}
+                                            className={`flex w-full items-center gap-3 rounded-lg py-3 pr-4 ${option.indentLevel === 2 ? "pl-12" : option.indentLevel === 1 ? "pl-8" : "pl-4"} text-left text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-focus disabled:cursor-not-allowed disabled:opacity-50 ${option.active ? "bg-brand-soft text-brand-text-strong" : "text-ink-strong hover:bg-brand-soft hover:text-brand-text-strong active:bg-brand-muted"}`}
                                         >
-                                            {option.label}
+                                            {option.icon && (
+                                                <span
+                                                    aria-hidden="true"
+                                                    className="flex h-5 w-5 shrink-0 items-center justify-center"
+                                                >
+                                                    {option.icon}
+                                                </span>
+                                            )}
+                                            <span className="min-w-0 break-words [overflow-wrap:anywhere]">
+                                                {option.label}
+                                            </span>
                                         </button>
                                     </Fragment>
                                 ))}

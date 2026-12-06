@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 export interface NavigationOption {
     label: string;
+    icon?: ReactNode;
     onClick: () => void | Promise<void>;
     disabled?: boolean;
     indentLevel?: 1 | 2;

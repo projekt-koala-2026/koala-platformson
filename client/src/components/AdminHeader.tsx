@@ -15,6 +15,7 @@ import {
 } from "../utils/authService";
 import ChangePasswordModal from "./ChangePasswordModal";
 import Hamburger from "./Hamburger";
+import NavigationIcon from "./NavigationIcon";
 import ProfileButton from "./ProfileButton";
 import ThemeToggle from "./ThemeToggle";
 
@@ -98,6 +99,7 @@ const AdminHeader = ({ navigate }: AdminHeaderProps) => {
                         <Hamburger
                             options={links.map((link) => ({
                                 label: link.label,
+                                icon: <NavigationIcon path={link.path} />,
                                 separatorBefore: link.separatorBefore,
                                 indentLevel: link.indentLevel,
                                 active: location.pathname === link.path,
