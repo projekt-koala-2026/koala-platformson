@@ -144,7 +144,7 @@ namespace koala.src.Modules.Account.Data
                     new Role { Id = Guid.Parse(static_id_guid_role_organization_reviewer), Name = RoleNames.NAME_ORGANIZATION_REVIEWER },
                     new Role { Id = Guid.Parse(static_id_guid_role_team_admin), Name = RoleNames.NAME_TEAM_GUARDIAN },
                     new Role { Id = Guid.Parse(static_id_guid_role_team_player), Name = RoleNames.NAME_TEAM_CAPTAIN },
-                    new Role { Id = Guid.Parse(static_id_guid_role_organization_rodo_moderator), Name = RoleNames.NAME_ORGANIZATION_RODO_MODERATOR}
+                    new Role { Id = Guid.Parse(static_id_guid_role_organization_rodo_moderator), Name = RoleNames.NAME_ORGANIZATION_RODO_MODERATOR }
                 );
 
             // USER CONFIG
@@ -160,6 +160,9 @@ namespace koala.src.Modules.Account.Data
             modelBuilder.Entity<Team>()
                 .HasIndex(t => t.CaptainId)
                 .IsUnique();
+            modelBuilder.Entity<Team>()
+                .Property(t => t.Version)
+                .IsConcurrencyToken();
             modelBuilder.Entity<Team>()
                 .HasOne(t => t.Guardian)
                 .WithMany(u => u.GuardianTeams)
