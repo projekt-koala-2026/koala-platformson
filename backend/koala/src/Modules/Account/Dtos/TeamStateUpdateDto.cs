@@ -1,19 +1,18 @@
-using System.Data;
+using System.Text.Json.Serialization;
 using FluentValidation;
 
 namespace koala.src.Modules.Account.Dtos
 {
     public record TeamStateUpdateDto
     (
-        bool IsCensored
+        [property: JsonRequired] bool IsCensored
     );
 
     public class TeamStateUpdateDtoValidator : AbstractValidator<TeamStateUpdateDto>
     {
         public TeamStateUpdateDtoValidator()
         {
-            RuleFor(x => x.IsCensored)
-                .NotEmpty();
+            RuleFor(x => x).NotNull();
         }
     }
 }

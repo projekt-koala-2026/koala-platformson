@@ -129,6 +129,7 @@
 
     --color-backdrop: 15 23 42;
     --color-shadow: 15 23 42;
+    --color-koala-background: var(--color-brand-soft);
 }
 
 :root[data-theme="dark"] {
@@ -197,10 +198,12 @@
 
     --color-backdrop: 0 0 0;
     --color-shadow: 0 0 0;
+    --color-koala-background: var(--color-brand-soft);
 }
 
-:root[data-theme="dark"] .koala-illustration {
-    filter: invert(1);
+.koala-illustration-frame {
+    box-shadow: 0 3px 10px rgb(var(--color-shadow) / 0.12);
+    background-color: rgb(var(--color-koala-background));
 }
 
 @layer base {

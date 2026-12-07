@@ -624,7 +624,7 @@ namespace koala.src.Modules.Account.Tests.UnitTests
                 new PageQueryDto { PageNumber = 0, PageSize = 10 }, new AdminTeamQueryDto(null, null, null));
             var team = Assert.Single(allTeams, item => item.Id == TestDataSeeder.ID_TEAM_1);
             Assert.Equal(TestDataSeeder.MOCK_ID_SCHOOL_1, team.SchoolId);
-            Assert.True(team.IsCensored);
+            Assert.False(team.IsCensored);
 
             var (filtered, pagination) = await service.AdminGetTeamNamesAsync(
                 Principal(TestDataSeeder.ID_USER_1, TestDataSeeder.NAME_ROLE_1),

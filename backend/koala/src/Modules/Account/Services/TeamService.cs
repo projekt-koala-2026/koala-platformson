@@ -1281,7 +1281,7 @@ namespace koala.src.Modules.Account.Services
             .OrderBy(t => t.Name)
             .Skip(pageQueryDto.PageSize * pageQueryDto.PageNumber)
             .Take(pageQueryDto.PageSize)
-            .Select(t => new AdminTeamDto(t.Id, t.EditionId, t.SchoolId, t.Name, t.Tier, t.NameAccepted, t.CreatedAt, t.UpdatedAt, t.Version))
+            .Select(t => new AdminTeamDto(t.Id, t.EditionId, t.SchoolId, t.Name, t.Tier, !t.NameAccepted, t.CreatedAt, t.UpdatedAt, t.Version))
             .ToListAsync();
 
             return (teams, new ApiPagination(pageQueryDto.PageNumber, pageQueryDto.PageSize, teamCount));
