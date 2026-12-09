@@ -343,7 +343,7 @@ export default function CompetitionTasksScreen() {
                 </header>
                 <fieldset
                     disabled={locked}
-                    className="mb-6 grid gap-4 rounded-2xl border border-line bg-surface p-5 sm:grid-cols-2"
+                    className="mb-6 rounded-2xl border border-line bg-surface p-5"
                 >
                     <div>
                         <p id="task-edition" className="mb-2 text-sm font-semibold">
@@ -356,17 +356,6 @@ export default function CompetitionTasksScreen() {
                             ariaLabelledBy="task-edition"
                         />
                     </div>
-                    <div>
-                        <p id="task-series" className="mb-2 text-sm font-semibold">
-                            Seria I etapu
-                        </p>
-                        <SelectListbox
-                            value={seriesId}
-                            options={series.map((s) => ({ value: s.id, label: s.name }))}
-                            onChange={setSeriesId}
-                            ariaLabelledBy="task-series"
-                        />
-                    </div>
                 </fieldset>
                 {edition && (
                     <EditionTaskFilePanel
@@ -377,6 +366,20 @@ export default function CompetitionTasksScreen() {
                         disabled={mode !== null || answerPart !== null}
                     />
                 )}
+                <fieldset
+                    disabled={locked}
+                    className="mb-6 rounded-2xl border border-line bg-surface p-5"
+                >
+                    <p id="task-series" className="mb-2 text-sm font-semibold">
+                        Seria I etapu
+                    </p>
+                    <SelectListbox
+                        value={seriesId}
+                        options={series.map((s) => ({ value: s.id, label: s.name }))}
+                        onChange={setSeriesId}
+                        ariaLabelledBy="task-series"
+                    />
+                </fieldset>
                 {error && !mode && !answerPart && (
                     <p role="alert" className="app-status-danger mb-5 rounded-xl border p-4">
                         {error}
