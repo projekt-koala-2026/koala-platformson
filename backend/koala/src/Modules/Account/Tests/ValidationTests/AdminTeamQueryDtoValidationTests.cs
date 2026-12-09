@@ -14,7 +14,7 @@ public class AdminTeamQueryDtoValidationTests
 
     [Fact]
     public void AcceptsValidOptionalFilters() =>
-        ValidationAssertions.IsValid(_validator, new AdminTeamQueryDto(Guid.NewGuid(), Guid.NewGuid(), new string('T', 50)));
+        ValidationAssertions.IsValid(_validator, new AdminTeamQueryDto(Guid.NewGuid(), Guid.NewGuid(), new string('T', 100)));
 
     [Theory]
     [InlineData(true, false, KoalaValidationErrorCodes.TeamEditionIdInvalid)]
@@ -26,7 +26,7 @@ public class AdminTeamQueryDtoValidationTests
             invalidEdition ? "EditionId field must be a valid Guid7 ID if provided!" : "SchoolId field must be a valid Guid7 ID if provided!");
 
     [Fact]
-    public void RejectsNameLongerThanFiftyCharacters() =>
-        ValidationAssertions.HasError(_validator, new AdminTeamQueryDto(null, null, new string('T', 51)),
-            KoalaValidationErrorCodes.TeamNameTooLong, "Name field cannot be larger than 50 characters if provided!");
+    public void RejectsNameLongerThanOneHundredCharacters() =>
+        ValidationAssertions.HasError(_validator, new AdminTeamQueryDto(null, null, new string('T', 101)),
+            KoalaValidationErrorCodes.TeamNameTooLong, "Name field cannot be larger than 100 characters if provided!");
 }

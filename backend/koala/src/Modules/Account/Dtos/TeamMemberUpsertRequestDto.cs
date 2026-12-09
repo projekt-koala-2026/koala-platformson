@@ -15,31 +15,33 @@ namespace koala.src.Modules.Account.Dtos
         public TeamMemberUpsertRequestDtoValidator()
         {
             RuleFor(x => x.NameFirst)
+                .Cascade(CascadeMode.Stop)
                 .NotEmpty()
                 .WithErrorCode(KoalaValidationErrorCodes.NameFirstEmpty)
                 .WithMessage("NameFirst field cannot be empty!")
 
-                .MaximumLength(50)
+                .MaximumLength(100)
                 .WithErrorCode(KoalaValidationErrorCodes.NameFirstTooLong)
-                .WithMessage("NameFirst field cannot be larger than 50 characters!")
+                .WithMessage("NameFirst field cannot be larger than 100 characters!")
 
-                .Matches(@"^[\p{L}\s-]+$")
+                .Matches(@"\A(?![\s\S]*[\uFE0E\uFE0F\u20E3\u203C\u2049\u3030\u303D])[\p{L}\p{M}\p{Zs}\p{Pd}'\u2019]+\z")
                 .WithErrorCode(KoalaValidationErrorCodes.NameFirstInvalidCharacter)
-                .WithMessage("NameFirst field can only contain letters, spaces, or hyphens!");
+                .WithMessage("NameFirst field can only contain letters, spaces, hyphens, or apostrophes (no emoji)!");
 
             RuleFor(x => x.NameLast)
 
+                .Cascade(CascadeMode.Stop)
                 .NotEmpty()
                 .WithErrorCode(KoalaValidationErrorCodes.NameLastEmpty)
                 .WithMessage("NameLast field cannot be empty!")
 
-                .MaximumLength(50)
+                .MaximumLength(100)
                 .WithErrorCode(KoalaValidationErrorCodes.NameLastTooLong)
-                .WithMessage("NameLast field cannot be larger than 50 characters!")
+                .WithMessage("NameLast field cannot be larger than 100 characters!")
 
-                .Matches(@"^[\p{L}\s-]+$")
+                .Matches(@"\A(?![\s\S]*[\uFE0E\uFE0F\u20E3\u203C\u2049\u3030\u303D])[\p{L}\p{M}\p{Zs}\p{Pd}'\u2019]+\z")
                 .WithErrorCode(KoalaValidationErrorCodes.NameLastInvalidCharacter)
-                .WithMessage("NameLast field can only contain letters, spaces, or hyphens!");
+                .WithMessage("NameLast field can only contain letters, spaces, hyphens, or apostrophes (no emoji)!");
 
             RuleFor(x => x.Version)
                 .GreaterThan(0)

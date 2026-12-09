@@ -3,6 +3,7 @@ using koala.src.Modules.Cms.Data;
 using koala.src.Modules.Cms.Services;
 using koala.src.Shared;
 using koala.src.Shared.Account;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 using Xunit;
 
@@ -18,7 +19,10 @@ public class KoalicjantServiceTests
         RoleNames.NAME_TEAM_CAPTAIN,
         RoleNames.NAME_TEAM_GUARDIAN
     }.Select(role => new object[] { role });
-    private static UpsertKoalicjantRequestDto UpdateRequest(int version = 1) => new("Updated", "Name", "updated@example.test", "{}", true, version);
+    private const string ValidContent = "{\"koalicjant_profile_image_url\":\"/profile.png\",\"body_pl\":\"Updated profile\",\"version\":\"1\"}";
+    private static UpsertKoalicjantRequestDto UpdateRequest() => new("Updated", "Name", ValidContent, true);
+    private static UpsertKoalicjantRequestDto Request(string first = "Updated", string last = "Name", string? content = null, bool visible = true) =>
+        new(first, last, content ?? ValidContent, visible);
 
     private static Mock<IAccountModule> AccountModule(bool organizationUser = true)
     {
@@ -30,22 +34,24 @@ public class KoalicjantServiceTests
     private static KoalicjantService Service(CmsDbContext db) => new(db, AccountModule().Object);
 
     [Fact]
-    public async Task AddKoalicjant_CreatesProfileForSelfAndChecksAccountModuleOnce()
+    public async Task AddKoalicjant_AdminCreatesNewProfileWithoutAccountLookup()
     {
         await using var db = await CmsTestDatabase.CreateSeededAsync();
-        var account = AccountModule();
-        var id = Guid.NewGuid();
+        var account = new Mock<IAccountModule>(MockBehavior.Strict);
         var result = await new KoalicjantService(db, account.Object).AddKoalicjantAsync(
-            CmsTestPrincipal.Authenticated(id), id, UpdateRequest());
+            CmsTestPrincipal.Authenticated(Guid.NewGuid(), RoleNames.NAME_ORGANIZATION_ADMIN), UpdateRequest());
 
-        Assert.Equal(id, result.Id);
+        Assert.NotEqual(Guid.Empty, result.Id);
         Assert.Equal("Updated", result.NameFirst);
-        Assert.Equal(1, result.Version);
         db.ChangeTracker.Clear();
-        var persisted = await db.Koalicjants.FindAsync(id);
+        var persisted = await db.Koalicjants.FindAsync(result.Id);
         Assert.NotNull(persisted);
         Assert.Equal("Updated", persisted.NameFirst);
-        account.Verify(module => module.Internal_IsOrganizationUser(id), Times.Once);
+        Assert.Equal("Name", persisted.NameLast);
+        Assert.Equal(ValidContent, persisted.ContentJson);
+        Assert.True(persisted.IsVisible);
+        Assert.Equal(1, persisted.Version);
+        Assert.Equal(persisted.CreatedAt, persisted.UpdatedAt);
         account.VerifyNoOtherCalls();
     }
 
@@ -55,81 +61,109 @@ public class KoalicjantServiceTests
         await using var db = await CmsTestDatabase.CreateSeededAsync();
         var account = new Mock<IAccountModule>(MockBehavior.Strict);
         var error = await Assert.ThrowsAsync<KoalaException>(() => new KoalicjantService(db, account.Object)
-            .AddKoalicjantAsync(null, Guid.NewGuid(), UpdateRequest()));
+            .AddKoalicjantAsync(null, UpdateRequest()));
         Assert.Equal(KoalaErrorCodes.Unauthenticated, error.ErrorCode);
         account.VerifyNoOtherCalls();
     }
 
     [Fact]
-    public async Task AddKoalicjant_InvalidOrganizationUserReturnsNotFound()
+    public async Task AddKoalicjant_AuthenticatedUserWithoutEditorRoleIsForbidden()
     {
         await using var db = await CmsTestDatabase.CreateSeededAsync();
-        var account = AccountModule(false);
-        var id = Guid.NewGuid();
+        var account = new Mock<IAccountModule>(MockBehavior.Strict);
         var error = await Assert.ThrowsAsync<KoalaException>(() => new KoalicjantService(db, account.Object)
-            .AddKoalicjantAsync(CmsTestPrincipal.Authenticated(roles: [RoleNames.NAME_ORGANIZATION_REVIEWER]), id, UpdateRequest()));
-        Assert.Equal(KoalaErrorCodes.KoalicjantNotFound, error.ErrorCode);
-        account.Verify(module => module.Internal_IsOrganizationUser(id), Times.Once);
-        account.VerifyNoOtherCalls();
-    }
+            .AddKoalicjantAsync(CmsTestPrincipal.Authenticated(Guid.NewGuid()), Request()));
 
-    [Fact]
-    public async Task AddKoalicjant_ExistingProfileReturnsAlreadyExists()
-    {
-        await using var db = await CmsTestDatabase.CreateSeededAsync();
-        var account = AccountModule();
-        var id = TestDataSeeder.USER_ID_1;
-        var error = await Assert.ThrowsAsync<KoalaException>(() => new KoalicjantService(db, account.Object)
-            .AddKoalicjantAsync(CmsTestPrincipal.Authenticated(roles: [RoleNames.NAME_ORGANIZATION_ADMIN]), id, UpdateRequest()));
-        Assert.Equal(KoalaErrorCodes.KoalicjantAlreadyExists, error.ErrorCode);
-        account.Verify(module => module.Internal_IsOrganizationUser(id), Times.Once);
-        account.VerifyNoOtherCalls();
-    }
-
-    [Fact]
-    public async Task AddKoalicjant_ReviewerCannotCreateAnotherUsersProfile()
-    {
-        await using var db = await CmsTestDatabase.CreateSeededAsync();
-        var account = AccountModule();
-        var id = Guid.NewGuid();
-        var error = await Assert.ThrowsAsync<KoalaException>(() => new KoalicjantService(db, account.Object)
-            .AddKoalicjantAsync(CmsTestPrincipal.Authenticated(TestDataSeeder.USER_ID_2, RoleNames.NAME_ORGANIZATION_REVIEWER), id, UpdateRequest()));
         Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
-        account.Verify(module => module.Internal_IsOrganizationUser(id), Times.Once);
-        Assert.DoesNotContain(db.Koalicjants.Local, item => item.Id == id);
+        Assert.Equal(2, await db.Koalicjants.CountAsync());
+        account.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task AddKoalicjant_ReviewerWithoutEditorRoleIsForbidden()
+    {
+        await using var db = await CmsTestDatabase.CreateSeededAsync();
+        var account = new Mock<IAccountModule>(MockBehavior.Strict);
+        var error = await Assert.ThrowsAsync<KoalaException>(() => new KoalicjantService(db, account.Object)
+            .AddKoalicjantAsync(CmsTestPrincipal.Authenticated(roles: [RoleNames.NAME_ORGANIZATION_REVIEWER]), UpdateRequest()));
+        Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
+        account.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task AddKoalicjant_CreatesNewProfileWhenOtherProfilesExist()
+    {
+        await using var db = await CmsTestDatabase.CreateSeededAsync();
+        var account = new Mock<IAccountModule>(MockBehavior.Strict);
+
+        var result = await new KoalicjantService(db, account.Object).AddKoalicjantAsync(
+            CmsTestPrincipal.Authenticated(roles: [RoleNames.NAME_ORGANIZATION_ADMIN]), UpdateRequest());
+
+        Assert.NotEqual(TestDataSeeder.USER_ID_1, result.Id);
+        Assert.Equal(3, await db.Koalicjants.CountAsync());
+        account.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task AddKoalicjant_PersistsUnicodeNamesVisibilityAndContent()
+    {
+        await using var db = await CmsTestDatabase.CreateSeededAsync();
+        var account = new Mock<IAccountModule>(MockBehavior.Strict);
+        const string content = "{\"koalicjant_profile_image_url\":\"/a.png\",\"body_pl\":\"Treść\",\"version\":\"2\"}";
+        var request = Request("Zoë-Marie", "D’Arcy", content, visible: false);
+
+        var result = await new KoalicjantService(db, account.Object).AddKoalicjantAsync(
+            CmsTestPrincipal.Authenticated(roles: [RoleNames.NAME_ORGANIZATION_EDITOR]), request);
+
+        Assert.Equal(request.NameFirst, result.NameFirst);
+        Assert.Equal(request.NameLast, result.NameLast);
+        Assert.Equal(content, result.ContentJson);
+        Assert.False(result.IsVisible);
+        var persisted = await db.Koalicjants.FindAsync(result.Id);
+        Assert.NotNull(persisted);
+        Assert.Equal(1, persisted.Version);
+        Assert.Equal(persisted.CreatedAt, persisted.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task AddKoalicjant_ReviewerCannotCreateAnyProfile()
+    {
+        await using var db = await CmsTestDatabase.CreateSeededAsync();
+        var account = new Mock<IAccountModule>(MockBehavior.Strict);
+        var error = await Assert.ThrowsAsync<KoalaException>(() => new KoalicjantService(db, account.Object)
+            .AddKoalicjantAsync(CmsTestPrincipal.Authenticated(TestDataSeeder.USER_ID_2, RoleNames.NAME_ORGANIZATION_REVIEWER), UpdateRequest()));
+        Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
+        Assert.Equal(2, await db.Koalicjants.CountAsync());
+        account.VerifyNoOtherCalls();
     }
 
     [Theory]
     [MemberData(nameof(OrganizationEditorRoles))]
-    public async Task AddKoalicjant_AdminAndEditorCanCreateAnotherOrganizationUsersProfile(string role)
+    public async Task AddKoalicjant_AdminAndEditorCanCreateProfiles(string role)
     {
         await using var db = await CmsTestDatabase.CreateSeededAsync();
-        var account = AccountModule();
-        var id = Guid.NewGuid();
+        var account = new Mock<IAccountModule>(MockBehavior.Strict);
 
         var result = await new KoalicjantService(db, account.Object).AddKoalicjantAsync(
-            CmsTestPrincipal.Authenticated(TestDataSeeder.USER_ID_2, role), id, UpdateRequest());
+            CmsTestPrincipal.Authenticated(TestDataSeeder.USER_ID_2, role), UpdateRequest());
 
-        Assert.Equal(id, result.Id);
-        Assert.Equal(1, result.Version);
-        Assert.NotNull(await db.Koalicjants.FindAsync(id));
-        account.Verify(module => module.Internal_IsOrganizationUser(id), Times.Once);
+        Assert.NotEqual(Guid.Empty, result.Id);
+        Assert.Equal("Updated", result.NameFirst);
+        Assert.NotNull(await db.Koalicjants.FindAsync(result.Id));
         account.VerifyNoOtherCalls();
     }
 
     [Theory]
     [MemberData(nameof(AddForbiddenRoles))]
-    public async Task AddKoalicjant_NonAdminEditorCannotCreateAnotherUsersProfile(string role)
+    public async Task AddKoalicjant_NonAdminEditorCannotCreateProfiles(string role)
     {
         await using var db = await CmsTestDatabase.CreateSeededAsync();
-        var account = AccountModule();
-        var id = Guid.NewGuid();
+        var account = new Mock<IAccountModule>(MockBehavior.Strict);
         var error = await Assert.ThrowsAsync<KoalaException>(() => new KoalicjantService(db, account.Object)
-            .AddKoalicjantAsync(CmsTestPrincipal.Authenticated(TestDataSeeder.USER_ID_2, role), id, UpdateRequest()));
+            .AddKoalicjantAsync(CmsTestPrincipal.Authenticated(TestDataSeeder.USER_ID_2, role), UpdateRequest()));
 
         Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
-        Assert.Null(await db.Koalicjants.FindAsync(id));
-        account.Verify(module => module.Internal_IsOrganizationUser(id), Times.Once);
+        Assert.Equal(2, await db.Koalicjants.CountAsync());
         account.VerifyNoOtherCalls();
     }
 
@@ -147,6 +181,37 @@ public class KoalicjantServiceTests
         var (items, pagination) = await Service(db).GetKoalicjantsAsync(principal, new PageQueryDto(0, 10));
         Assert.Equal(expected, items.Count);
         Assert.Equal(expected, pagination.TotalNumber);
+    }
+
+    [Fact]
+    public async Task GetKoalicjants_PaginatesVisibleProfilesAndReportsFilteredTotal()
+    {
+        await using var db = await CmsTestDatabase.CreateSeededAsync();
+        var service = Service(db);
+
+        var editor = CmsTestPrincipal.Authenticated(roles: [RoleNames.NAME_ORGANIZATION_EDITOR]);
+        var (firstPage, firstPagination) = await service.GetKoalicjantsAsync(editor, new PageQueryDto(0, 1));
+        var (secondPage, secondPagination) = await service.GetKoalicjantsAsync(editor, new PageQueryDto(1, 1));
+
+        Assert.Single(firstPage);
+        Assert.Single(secondPage);
+        Assert.NotEqual(firstPage[0].Id, secondPage[0].Id);
+        Assert.Equal(0, firstPagination.PageNumber);
+        Assert.Equal(1, secondPagination.PageNumber);
+        Assert.Equal(2, firstPagination.TotalNumber);
+        Assert.Equal(2, secondPagination.TotalNumber);
+    }
+
+    [Fact]
+    public async Task GetKoalicjants_OrganizationEditorReceivesHiddenProfileData()
+    {
+        await using var db = await CmsTestDatabase.CreateSeededAsync();
+        var (profiles, page) = await Service(db).GetKoalicjantsAsync(
+            CmsTestPrincipal.Authenticated(roles: [RoleNames.NAME_ORGANIZATION_EDITOR]), new PageQueryDto(0, 10));
+
+        Assert.Equal(2, profiles.Count);
+        Assert.Equal(2, page.TotalNumber);
+        Assert.Contains(profiles, profile => profile.Id == TestDataSeeder.USER_ID_2 && !profile.IsVisible);
     }
 
     [Theory]
@@ -231,8 +296,30 @@ public class KoalicjantServiceTests
     {
         await using var db = await CmsTestDatabase.CreateSeededAsync();
         var result = await Service(db).UpdateKoalicjantAsync(CmsTestPrincipal.Authenticated(TestDataSeeder.USER_ID_1), TestDataSeeder.USER_ID_1, UpdateRequest());
-        Assert.Equal(2, result.Version);
         Assert.Equal("Updated", result.NameFirst);
+        Assert.Equal(2, (await db.Koalicjants.FindAsync(TestDataSeeder.USER_ID_1))!.Version);
+    }
+
+    [Fact]
+    public async Task UpdateKoalicjant_PersistsEveryMutableFieldAndIncrementsVersionOnce()
+    {
+        await using var db = await CmsTestDatabase.CreateSeededAsync();
+        var original = await db.Koalicjants.FindAsync(TestDataSeeder.USER_ID_1);
+        var createdAt = original!.CreatedAt;
+        const string content = "{\"koalicjant_profile_image_url\":\"/new.png\",\"body_pl\":\"Nowy opis\",\"version\":\"2\"}";
+        var request = Request("Łucja", "O’Connor", content, visible: false);
+
+        var result = await Service(db).UpdateKoalicjantAsync(
+            CmsTestPrincipal.Authenticated(TestDataSeeder.USER_ID_1), TestDataSeeder.USER_ID_1, request);
+
+        Assert.Equal(request.NameFirst, result.NameFirst);
+        Assert.Equal(request.NameLast, result.NameLast);
+        Assert.Equal(content, result.ContentJson);
+        Assert.False(result.IsVisible);
+        var persisted = await db.Koalicjants.FindAsync(TestDataSeeder.USER_ID_1);
+        Assert.Equal(createdAt, persisted!.CreatedAt);
+        Assert.Equal(2, persisted.Version);
+        Assert.True(persisted.UpdatedAt >= createdAt);
     }
 
     [Theory]
@@ -246,11 +333,14 @@ public class KoalicjantServiceTests
 
     [Theory]
     [MemberData(nameof(OrganizationEditorRoles))]
-    public async Task UpdateKoalicjant_StaleVersionReturnsConflict(string role)
+    public async Task UpdateKoalicjant_UsesPersistedVersionWithoutClientVersion(string role)
     {
         await using var db = await CmsTestDatabase.CreateSeededAsync();
-        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).UpdateKoalicjantAsync(CmsTestPrincipal.Authenticated(roles: [role]), TestDataSeeder.USER_ID_1, UpdateRequest(20)));
-        Assert.Equal(KoalaErrorCodes.ResourceVersionConflict, error.ErrorCode);
+        var result = await Service(db).UpdateKoalicjantAsync(
+            CmsTestPrincipal.Authenticated(roles: [role]), TestDataSeeder.USER_ID_1, UpdateRequest());
+
+        Assert.Equal("Updated", result.NameFirst);
+        Assert.Equal(2, (await db.Koalicjants.FindAsync(TestDataSeeder.USER_ID_1))!.Version);
     }
 
     [Theory]
@@ -259,7 +349,22 @@ public class KoalicjantServiceTests
     {
         await using var db = await CmsTestDatabase.CreateSeededAsync();
         var result = await Service(db).UpdateKoalicjantAsync(CmsTestPrincipal.Authenticated(roles: [role]), TestDataSeeder.USER_ID_1, UpdateRequest());
-        Assert.Equal(2, result.Version);
         Assert.Equal("Updated", result.NameFirst);
+        Assert.Equal(2, (await db.Koalicjants.FindAsync(TestDataSeeder.USER_ID_1))!.Version);
+    }
+
+    [Fact]
+    public async Task UpdateKoalicjant_OrganizationAccountCheckPrecedesEditorPermissionCheck()
+    {
+        await using var db = await CmsTestDatabase.CreateSeededAsync();
+        var account = AccountModule(organizationUser: false);
+
+        var error = await Assert.ThrowsAsync<KoalaException>(() => new KoalicjantService(db, account.Object)
+            .UpdateKoalicjantAsync(CmsTestPrincipal.Authenticated(roles: [RoleNames.NAME_ORGANIZATION_REVIEWER]),
+                TestDataSeeder.USER_ID_1, UpdateRequest()));
+
+        Assert.Equal(KoalaErrorCodes.KoalicjantNotFound, error.ErrorCode);
+        account.Verify(module => module.Internal_IsOrganizationUser(TestDataSeeder.USER_ID_1), Times.Once);
+        account.VerifyNoOtherCalls();
     }
 }

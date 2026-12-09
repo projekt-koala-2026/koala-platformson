@@ -129,6 +129,9 @@ namespace koala.src.Shared
         // GENERAL
         // ==========================================
         public const string InvalidValue = "KOALA_VALIDATION_INVALID_VALUE";
+        public const string NameEmpty = "KOALA_VALIDATION_NAME_EMPTY";
+        public const string NameTooLong = "KOALA_VALIDATION_NAME_TOO_LONG";
+        public const string NameInvalidCharacter = "KOALA_VALIDATION_NAME_INVALID_CHARACTER";
         public const string ResourceVersionInvalid = "KOALA_VALIDATION_RESOURCE_VERSION_INVALID";
         public const string ContentJsonEmpty = "KOALA_VALIDATION_CONTENT_JSON_EMPTY";
         public const string ContentJsonInvalid = "KOALA_VALIDATION_CONTENT_JSON_INVALID";
@@ -173,6 +176,7 @@ namespace koala.src.Shared
         public const string RodoStateInvalid = "KOALA_VALIDATION_RODO_STATE_INVALID";
         public const string TeamNameEmpty = "KOALA_VALIDATION_TEAM_NAME_EMPTY";
         public const string TeamNameTooLong = "KOALA_VALIDATION_TEAM_NAME_TOO_LONG";
+        public const string TeamNameInvalidCharacter = "KOALA_VALIDATION_TEAM_NAME_INVALID_CHARACTER";
         public const string TeamSchoolIdEmpty = "KOALA_VALIDATION_TEAM_SCHOOL_ID_EMPTY";
         public const string TeamSchoolIdInvalid = "KOALA_VALIDATION_TEAM_SCHOOL_ID_INVALID";
         public const string TeamEditionIdEmpty = "KOALA_VALIDATION_TEAM_EDITION_ID_EMPTY";
@@ -199,6 +203,8 @@ namespace koala.src.Shared
         public const string SponsorNameInvalidCharacter = "KOALA_VALIDATION_SPONSOR_NAME_INVALID_CHARACTER";
         public const string PublicFileDescriptionEmpty = "KOALA_VALIDATION_PUBLIC_FILE_DESCRIPTION_EMPTY";
         public const string PublicFileNameEmpty = "KOALA_VALIDATION_PUBLIC_FILE_NAME_EMPTY";
+        public const string PublicFileNameTooLong = "KOALA_VALIDATION_PUBLIC_FILE_NAME_TOO_LONG";
+        public const string PublicFileNameInvalidCharacter = "KOALA_VALIDATION_PUBLIC_FILE_NAME_INVALID_CHARACTER";
     }
 
     public class KoalaProblems : ProblemDetails

@@ -16,7 +16,7 @@ public class TeamUpdateNameRequestDtoValidationTests
             {
                 ("", KoalaValidationErrorCodes.TeamNameEmpty, "Name field cannot be empty!"),
                 (" ", KoalaValidationErrorCodes.TeamNameEmpty, "Name field cannot be empty!"),
-                (new string('T', 51), KoalaValidationErrorCodes.TeamNameTooLong, "Name field cannot be larger than 50 characters!")
+                (new string('T', 101), KoalaValidationErrorCodes.TeamNameTooLong, "Name field cannot be larger than 100 characters!")
             };
             var versions = new[] { 0, -1, int.MinValue };
             foreach (var name in names)
@@ -31,7 +31,7 @@ public class TeamUpdateNameRequestDtoValidationTests
 
     [Theory]
     [InlineData("A", 1)]
-    [InlineData("T", 50)]
+    [InlineData("T", 100)]
     public void NameBoundaryAndPositiveVersion_AreValid(string prefix, int length) =>
         ValidationAssertions.IsValid(_validator, new(prefix + new string('x', length - prefix.Length), 1));
 
@@ -51,8 +51,8 @@ public class TeamUpdateNameRequestDtoValidationTests
         ValidationAssertions.HasError(_validator, new(" ", 1), KoalaValidationErrorCodes.TeamNameEmpty, "Name field cannot be empty!");
 
     [Fact]
-    public void NameLength51_ReturnsTeamNameTooLong() =>
-        ValidationAssertions.HasError(_validator, new(new string('T', 51), 1), KoalaValidationErrorCodes.TeamNameTooLong, "Name field cannot be larger than 50 characters!");
+    public void NameLength101_ReturnsTeamNameTooLong() =>
+        ValidationAssertions.HasError(_validator, new(new string('T', 101), 1), KoalaValidationErrorCodes.TeamNameTooLong, "Name field cannot be larger than 100 characters!");
 
     [Fact]
     public void VersionIntMax_IsAccepted() => ValidationAssertions.IsValid(_validator, new("Team", int.MaxValue));

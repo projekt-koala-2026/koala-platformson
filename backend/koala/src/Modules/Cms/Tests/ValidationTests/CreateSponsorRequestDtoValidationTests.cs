@@ -12,19 +12,23 @@ public class CreateSponsorRequestDtoValidationTests
 
     [Fact] public void AcceptsValidDto() => ValidationAssertions.IsValid(Validator, Model());
     [Theory]
-    [InlineData("", KoalaValidationErrorCodes.SponsorNameEmpty)] [InlineData(" ", KoalaValidationErrorCodes.SponsorNameEmpty)]
-    [InlineData("1 Sponsor", KoalaValidationErrorCodes.SponsorNameInvalidCharacter)] [InlineData("Sponsor_One", KoalaValidationErrorCodes.SponsorNameInvalidCharacter)]
-    [InlineData("Sponsor!", KoalaValidationErrorCodes.SponsorNameInvalidCharacter)] [InlineData("Sponsor/One", KoalaValidationErrorCodes.SponsorNameInvalidCharacter)]
-    public void ValidatesName(string name, string code)
-    {
-        var message = code == KoalaValidationErrorCodes.SponsorNameEmpty ? "NameFirst field cannot be empty!" : "NameFirst field can only contain letters, spaces, or hyphens!";
-        ValidationAssertions.HasError(Validator, Model(name), code, message);
-    }
-    [Theory] [InlineData(1, false)] [InlineData(49, false)] [InlineData(50, false)] [InlineData(51, true)] [InlineData(200, true)]
+    [InlineData("", KoalaValidationErrorCodes.SponsorNameEmpty, "Name field cannot be empty!")]
+    [InlineData(" ", KoalaValidationErrorCodes.SponsorNameEmpty, "Name field cannot be empty!")]
+    [InlineData("\U0001F642", KoalaValidationErrorCodes.SponsorNameInvalidCharacter, "Name field can contain letters, numbers, spaces, and punctuation, but no emoji!")]
+    public void ValidatesName(string name, string code, string message) => ValidationAssertions.HasError(Validator, Model(name), code, message);
+
+    [Theory]
+    [InlineData("1 Sponsor")]
+    [InlineData("Sponsor_One")]
+    [InlineData("Sponsor! / #1? & + =")]
+    [InlineData("\u0141\u00F3d\u017A 2026")]
+    public void AcceptsUnicodeLettersNumbersAndBasicPunctuation(string name) => ValidationAssertions.IsValid(Validator, Model(name));
+
+    [Theory] [InlineData(1, false)] [InlineData(99, false)] [InlineData(100, false)] [InlineData(101, true)] [InlineData(200, true)]
     public void EnforcesNameLengthBoundary(int length, bool invalid)
     {
         var dto = Model(new string('S', length));
-        if (invalid) ValidationAssertions.HasError(Validator, dto, KoalaValidationErrorCodes.SponsorNameTooLong, "NameFirst field cannot be larger than 50 characters!");
+        if (invalid) ValidationAssertions.HasError(Validator, dto, KoalaValidationErrorCodes.SponsorNameTooLong, "Name field cannot be larger than 100 characters!");
         else ValidationAssertions.IsValid(Validator, dto);
     }
     [Theory] [InlineData("")] [InlineData(" ")] [InlineData("\t\n")]

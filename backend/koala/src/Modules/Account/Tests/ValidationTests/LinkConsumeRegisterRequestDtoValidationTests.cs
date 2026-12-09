@@ -14,14 +14,14 @@ public class LinkConsumeRegisterRequestDtoValidationTests
     private static readonly (string Value, string Code, string Message)[] FirstNameFailures =
     {
         ("", KoalaValidationErrorCodes.NameFirstEmpty, "NameFirst field cannot be empty!"),
-        (new string('A', 51), KoalaValidationErrorCodes.NameFirstTooLong, "NameFirst field cannot be larger than 50 characters!"),
-        ("Jan1", KoalaValidationErrorCodes.NameFirstInvalidCharacter, "NameFirst field can only contain letters, spaces, or hyphens!")
+        (new string('A', 101), KoalaValidationErrorCodes.NameFirstTooLong, "NameFirst field cannot be larger than 100 characters!"),
+        ("Jan1", KoalaValidationErrorCodes.NameFirstInvalidCharacter, "NameFirst field can only contain letters, spaces, hyphens, or apostrophes (no emoji)!")
     };
     private static readonly (string Value, string Code, string Message)[] LastNameFailures =
     {
         ("", KoalaValidationErrorCodes.NameLastEmpty, "NameLast field cannot be empty!"),
-        (new string('B', 51), KoalaValidationErrorCodes.NameLastTooLong, "NameLast field cannot be larger than 50 characters!"),
-        ("Nowak_", KoalaValidationErrorCodes.NameLastInvalidCharacter, "NameLast field can only contain letters, spaces, or hyphens!")
+        (new string('B', 101), KoalaValidationErrorCodes.NameLastTooLong, "NameLast field cannot be larger than 100 characters!"),
+        ("Nowak_", KoalaValidationErrorCodes.NameLastInvalidCharacter, "NameLast field can only contain letters, spaces, hyphens, or apostrophes (no emoji)!")
     };
     private static readonly (string Value, string Code, string Message)[] PasswordFailures =
     {
@@ -80,32 +80,33 @@ public class LinkConsumeRegisterRequestDtoValidationTests
     [Theory]
     [InlineData("", KoalaValidationErrorCodes.NameFirstEmpty, "NameFirst field cannot be empty!")]
     [InlineData(" ", KoalaValidationErrorCodes.NameFirstEmpty, "NameFirst field cannot be empty!")]
-    [InlineData("Jan1", KoalaValidationErrorCodes.NameFirstInvalidCharacter, "NameFirst field can only contain letters, spaces, or hyphens!")]
-    [InlineData("Jan@", KoalaValidationErrorCodes.NameFirstInvalidCharacter, "NameFirst field can only contain letters, spaces, or hyphens!")]
-    [InlineData("Jan_", KoalaValidationErrorCodes.NameFirstInvalidCharacter, "NameFirst field can only contain letters, spaces, or hyphens!")]
+    [InlineData("Jan1", KoalaValidationErrorCodes.NameFirstInvalidCharacter, "NameFirst field can only contain letters, spaces, hyphens, or apostrophes (no emoji)!")]
+    [InlineData("Jan@", KoalaValidationErrorCodes.NameFirstInvalidCharacter, "NameFirst field can only contain letters, spaces, hyphens, or apostrophes (no emoji)!")]
+    [InlineData("Jan_", KoalaValidationErrorCodes.NameFirstInvalidCharacter, "NameFirst field can only contain letters, spaces, hyphens, or apostrophes (no emoji)!")]
     public void InvalidFirstName_ReturnsNameError(string name, string code, string message) =>
         ValidationAssertions.HasError(_validator, Valid(first: name), code, message);
 
     [Theory]
     [InlineData("", KoalaValidationErrorCodes.NameLastEmpty, "NameLast field cannot be empty!")]
     [InlineData(" ", KoalaValidationErrorCodes.NameLastEmpty, "NameLast field cannot be empty!")]
-    [InlineData("Nowak1", KoalaValidationErrorCodes.NameLastInvalidCharacter, "NameLast field can only contain letters, spaces, or hyphens!")]
-    [InlineData("Nowak.", KoalaValidationErrorCodes.NameLastInvalidCharacter, "NameLast field can only contain letters, spaces, or hyphens!")]
+    [InlineData("Nowak1", KoalaValidationErrorCodes.NameLastInvalidCharacter, "NameLast field can only contain letters, spaces, hyphens, or apostrophes (no emoji)!")]
+    [InlineData("Nowak.", KoalaValidationErrorCodes.NameLastInvalidCharacter, "NameLast field can only contain letters, spaces, hyphens, or apostrophes (no emoji)!")]
     public void InvalidLastName_ReturnsNameError(string name, string code, string message) =>
         ValidationAssertions.HasError(_validator, Valid(last: name), code, message);
 
     [Theory]
-    [InlineData(49)]
-    [InlineData(50)]
+    [InlineData(1)]
+    [InlineData(99)]
+    [InlineData(100)]
     public void NameLengthAtOrBelowMaximum_IsAccepted(int length) =>
-        ValidationAssertions.IsValid(_validator, Valid(new string('Ż', length), new string('Ł', length)));
+        ValidationAssertions.IsValid(_validator, Valid(new string('\u017B', length), new string('\u0141', length)));
 
     [Fact]
     public void NamesOverMaximumLength_ReturnTheirTooLongCodes()
     {
-        var result = _validator.Validate(Valid(new string('A', 51), new string('B', 51)));
-        Assert.Contains(result.Errors, error => error.ErrorCode == KoalaValidationErrorCodes.NameFirstTooLong && error.ErrorMessage == "NameFirst field cannot be larger than 50 characters!");
-        Assert.Contains(result.Errors, error => error.ErrorCode == KoalaValidationErrorCodes.NameLastTooLong && error.ErrorMessage == "NameLast field cannot be larger than 50 characters!");
+        var result = _validator.Validate(Valid(new string('A', 101), new string('B', 101)));
+        Assert.Contains(result.Errors, error => error.ErrorCode == KoalaValidationErrorCodes.NameFirstTooLong && error.ErrorMessage == "NameFirst field cannot be larger than 100 characters!");
+        Assert.Contains(result.Errors, error => error.ErrorCode == KoalaValidationErrorCodes.NameLastTooLong && error.ErrorMessage == "NameLast field cannot be larger than 100 characters!");
     }
 
     [Theory]
@@ -163,10 +164,6 @@ public class LinkConsumeRegisterRequestDtoValidationTests
     public void NameAndPasswordFailuresAreAllReturned(LinkConsumeRegisterRequestDto dto, (string Code, string Message)[] expected)
     {
         var allExpected = expected.ToList();
-        if (dto.NameFirst.Length == 0)
-            allExpected.Add((KoalaValidationErrorCodes.NameFirstInvalidCharacter, "NameFirst field can only contain letters, spaces, or hyphens!"));
-        if (dto.NameLast.Length == 0)
-            allExpected.Add((KoalaValidationErrorCodes.NameLastInvalidCharacter, "NameLast field can only contain letters, spaces, or hyphens!"));
         if (dto.Password.Length == 0)
         {
             allExpected.Add((KoalaValidationErrorCodes.PasswordTooShort, "Password field must be at least 8 characters long!"));
