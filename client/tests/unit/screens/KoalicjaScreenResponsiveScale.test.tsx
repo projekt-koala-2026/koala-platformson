@@ -17,7 +17,6 @@ const mockPeople = (count: number): ApiKoalicjant[] =>
         id: `person-${index}`,
         nameFirst: index === 0 ? "A very long mock first name" : `Mock${index}`,
         nameLast: `Collaborator${index}`,
-        email: `person${index}@example.org`,
         contentJson: JSON.stringify({
             koalicjant_profile_image_url: `/people/${index}.png`,
             body_pl: `Mock biography ${index} ${"background and experience ".repeat(4)}`,

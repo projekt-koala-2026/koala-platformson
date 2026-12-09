@@ -45,9 +45,6 @@ const RuleScreen = () => {
                             Dokumentacja konkursu
                         </p>
                         <h1 className="mt-2 text-3xl font-bold text-ink-heading">Regulamin</h1>
-                        <p className="mt-3 max-w-2xl text-ink-secondary">
-                            Zasady uczestnictwa, przebieg konkursu i sposób oceniania drużyn.
-                        </p>
                         <RecordDates
                             updatedAt={updatedAt}
                             className="mt-4"

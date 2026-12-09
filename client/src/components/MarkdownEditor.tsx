@@ -1,6 +1,7 @@
 import type EasyMDE from "easymde";
 import "easymde/dist/easymde.min.css";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FaMarkdown } from "react-icons/fa";
 import SimpleMDE from "react-simplemde-editor";
 import type { ManagedFile } from "../types/models";
 import ImagePicker from "./ImagePicker";
@@ -72,6 +73,25 @@ const MarkdownEditor = ({ initialValue = "", disabled = false, onChange }: Markd
 
     return (
         <div className="w-full space-y-4">
+            <details className="rounded-lg border border-line bg-surface-muted px-3 py-2 text-sm text-ink-secondary">
+                <summary className="cursor-pointer rounded font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus">
+                    <FaMarkdown aria-hidden="true" className="mr-2 inline-block align-middle" />
+                    Formatowanie Markdown — jak używać?
+                </summary>
+                <div className="mt-2 space-y-1 leading-6">
+                    <p>Możesz używać przycisków edytora lub wpisać oznaczenia samodzielnie.</p>
+                    <p>
+                        <code>**pogrubienie**</code>, <code>*kursywa*</code>,{" "}
+                        <code># Nagłówek</code> lub <code>- element listy</code> na początku
+                        wiersza.
+                    </p>
+                    <p>
+                        Pusta linia rozpoczyna nowy akapit. Dwie spacje na końcu wiersza i Enter
+                        tworzą nową linię w tym samym akapicie. Wygląd tekstu sprawdzisz w
+                        podglądzie.
+                    </p>
+                </div>
+            </details>
             <SimpleMDE
                 value={content}
                 onChange={handleTextChange}

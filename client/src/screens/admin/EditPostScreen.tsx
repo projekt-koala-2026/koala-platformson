@@ -387,7 +387,9 @@ const EditPostScreen = () => {
                     </span>
                 </label>
                 <div>
-                    <span className="mb-2 block text-sm font-medium text-ink">Treść *</span>
+                    <span className="mb-2 block text-sm font-medium text-ink">
+                        Treść wpisu (wymagana)
+                    </span>
                     <MarkdownEditor
                         key={`${sourceId ?? "new"}-${editorRevision}`}
                         initialValue={value.markdownBody}
@@ -523,7 +525,7 @@ const EditPostScreen = () => {
                                 <div>
                                     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
                                         <span className="mb-2 block text-sm font-medium text-ink">
-                                            Treść *
+                                            Treść wpisu (wymagana)
                                         </span>
                                         <Button
                                             text={saving ? "Zapisywanie…" : "Zapisz zmiany"}

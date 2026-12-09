@@ -16,7 +16,6 @@ import { apiListRequestResult, apiRequestResult, resolveApiAssetUrl } from "../.
 interface KoalicjantForm {
     nameFirst: string;
     nameLast: string;
-    email: string;
     profilePicture: string;
     description: string;
     isVisible: boolean;
@@ -24,7 +23,6 @@ interface KoalicjantForm {
 const emptyForm: KoalicjantForm = {
     nameFirst: "",
     nameLast: "",
-    email: "",
     profilePicture: "",
     description: "",
     isVisible: true,
@@ -77,7 +75,6 @@ const EditKoalicjantInfo = () => {
         setForm({
             nameFirst: source?.nameFirst ?? "",
             nameLast: source?.nameLast ?? "",
-            email: source?.email ?? "",
             profilePicture: person.profilePicture,
             description: person.description ?? "",
             isVisible: source?.isVisible ?? true,
@@ -105,17 +102,12 @@ const EditKoalicjantInfo = () => {
         const normalized: KoalicjantForm = {
             nameFirst: form.nameFirst.trim(),
             nameLast: form.nameLast.trim(),
-            email: form.email.trim(),
             profilePicture: form.profilePicture.trim(),
             description: form.description.trim(),
             isVisible: form.isVisible,
         };
         if (!normalized.nameFirst || !normalized.nameLast) {
             notifyFeedback({ tone: "error", message: "Imię i nazwisko są wymagane." });
-            return;
-        }
-        if (!normalized.email) {
-            notifyFeedback({ tone: "error", message: "Adres e-mail jest wymagany." });
             return;
         }
         if (!normalized.profilePicture) {
@@ -134,7 +126,6 @@ const EditKoalicjantInfo = () => {
                 {
                     nameFirst: normalized.nameFirst,
                     nameLast: normalized.nameLast,
-                    email: normalized.email,
                     contentJson: JSON.stringify({
                         koalicjant_profile_image_url: normalized.profilePicture,
                         body_pl: normalized.description,
@@ -293,21 +284,6 @@ const EditKoalicjantInfo = () => {
                                         setForm((value) => ({
                                             ...value,
                                             nameLast: event.target.value,
-                                        }))
-                                    }
-                                    className={inputClass}
-                                    required
-                                />
-                            </label>
-                            <label className="block text-sm font-medium text-ink">
-                                E-mail *
-                                <input
-                                    type="email"
-                                    value={form.email}
-                                    onChange={(event) =>
-                                        setForm((value) => ({
-                                            ...value,
-                                            email: event.target.value,
                                         }))
                                     }
                                     className={inputClass}

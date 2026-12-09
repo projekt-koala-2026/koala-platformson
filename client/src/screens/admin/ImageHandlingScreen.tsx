@@ -66,11 +66,9 @@ const ImageHandlingScreen = () => {
             <main className="app-admin-page">
                 <header className="mb-8">
                     <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
-                        Biblioteka zdjęć
+                        Materiały
                     </p>
-                    <h1 className="mt-1 text-3xl font-bold tracking-tight">
-                        Zarządzanie zdjęciami
-                    </h1>
+                    <h1 className="mt-1 text-3xl font-bold tracking-tight">Biblioteka zdjęć</h1>
                     <p className="mt-2 max-w-3xl text-sm text-ink-secondary">
                         Dodawaj obrazy używane we wpisach, historii, regulaminie i pozostałych
                         treściach.
@@ -96,7 +94,7 @@ const ImageHandlingScreen = () => {
                 <section className="mt-8" aria-labelledby="images-heading">
                     <div className="mb-4">
                         <h2 id="images-heading" className="text-xl font-semibold">
-                            Biblioteka obrazów
+                            Przesłane obrazy
                         </h2>
                         <p className="mt-1 text-sm text-ink-muted">
                             Użyj czerwonego przycisku na miniaturze, aby usunąć obraz.

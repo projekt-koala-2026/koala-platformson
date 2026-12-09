@@ -158,7 +158,6 @@ export interface ApiKoalicjant {
     id: string;
     nameFirst: string;
     nameLast: string;
-    email: string;
     contentJson: string;
     isVisible: boolean;
     createdAt: string;
