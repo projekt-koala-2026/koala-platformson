@@ -19,7 +19,7 @@ namespace koala.src.Modules.Cms.Services
             _accountModule = accountModule;
         }
 
-        public async Task<KoalicjantDto> AddKoalicjantAsync(ClaimsPrincipal? claimsPrincipal, Guid id, UpsertKoalicjantRequestDto requestDto)
+        public async Task<KoalicjantDto> AddKoalicjantAsync(ClaimsPrincipal? claimsPrincipal, UpsertKoalicjantRequestDto requestDto)
         {
             bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
             if (!isAuthenticated)
@@ -29,34 +29,18 @@ namespace koala.src.Modules.Cms.Services
             bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
             bool isOrganizationEditor = ClaimsHelper.IsRoleOrganizationEditor(claimsPrincipal);
 
-            bool isValidKoalicjantId = await _accountModule.Internal_IsOrganizationUser(id);
-
-            if (!isValidKoalicjantId)
-            {
-                throw new KoalaException(KoalaErrorCodes.KoalicjantNotFound, "Invalid id there is no koalicjant associeted with it");
-            }
-
-            bool isSelf = id == ClaimsHelper.GetUserGuid(claimsPrincipal);
-
-            if (!isSelf && !isOrganizationAdmin && !isOrganizationEditor)
+            if (!isOrganizationAdmin && !isOrganizationEditor)
             {
                 throw new KoalaException(KoalaErrorCodes.Forbidden, "User does not have permission.");
             }
 
-            var koalicjant = await _db.Koalicjants.FirstOrDefaultAsync(k => k.Id == id);
-            if (koalicjant != null)
-            {
-                throw new KoalaException(KoalaErrorCodes.KoalicjantAlreadyExists, "Koalicjant for this id already exists");
-            }
-
             DateTime timeNow = DateTime.UtcNow;
 
-            koalicjant = new Koalicjant
+            var koalicjant = new Koalicjant
             {
-                Id = id,
+                Id = Guid.CreateVersion7(),
                 NameFirst = requestDto.NameFirst,
                 NameLast = requestDto.NameLast,
-                Email = requestDto.Email,
                 CreatedAt = timeNow,
                 UpdatedAt = timeNow,
                 IsVisible = requestDto.IsVisible,
@@ -72,12 +56,10 @@ namespace koala.src.Modules.Cms.Services
                 koalicjant.Id,
                 koalicjant.NameFirst,
                 koalicjant.NameLast,
-                koalicjant.Email,
                 koalicjant.ContentJson,
                 koalicjant.IsVisible,
                 koalicjant.CreatedAt,
-                koalicjant.UpdatedAt,
-                koalicjant.Version
+                koalicjant.UpdatedAt
             );
         }
         public async Task<KoalicjantDto> UpdateKoalicjantAsync(ClaimsPrincipal? claimsPrincipal, Guid id, UpsertKoalicjantRequestDto requestDto)
@@ -109,14 +91,9 @@ namespace koala.src.Modules.Cms.Services
             {
                 throw new KoalaException(KoalaErrorCodes.KoalicjantNotFound, "Specified post does not exist");
             }
-            if (koalicjant.Version != requestDto.Version)
-            {
-                throw new KoalaException(KoalaErrorCodes.ResourceVersionConflict, "The resource has been modified. Please refresh your data.");
-            }
 
             koalicjant.NameFirst = requestDto.NameFirst;
             koalicjant.NameLast = requestDto.NameLast;
-            koalicjant.Email = requestDto.Email;
             koalicjant.ContentJson = requestDto.ContentJson;
             koalicjant.IsVisible = requestDto.IsVisible;
             koalicjant.UpdatedAt = DateTime.UtcNow;
@@ -135,12 +112,10 @@ namespace koala.src.Modules.Cms.Services
                 koalicjant.Id,
                 koalicjant.NameFirst,
                 koalicjant.NameLast,
-                koalicjant.Email,
                 koalicjant.ContentJson,
                 koalicjant.IsVisible,
                 koalicjant.CreatedAt,
-                koalicjant.UpdatedAt,
-                koalicjant.Version
+                koalicjant.UpdatedAt
             );
 
         }
@@ -165,12 +140,10 @@ namespace koala.src.Modules.Cms.Services
                         k.Id,
                         k.NameFirst,
                         k.NameLast,
-                        k.Email,
                         k.ContentJson,
                         k.IsVisible,
                         k.CreatedAt,
-                        k.UpdatedAt,
-                        k.Version
+                        k.UpdatedAt
                     )
                 ).Skip(pageQueryDto.PageSize * pageQueryDto.PageNumber).Take(pageQueryDto.PageSize).ToList();
 
@@ -199,12 +172,10 @@ namespace koala.src.Modules.Cms.Services
                     queryResult.Id,
                     queryResult.NameFirst,
                     queryResult.NameLast,
-                    queryResult.Email,
                     queryResult.ContentJson,
                     queryResult.IsVisible,
                     queryResult.CreatedAt,
-                    queryResult.UpdatedAt,
-                    queryResult.Version
+                    queryResult.UpdatedAt
                 );
 
             return koalicjant;

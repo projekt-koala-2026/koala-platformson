@@ -56,7 +56,7 @@ namespace koala.src.Modules.Account.Services
             }
 
             var rolesRequiring18 = new[] { RoleNames.NAME_ORGANIZATION_ADMIN, RoleNames.NAME_ORGANIZATION_EDITOR, RoleNames.NAME_ORGANIZATION_REVIEWER, RoleNames.NAME_TEAM_GUARDIAN };
-            var orgRoles = new []{ RoleNames.NAME_ORGANIZATION_ADMIN, RoleNames.NAME_ORGANIZATION_EDITOR, RoleNames.NAME_ORGANIZATION_REVIEWER};
+            var orgRoles = new[] { RoleNames.NAME_ORGANIZATION_ADMIN, RoleNames.NAME_ORGANIZATION_EDITOR, RoleNames.NAME_ORGANIZATION_REVIEWER };
 
             bool requires18 = user.UserRoles.Any(r => rolesRequiring18.Contains(r.Role.Name));
             if (requires18 && !requestDto.DeclaredAtLeast18)
@@ -81,11 +81,6 @@ namespace koala.src.Modules.Account.Services
             user.DeclaredAtLeast18 = requestDto.DeclaredAtLeast18;
             user.Verified = true;
             user.VerifiedAt = timeNow;
-
-            if(user.UserRoles.Any(r => orgRoles.Contains(r.Role.Name)))
-            {
-                await _cmsModule.Internal_CreateKoalicjantIfNotExistsAsync(user.Id, user.NameFirst, user.NameLast, user.Email);
-            }
 
             await _db.SaveChangesAsync();
         }

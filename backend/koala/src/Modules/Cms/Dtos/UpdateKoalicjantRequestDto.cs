@@ -8,10 +8,8 @@ namespace koala.src.Modules.Cms.Dtos
     (
         string NameFirst,
         string NameLast,
-        string Email,
         string ContentJson,
-        bool IsVisible,
-        int Version
+        bool IsVisible
     );
 
     public class UpsertKoalicjantRequestDtoValidator : AbstractValidator<UpsertKoalicjantRequestDto>
@@ -22,7 +20,7 @@ namespace koala.src.Modules.Cms.Dtos
             {
                 return false;
             }
-        
+
             try
             {
                 using var doc = JsonDocument.Parse(content);
@@ -33,7 +31,7 @@ namespace koala.src.Modules.Cms.Dtos
                 return false;
             }
         }
-        
+
         private static Func<string?, bool> HasNonEmptyStringProperty(string propertyName)
         {
             return content =>
@@ -42,11 +40,11 @@ namespace koala.src.Modules.Cms.Dtos
                 {
                     return false;
                 }
-        
+
                 try
                 {
                     using var doc = JsonDocument.Parse(content);
-        
+
                     return doc.RootElement.TryGetProperty(propertyName, out var property)
                         && property.ValueKind == JsonValueKind.String
                         && !string.IsNullOrWhiteSpace(property.GetString());
@@ -85,19 +83,6 @@ namespace koala.src.Modules.Cms.Dtos
                 .Matches(@"^[\p{L}\s-]+$")
                 .WithErrorCode(KoalaValidationErrorCodes.NameLastInvalidCharacter)
                 .WithMessage("NameLast field can only contain letters, spaces, or hyphens!");
-            
-            RuleFor(x => x.Email)
-                .NotEmpty()
-                .WithErrorCode(KoalaValidationErrorCodes.EmailEmpty)
-                .WithMessage("Email field cannot be empty!")
-
-                .MaximumLength(320)
-                .WithErrorCode(KoalaValidationErrorCodes.EmailTooLong)
-                .WithMessage("Email field cannot be larger than 320 characters!")
-
-                .EmailAddress()
-                .WithErrorCode(KoalaValidationErrorCodes.EmailInvalid)
-                .WithMessage("Email field must be a valid email address!");
 
             RuleFor(x => x.ContentJson)
                 .NotEmpty()
@@ -119,11 +104,6 @@ namespace koala.src.Modules.Cms.Dtos
                 .Must(HasNonEmptyStringProperty("version"))
                 .WithErrorCode(KoalaValidationErrorCodes.ContentJsonVersionFieldInvalid)
                 .WithMessage("ContentJson filed must contain valid 'version' field!");
-            
-            RuleFor(x => x.Version)
-                .GreaterThan(0)
-                .WithErrorCode(KoalaValidationErrorCodes.ResourceVersionInvalid)
-                .WithMessage("Version cannot be 0 or less");
         }
     }
 }

@@ -510,12 +510,7 @@ namespace koala.src.Modules.Account.Services
                 throw new KoalaException(KoalaErrorCodes.UserNotFound, "User does not exist");
             }
 
-            if (user.UserRoles.Any(ur => ur.Role.Name == RoleNames.NAME_ORGANIZATION_ADMIN || ur.Role.Name == RoleNames.NAME_ORGANIZATION_EDITOR || ur.Role.Name == RoleNames.NAME_ORGANIZATION_REVIEWER))
-            {
-                await _cmsModule.Internal_DeleteKoalicjantIfExistsAsync(user.Id);
-            }
-
-            if(user.UserRoles.Any(ur => ur.Role.Name == RoleNames.NAME_TEAM_CAPTAIN) && user.CaptainTeam != null)
+            if (user.UserRoles.Any(ur => ur.Role.Name == RoleNames.NAME_TEAM_CAPTAIN) && user.CaptainTeam != null)
             {
                 await _teamService.INTERNAL_DeleteTeamAsync(user.Id);
             }
