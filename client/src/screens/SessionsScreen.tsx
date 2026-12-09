@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import AdminHeader from "../components/AdminHeader";
 import Button from "../components/Button";
 import Modal from "../components/Modal";
+import Pagination from "../components/Pagination";
 import PublicFooter from "../components/PublicFooter";
 import PublicHeader from "../components/PublicHeader";
 import SelectListbox from "../components/SelectListbox";
@@ -290,26 +291,16 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
                                     </tbody>
                                 </table>
                             </div>
-                            <nav
-                                aria-label="Strony sesji"
-                                className="mt-4 flex flex-wrap items-center justify-between gap-3"
-                            >
-                                <Button
-                                    text="Poprzednia"
-                                    disabled={busy || page === 0}
-                                    onClick={() => setPage(page - 1)}
-                                />
-                                <p className="text-sm text-ink-secondary">
-                                    Strona {page + 1} z{" "}
-                                    {Math.max(1, Math.ceil(sessions.length / pageSize))} ·{" "}
-                                    {sessions.length} sesji
-                                </p>
-                                <Button
-                                    text="Następna"
-                                    disabled={busy || (page + 1) * pageSize >= sessions.length}
-                                    onClick={() => setPage(page + 1)}
-                                />
-                            </nav>
+                            <Pagination
+                                label="Strony sesji"
+                                page={page}
+                                pageSize={pageSize}
+                                total={sessions.length}
+                                onPage={setPage}
+                                disabled={busy}
+                                summary={<>{sessions.length} sesji</>}
+                                className="mt-4"
+                            />
                         </>
                     )
                 )}

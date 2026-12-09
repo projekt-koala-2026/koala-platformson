@@ -1,25 +1,32 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
+import Button from "../../components/Button";
 import FileUploader from "../../components/FileUploader";
 import ImagePicker, { type ImagePickerHandle } from "../../components/ImagePicker";
 import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
-import type { ManagedFile } from "../../types/models";
+import type { ApiPublicFile, ManagedFile } from "../../types/models";
 import { apiEndpoints } from "../../utils/apiEndpoints";
-import { apiRequestResult, uploadFile } from "../../utils/apiFetcher";
-const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
-const allowedImageTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+import { apiRequestResult } from "../../utils/apiFetcher";
 
-type Feedback = { tone: "success" | "error"; message: string } | null;
-
-const validateImage = (file: File) => {
+const maxFileSize = 10 * 1024 * 1024;
+const types: Record<string, string> = {
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    png: "image/png",
+    webp: "image/webp",
+    pdf: "application/pdf",
+};
+const mimeType = (file: File) => types[file.name.split(".").pop()?.toLowerCase() ?? ""];
+const validateFile = (file: File) => {
     if (file.size === 0) return "Wybrany plik jest pusty.";
-    if (file.size > MAX_IMAGE_SIZE) return "Obraz przekracza maksymalny rozmiar 10 MB.";
-    if (!allowedImageTypes.has(file.type)) {
-        return "Dozwolone formaty to JPG, PNG, WebP.";
-    }
+    if (file.size > maxFileSize) return "Plik przekracza maksymalny rozmiar 10 MB.";
+    const expected = mimeType(file);
+    if (!expected || (file.type && file.type !== expected))
+        return "Dozwolone formaty to JPG, PNG, WebP i PDF. Typ pliku musi odpowiadać rozszerzeniu.";
     return null;
 };
+type Feedback = { tone: "success" | "error"; message: string } | null;
 
 const ImageHandlingScreen = () => {
     const navigate = useNavigate();
@@ -27,39 +34,77 @@ const ImageHandlingScreen = () => {
     const notifyFeedback = useFeedbackNotifier<Feedback>("error");
     const [uploading, setUploading] = useState(false);
     const [deletingId, setDeletingId] = useState<string | null>(null);
+    const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [name, setName] = useState("");
+    const busy = uploading || deletingId !== null;
 
-    const addFile = async (file: File) => {
-        notifyFeedback(null);
+    const addFile = async (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (busy) return;
+        if (!selectedFile) {
+            notifyFeedback({ tone: "error", message: "Wybierz plik do przesłania." });
+            return;
+        }
+        const error = validateFile(selectedFile);
+        if (error || !name.trim() || name.trim().length > 100) {
+            notifyFeedback({
+                tone: "error",
+                message: error ?? "Podaj nazwę pliku o długości do 100 znaków.",
+            });
+            return;
+        }
         setUploading(true);
-        const uploaded = await uploadFile(file, file.name, "images", navigate);
-        if (!uploaded) {
-            notifyFeedback({ tone: "error", message: "Nie udało się przesłać obrazu." });
-        } else {
-            notifyFeedback({ tone: "success", message: `Dodano obraz ${uploaded.title}.` });
+        const data = new FormData();
+        const file = selectedFile.type
+            ? selectedFile
+            : new File([selectedFile], selectedFile.name, { type: mimeType(selectedFile) });
+        data.append("File", file);
+        data.append("Name", name.trim());
+        const result = await apiRequestResult<ApiPublicFile>(
+            apiEndpoints.publicFiles,
+            data,
+            "POST",
+            navigate
+        );
+        if (!result.data)
+            notifyFeedback({
+                tone: "error",
+                message: result.error?.message ?? "Nie udało się przesłać pliku.",
+            });
+        else {
+            notifyFeedback({ tone: "success", message: `Dodano plik ${result.data.name}.` });
+            setSelectedFile(null);
+            setName("");
             pickerRef.current?.refresh();
         }
         setUploading(false);
     };
-
     const deleteFile = async (file: ManagedFile) => {
-        if (!window.confirm(`Czy na pewno chcesz usunąć obraz „${file.title}”?`)) return;
-        notifyFeedback(null);
+        if (
+            busy ||
+            !window.confirm(
+                `Czy na pewno chcesz usunąć plik „${file.title}”? Odnośniki do tego pliku przestaną działać.`
+            )
+        )
+            return;
         setDeletingId(file.id);
-        const { status } = await apiRequestResult(
+        const result = await apiRequestResult(
             `${apiEndpoints.publicFiles}/${file.id}`,
             null,
             "DELETE",
             navigate
         );
-        if (status !== 200 && status !== 204) {
-            notifyFeedback({ tone: "error", message: "Nie udało się usunąć obrazu." });
-        } else {
-            notifyFeedback({ tone: "success", message: `Usunięto obraz ${file.title}.` });
+        if (result.status !== 200 && result.status !== 204)
+            notifyFeedback({
+                tone: "error",
+                message: result.error?.message ?? "Nie udało się usunąć pliku.",
+            });
+        else {
+            notifyFeedback({ tone: "success", message: `Usunięto plik ${file.title}.` });
             pickerRef.current?.refresh();
         }
         setDeletingId(null);
     };
-
     return (
         <div className="min-h-screen bg-canvas text-ink-heading">
             <AdminHeader navigate={navigate} />
@@ -68,42 +113,81 @@ const ImageHandlingScreen = () => {
                     <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
                         Materiały
                     </p>
-                    <h1 className="mt-1 text-3xl font-bold tracking-tight">Biblioteka zdjęć</h1>
+                    <h1 className="mt-1 text-3xl font-bold tracking-tight">Biblioteka plików</h1>
                     <p className="mt-2 max-w-3xl text-sm text-ink-secondary">
-                        Dodawaj obrazy używane we wpisach, historii, regulaminie i pozostałych
-                        treściach.
+                        Przechowuj obrazy i dokumenty PDF używane w treściach konkursu.
                     </p>
                 </header>
-
                 <section className="rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6">
-                    <h2 className="text-xl font-semibold">Dodaj obraz</h2>
+                    <h2 className="text-xl font-semibold">Dodaj plik</h2>
                     <p className="mb-5 mt-1 text-sm text-ink-muted">
-                        Plik zostanie zapisany w publicznej bibliotece obrazów.
+                        Pliki w tej bibliotece są publiczne. Dokumenty zgód RODO przesyłaj w panelu
+                        zgód.
                     </p>
-                    <FileUploader
-                        accept="image/jpeg,image/png,image/webp"
-                        label="Kliknij lub przeciągnij obraz"
-                        hint="JPG, PNG, WebP · maksymalnie 10 MB"
-                        disabled={uploading}
-                        validateFile={validateImage}
-                        onValidationError={(message) => notifyFeedback({ tone: "error", message })}
-                        onFileSelect={addFile}
-                    />
+                    <form onSubmit={(event) => void addFile(event)} className="space-y-4">
+                        <FileUploader
+                            accept="image/jpeg,image/png,image/webp,application/pdf"
+                            label="Kliknij lub przeciągnij obraz albo PDF"
+                            hint="JPG, PNG, WebP, PDF · maksymalnie 10 MB"
+                            disabled={busy}
+                            validateFile={validateFile}
+                            onValidationError={(message) =>
+                                notifyFeedback({ tone: "error", message })
+                            }
+                            onFileSelect={(file) => {
+                                setSelectedFile(file);
+                                setName(file.name.slice(0, 100));
+                            }}
+                        />
+                        {selectedFile && (
+                            <p className="break-words text-sm text-ink-secondary [overflow-wrap:anywhere]">
+                                Wybrany plik: {selectedFile.name} ·{" "}
+                                {(selectedFile.size / 1024 / 1024).toLocaleString("pl", {
+                                    maximumFractionDigits: 2,
+                                })}{" "}
+                                MB
+                            </p>
+                        )}
+                        <label className="block text-sm font-medium text-ink">
+                            Nazwa w bibliotece (wymagana)
+                            <input
+                                value={name}
+                                onChange={(event) => setName(event.target.value)}
+                                maxLength={100}
+                                required
+                                disabled={busy}
+                                className="mt-1.5 w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-ink outline-none focus:ring-2 focus:ring-brand-focus"
+                            />
+                        </label>
+                        <div className="flex flex-wrap gap-3">
+                            <Button
+                                type="submit"
+                                text={uploading ? "Przesyłanie…" : "Dodaj plik"}
+                                disabled={busy || !selectedFile || !name.trim()}
+                            />
+                            {selectedFile && (
+                                <Button
+                                    text="Anuluj wybór"
+                                    disabled={busy}
+                                    onClick={() => {
+                                        setSelectedFile(null);
+                                        setName("");
+                                    }}
+                                    className="bg-surface-muted text-ink hover:bg-surface-subtle"
+                                />
+                            )}
+                        </div>
+                    </form>
                 </section>
-
-                <section className="mt-8" aria-labelledby="images-heading">
-                    <div className="mb-4">
-                        <h2 id="images-heading" className="text-xl font-semibold">
-                            Przesłane obrazy
-                        </h2>
-                        <p className="mt-1 text-sm text-ink-muted">
-                            Użyj czerwonego przycisku na miniaturze, aby usunąć obraz.
-                        </p>
-                    </div>
+                <section className="mt-8" aria-labelledby="files-heading">
+                    <h2 id="files-heading" className="mb-4 text-xl font-semibold">
+                        Przesłane pliki
+                    </h2>
                     <ImagePicker
                         ref={pickerRef}
                         navigate={navigate}
                         mode="manage"
+                        disabled={uploading}
                         busyId={deletingId}
                         onSelect={deleteFile}
                     />
@@ -112,5 +196,4 @@ const ImageHandlingScreen = () => {
         </div>
     );
 };
-
 export default ImageHandlingScreen;

@@ -29,7 +29,10 @@ const MarkdownEditor = ({ initialValue = "", disabled = false, onChange }: Markd
         if (!editor) return;
         const cursor = editor.codemirror.getCursor();
         const alt = file.title.replace(/[[\]]/g, "").trim() || "Obraz";
-        editor.codemirror.replaceRange(`![${alt}](${file.filePath})`, cursor);
+        editor.codemirror.replaceRange(
+            `${file.type === ".pdf" ? "" : "!"}[${alt}](${file.filePath})`,
+            cursor
+        );
         editor.codemirror.focus();
         setShowPicker(false);
     };
@@ -61,7 +64,7 @@ const MarkdownEditor = ({ initialValue = "", disabled = false, onChange }: Markd
                         setShowPicker(true);
                     },
                     className: "fa fa-picture-o",
-                    title: "Wstaw obraz z serwera",
+                    title: "Wstaw obraz lub link do PDF z biblioteki",
                 },
                 "|",
                 "preview",
@@ -107,10 +110,10 @@ const MarkdownEditor = ({ initialValue = "", disabled = false, onChange }: Markd
             <Modal
                 isOpen={showPicker}
                 onClose={() => setShowPicker(false)}
-                title="Wybierz obraz"
+                title="Wybierz obraz lub dokument PDF"
                 maxWidth="xl"
             >
-                <ImagePicker onSelect={handleImageSelect} />
+                <ImagePicker onSelect={handleImageSelect} allowDocuments />
             </Modal>
         </div>
     );

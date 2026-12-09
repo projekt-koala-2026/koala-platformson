@@ -31,7 +31,7 @@ const editorLinks: NavigationLink[] = [
     { label: "Sponsorzy", path: "/admin/sponsors" },
     { label: "Koalicjanci", path: "/admin/koalicjants" },
     { label: "Poprzednie zadania", path: "/admin/problems", separatorBefore: true },
-    { label: "Biblioteka zdjęć", path: "/admin/images" },
+    { label: "Biblioteka plików", path: "/admin/images" },
 ];
 
 const administratorLinks: NavigationLink[] = [

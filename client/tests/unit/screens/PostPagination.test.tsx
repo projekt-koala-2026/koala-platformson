@@ -59,13 +59,13 @@ it("wymaga osobnej nazwy roboczej i zapisuje niezależny tytuł publiczny", asyn
     fireEvent.change(screen.getByRole("textbox", { name: "Treść Markdown" }), {
         target: { value: "Treść wpisu" },
     });
-    await user.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
+    await user.click(screen.getByRole("button", { name: "Zapisz jako ukryty" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Podaj nazwę roboczą");
     expect(payload).toBeUndefined();
     fireEvent.change(screen.getByRole("textbox", { name: /Nazwa robocza/ }), {
         target: { value: "Termin zgłoszeń" },
     });
-    await user.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
+    await user.click(screen.getByRole("button", { name: "Zapisz jako ukryty" }));
     await waitFor(() => expect(payload).toBeDefined());
     expect(payload!.name).toBe("Termin zgłoszeń");
     expect(JSON.parse(payload!.contentJson).title_pl).toBe(title);

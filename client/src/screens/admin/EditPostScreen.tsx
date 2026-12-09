@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { FaEdit, FaSave, FaTrash } from "react-icons/fa";
+import { FaCopy, FaEdit, FaEye, FaEyeSlash, FaSave, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import MarkdownEditor from "../../components/MarkdownEditor";
 import MarkdownRenderer from "../../components/MarkdownRenderer";
 import Modal from "../../components/Modal";
+import Pagination from "../../components/Pagination";
 import RecordDates from "../../components/RecordDates";
 import { useFeedbackState } from "../../hooks/useFeedbackState";
 import type { ApiEdition, ApiPost, Edition, Post } from "../../types/models";
@@ -43,17 +44,21 @@ const EditPostScreen = () => {
     const [postsSearch, setPostsSearch] = useState("");
     const [postNames, setPostNames] = useState<Record<string, string>>({});
     const [postVersions, setPostVersions] = useState<Record<string, number>>({});
+    const [rawPosts, setRawPosts] = useState<Record<string, ApiPost>>({});
     const [editions, setEditions] = useState<Edition[]>([]);
     const [form, setForm] = useState(emptyForm);
     const [editForm, setEditForm] = useState(emptyForm);
     const [initialEditForm, setInitialEditForm] = useState(emptyForm);
     const [editingPostId, setEditingPostId] = useState<string | null>(null);
+    const [copying, setCopying] = useState(false);
     const [editorRevision, setEditorRevision] = useState(0);
     const [sidePanel, setSidePanel] = useState<SidePanel>("preview");
     const [expandedPosts, setExpandedPosts] = useState<Set<string>>(() => new Set());
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [deletingId, setDeletingId] = useState<string | null>(null);
+    const [visibilityId, setVisibilityId] = useState<string | null>(null);
+    const busy = saving || deletingId !== null || visibilityId !== null;
     const [feedback, setFeedback, notifyFeedback] = useFeedbackState<Feedback>(null, "error");
 
     useEffect(() => {
@@ -123,6 +128,7 @@ const EditPostScreen = () => {
                 setPostVersions(
                     Object.fromEntries(result.data.map((post) => [post.id, post.version]))
                 );
+                setRawPosts(Object.fromEntries(result.data.map((post) => [post.id, post])));
                 setExpandedPosts(new Set());
             } else setPosts([]);
             setPostsError(!result.data);
@@ -147,6 +153,8 @@ const EditPostScreen = () => {
     };
 
     const startEditing = (post: Post) => {
+        if (busy) return;
+        setCopying(false);
         const value = {
             name: postNames[post.id] ?? post.title,
             title: post.title,
@@ -159,8 +167,21 @@ const EditPostScreen = () => {
         setEditingPostId(post.id);
         notifyFeedback(null);
     };
+    const startCopying = (post: Post) => {
+        if (busy) return;
+        const value = {
+            ...emptyForm,
+            markdownBody: post.markdownBody,
+            editionId: pickDefaultEdition(editions),
+        };
+        setCopying(true);
+        setEditForm(value);
+        setInitialEditForm(value);
+        setEditingPostId(post.id);
+        notifyFeedback(null);
+    };
     const closeEditing = () => {
-        if (saving) return;
+        if (busy) return;
         if (
             JSON.stringify(editForm) !== JSON.stringify(initialEditForm) &&
             !window.confirm("Porzucić niezapisane zmiany?")
@@ -170,9 +191,10 @@ const EditPostScreen = () => {
         notifyFeedback(null);
     };
 
-    const savePost = async (markdownBody: string, editing = false) => {
+    const savePost = async (markdownBody: string, editing = false, publish?: boolean) => {
+        if (busy) return;
         const value = editing ? editForm : form;
-        const postId = editing ? editingPostId : null;
+        const postId = editing && !copying ? editingPostId : null;
         const title = value.title.trim();
         if (title.length < 3 || title.length > 200) {
             notifyFeedback({ tone: "error", message: "Tytuł musi mieć od 3 do 200 znaków." });
@@ -204,13 +226,21 @@ const EditPostScreen = () => {
             });
             return;
         }
+        const isVisible = publish ?? value.isVisible;
+        if (isVisible && edition.state === "INACTIVE") {
+            notifyFeedback({
+                tone: "error",
+                message: "W nieaktywnej edycji można zapisać tylko ukryty wpis.",
+            });
+            return;
+        }
         setSaving(true);
         notifyFeedback(null);
         const payload = {
             name,
             contentJson: JSON.stringify({ version: "1", title_pl: title, body_pl: markdownBody }),
             editionId: value.editionId,
-            isVisible: edition.state === "INACTIVE" ? false : value.isVisible,
+            isVisible,
             ...(postId ? { version: postVersions[postId] ?? 0 } : {}),
         };
         const endpoint = postId ? `${POSTS_ENDPOINT}/${postId}` : POSTS_ENDPOINT;
@@ -235,6 +265,7 @@ const EditPostScreen = () => {
         const adapted = adaptPost(data);
         setPostNames((current) => ({ ...current, [data.id]: data.name }));
         setPostVersions((current) => ({ ...current, [data.id]: data.version }));
+        setRawPosts((current) => ({ ...current, [data.id]: data }));
         setPosts((current) =>
             postId
                 ? current.map((post) => (post.id === postId ? adapted : post))
@@ -242,7 +273,11 @@ const EditPostScreen = () => {
         );
         notifyFeedback({
             tone: "success",
-            message: postId ? "Zmiany zostały zapisane." : "Wpis został utworzony.",
+            message: postId
+                ? "Zmiany zostały zapisane."
+                : isVisible
+                  ? "Wpis został utworzony i opublikowany."
+                  : "Wpis został zapisany jako ukryty.",
         });
         if (editing) setEditingPostId(null);
         else resetForm();
@@ -251,6 +286,7 @@ const EditPostScreen = () => {
     };
 
     const deletePost = async (post: Post) => {
+        if (busy) return;
         if (!window.confirm(`Czy na pewno chcesz usunąć wpis „${post.title}”?`)) return;
         setDeletingId(post.id);
         notifyFeedback(null);
@@ -266,8 +302,55 @@ const EditPostScreen = () => {
             setPosts((current) => current.filter((item) => item.id !== post.id));
             if (editingPostId === post.id) resetForm();
             notifyFeedback({ tone: "success", message: "Wpis został usunięty." });
+            refreshPosts();
         }
         setDeletingId(null);
+    };
+
+    const changeVisibility = async (post: Post) => {
+        if (busy) return;
+        const source = rawPosts[post.id];
+        const edition = editions.find((item) => item.id === post.editionId);
+        if (!source || !edition) {
+            notifyFeedback({
+                tone: "error",
+                message: "Odśwież listę przed zmianą widoczności wpisu.",
+            });
+            return;
+        }
+        if (!post.isVisible && edition.state === "INACTIVE") return;
+        setVisibilityId(post.id);
+        const { data, error } = await apiRequestResult<ApiPost>(
+            `${POSTS_ENDPOINT}/${post.id}`,
+            {
+                name: source.name,
+                editionId: source.editionId,
+                contentJson: source.contentJson,
+                isVisible: !source.isVisible,
+                version: source.version,
+            },
+            "PUT",
+            navigate
+        );
+        if (data) {
+            setPosts((current) =>
+                current.map((item) => (item.id === data.id ? adaptPost(data) : item))
+            );
+            setRawPosts((current) => ({ ...current, [data.id]: data }));
+            setPostVersions((current) => ({ ...current, [data.id]: data.version }));
+            notifyFeedback({
+                tone: "success",
+                message: data.isVisible ? "Wpis został opublikowany." : "Wpis został ukryty.",
+            });
+        } else {
+            notifyFeedback({
+                tone: "error",
+                message: error?.message ?? "Nie udało się zmienić widoczności wpisu.",
+            });
+            // In particular, refresh a stale version without retrying the update automatically.
+            refreshPosts();
+        }
+        setVisibilityId(null);
     };
 
     const editionTitle = (editionId: string) =>
@@ -286,7 +369,7 @@ const EditPostScreen = () => {
         onChange: React.Dispatch<React.SetStateAction<typeof emptyForm>>,
         sourceId: string | null
     ) => (
-        <fieldset disabled={saving} className="min-w-0">
+        <fieldset disabled={busy} className="min-w-0">
             <div className="space-y-5">
                 <label className="block text-sm font-medium text-ink">
                     Nazwa robocza *
@@ -357,35 +440,15 @@ const EditPostScreen = () => {
                             ))}
                     </select>
                 </label>
-                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-canvas p-4">
-                    <input
-                        type="checkbox"
-                        checked={
-                            editions.find((edition) => edition.id === value.editionId)?.state !==
-                                "INACTIVE" && value.isVisible
-                        }
-                        disabled={
-                            editions.find((edition) => edition.id === value.editionId)?.state ===
-                            "INACTIVE"
-                        }
-                        onChange={(event) =>
-                            onChange((current) => ({
-                                ...current,
-                                isVisible: event.target.checked,
-                            }))
-                        }
-                        className="mt-0.5 h-4 w-4 rounded border-line-strong text-brand-text focus:ring-brand-focus"
-                    />
-                    <span>
-                        <span className="block text-sm font-medium text-ink">
-                            Widoczny na stronie publicznej
-                        </span>
-                        <span className="mt-1 block text-xs leading-5 text-ink-muted">
-                            Dla nieaktywnej edycji wpis pozostaje ukryty. W pozostałych przypadkach
-                            możesz zmienić jego widoczność.
-                        </span>
-                    </span>
-                </label>
+                <p className="rounded-xl border border-line bg-canvas p-4 text-sm text-ink-secondary">
+                    {editions.find((item) => item.id === value.editionId)?.state === "INACTIVE"
+                        ? "Edycja nieaktywna — wpis pozostanie ukryty."
+                        : copying
+                          ? "Możesz zapisać kopię jako ukrytą lub od razu ją opublikować."
+                          : value.isVisible
+                            ? "Wpis jest opublikowany. Zapisanie zmian zachowa jego widoczność."
+                            : "Wpis jest ukryty. Możesz go opublikować z listy wpisów."}
+                </p>
                 <div>
                     <span className="mb-2 block text-sm font-medium text-ink">
                         Treść wpisu (wymagana)
@@ -396,7 +459,7 @@ const EditPostScreen = () => {
                         onChange={(markdownBody) =>
                             onChange((current) => ({ ...current, markdownBody }))
                         }
-                        disabled={saving}
+                        disabled={busy}
                     />
                 </div>
             </div>
@@ -443,7 +506,7 @@ const EditPostScreen = () => {
                                 </div>
                             </div>
 
-                            <div className="space-y-5">
+                            <fieldset disabled={busy} className="min-w-0 space-y-5">
                                 <label className="block text-sm font-medium text-ink">
                                     Nazwa robocza *
                                     <input
@@ -494,45 +557,51 @@ const EditPostScreen = () => {
                                         className="app-select mt-2 w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 shadow-sm outline-none transition focus:border-brand-focus focus:ring-2 focus:ring-brand-muted"
                                     >
                                         <option value="">Wybierz edycję konkursu</option>
-                                        {editions.map((edition) => (
-                                            <option key={edition.id} value={edition.id}>
-                                                {edition.title}
-                                            </option>
-                                        ))}
+                                        {editions
+                                            .filter((edition) => edition.state !== "CLOSED")
+                                            .map((edition) => (
+                                                <option key={edition.id} value={edition.id}>
+                                                    {edition.title}
+                                                </option>
+                                            ))}
                                     </select>
                                 </label>
-                                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-canvas p-4">
-                                    <input
-                                        type="checkbox"
-                                        checked={form.isVisible}
-                                        onChange={(event) =>
-                                            setForm((current) => ({
-                                                ...current,
-                                                isVisible: event.target.checked,
-                                            }))
-                                        }
-                                        className="mt-0.5 h-4 w-4 rounded border-line-strong text-brand-text focus:ring-brand-focus"
-                                    />
-                                    <span>
-                                        <span className="block text-sm font-medium text-ink">
-                                            Widoczny na stronie publicznej
-                                        </span>
-                                        <span className="mt-1 block text-xs leading-5 text-ink-muted">
-                                            Wyłącz, aby zachować wpis jako ukryty szkic.
-                                        </span>
-                                    </span>
-                                </label>
+                                <p className="text-sm text-ink-secondary">
+                                    {editions.find((item) => item.id === form.editionId)?.state ===
+                                    "INACTIVE"
+                                        ? "Edycja nieaktywna — możesz przygotować ukryty wpis przed jej rozpoczęciem."
+                                        : "Zapisz wpis jako ukryty lub opublikuj go od razu."}
+                                </p>
                                 <div>
                                     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
                                         <span className="mb-2 block text-sm font-medium text-ink">
                                             Treść wpisu (wymagana)
                                         </span>
-                                        <Button
-                                            text={saving ? "Zapisywanie…" : "Zapisz zmiany"}
-                                            icon={<FaSave />}
-                                            onClick={() => void savePost(form.markdownBody)}
-                                            disabled={saving}
-                                        />
+                                        <div className="flex flex-wrap gap-2">
+                                            <Button
+                                                text={
+                                                    saving ? "Zapisywanie…" : "Zapisz jako ukryty"
+                                                }
+                                                icon={<FaSave />}
+                                                onClick={() =>
+                                                    void savePost(form.markdownBody, false, false)
+                                                }
+                                                disabled={busy || !form.editionId}
+                                            />
+                                            <Button
+                                                text="Opublikuj"
+                                                icon={<FaEye />}
+                                                onClick={() =>
+                                                    void savePost(form.markdownBody, false, true)
+                                                }
+                                                disabled={
+                                                    busy ||
+                                                    editions.find(
+                                                        (item) => item.id === form.editionId
+                                                    )?.state !== "ACTIVE"
+                                                }
+                                            />
+                                        </div>
                                     </div>
                                     <MarkdownEditor
                                         key={`${editingPostId ?? "new"}-${editorRevision}`}
@@ -540,10 +609,10 @@ const EditPostScreen = () => {
                                         onChange={(markdownBody) =>
                                             setForm((current) => ({ ...current, markdownBody }))
                                         }
-                                        disabled={saving}
+                                        disabled={busy}
                                     />
                                 </div>
-                            </div>
+                            </fieldset>
                         </section>
 
                         <section className="min-h-0 min-w-0 desktop:sticky desktop:top-24 desktop:flex desktop:max-h-[calc(100dvh-8rem)] desktop:flex-col desktop:overflow-hidden">
@@ -629,7 +698,7 @@ const EditPostScreen = () => {
                                             key={post.id}
                                             className="rounded-2xl border border-line bg-surface p-5 shadow-sm"
                                         >
-                                            <div className="flex items-start justify-between gap-4">
+                                            <div className="flex flex-col items-start justify-between gap-4 sm:flex-row">
                                                 <div className="min-w-0">
                                                     <p className="text-xs font-semibold uppercase tracking-wide text-brand-text">
                                                         {editionTitle(post.editionId)}
@@ -651,35 +720,76 @@ const EditPostScreen = () => {
                                                         className="mt-1"
                                                     />
                                                 </div>
-                                                <div className="flex shrink-0 gap-2">
+                                                <div className="flex shrink-0 flex-wrap gap-2">
                                                     <Button
-                                                        text={
-                                                            <>
-                                                                <FaEdit />
-                                                                <span className="sr-only">
-                                                                    Edytuj
-                                                                </span>
-                                                            </>
-                                                        }
+                                                        text="Edytuj"
+                                                        icon={<FaEdit />}
+                                                        disabled={busy}
                                                         onClick={() => startEditing(post)}
                                                         className="px-3"
                                                     />
                                                     {isAdminUser && (
                                                         <Button
-                                                            text={
-                                                                <>
-                                                                    <FaTrash />
-                                                                    <span className="sr-only">
-                                                                        Usuń
-                                                                    </span>
-                                                                </>
-                                                            }
-                                                            disabled={deletingId === post.id}
+                                                            text="Usuń"
+                                                            icon={<FaTrash />}
+                                                            disabled={busy}
                                                             onClick={() => void deletePost(post)}
                                                             className="bg-danger px-3 hover:bg-danger-hover"
                                                         />
                                                     )}
                                                 </div>
+                                            </div>
+                                            <div className="mt-3 flex flex-wrap gap-2">
+                                                <Button
+                                                    text={
+                                                        visibilityId === post.id
+                                                            ? "Zapisywanie…"
+                                                            : post.isVisible
+                                                              ? "Ukryj"
+                                                              : "Opublikuj"
+                                                    }
+                                                    icon={
+                                                        post.isVisible ? <FaEyeSlash /> : <FaEye />
+                                                    }
+                                                    disabled={
+                                                        busy ||
+                                                        postsLoading ||
+                                                        !editions.some(
+                                                            (item) => item.id === post.editionId
+                                                        ) ||
+                                                        (!post.isVisible &&
+                                                            editions.find(
+                                                                (item) => item.id === post.editionId
+                                                            )?.state === "INACTIVE")
+                                                    }
+                                                    title={
+                                                        !post.isVisible &&
+                                                        editions.find(
+                                                            (item) => item.id === post.editionId
+                                                        )?.state === "INACTIVE"
+                                                            ? "Publikacja będzie dostępna po rozpoczęciu edycji."
+                                                            : undefined
+                                                    }
+                                                    onClick={() => void changeVisibility(post)}
+                                                />
+                                                <Button
+                                                    text="Utwórz kopię"
+                                                    icon={<FaCopy />}
+                                                    disabled={
+                                                        busy ||
+                                                        !editions.some(
+                                                            (item) => item.state !== "CLOSED"
+                                                        )
+                                                    }
+                                                    onClick={() => startCopying(post)}
+                                                    title={
+                                                        !editions.some(
+                                                            (item) => item.state !== "CLOSED"
+                                                        )
+                                                            ? "Do utworzenia kopii potrzebna jest aktywna lub nieaktywna edycja."
+                                                            : undefined
+                                                    }
+                                                />
                                             </div>
                                             <div className="mt-4 border-t border-line-subtle pt-4 text-sm">
                                                 <div
@@ -717,37 +827,16 @@ const EditPostScreen = () => {
                                 </div>
                             )}
                             {sidePanel === "posts" && (
-                                <nav
-                                    aria-label="Strony wpisów"
-                                    className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-3"
-                                >
-                                    <Button
-                                        text="Poprzednia"
-                                        disabled={
-                                            postsLoading ||
-                                            saving ||
-                                            deletingId !== null ||
-                                            postsPage === 0
-                                        }
-                                        onClick={() => refreshPosts(postsPage - 1)}
-                                    />
-                                    <p aria-live="polite" className="text-sm text-ink-secondary">
-                                        Strona {postsPage + 1} z{" "}
-                                        {Math.max(1, Math.ceil(postsTotal / POSTS_PAGE_SIZE))} ·{" "}
-                                        {postsTotal} wpisów
-                                    </p>
-                                    <Button
-                                        text="Następna"
-                                        disabled={
-                                            postsLoading ||
-                                            saving ||
-                                            deletingId !== null ||
-                                            postsError ||
-                                            (postsPage + 1) * POSTS_PAGE_SIZE >= postsTotal
-                                        }
-                                        onClick={() => refreshPosts(postsPage + 1)}
-                                    />
-                                </nav>
+                                <Pagination
+                                    label="Strony wpisów"
+                                    page={postsPage}
+                                    pageSize={POSTS_PAGE_SIZE}
+                                    total={postsTotal}
+                                    onPage={refreshPosts}
+                                    disabled={postsLoading || busy || postsError}
+                                    summary={<>{postsTotal} wpisów</>}
+                                    className="mt-4 shrink-0"
+                                />
                             )}
                         </section>
                     </div>
@@ -756,23 +845,47 @@ const EditPostScreen = () => {
             <Modal
                 isOpen={editingPostId !== null}
                 onClose={closeEditing}
-                title="Edytuj wpis"
+                title={copying ? "Utwórz kopię wpisu" : "Edytuj wpis"}
                 maxWidth="xl"
                 footer={
-                    <div className="flex justify-end gap-3">
+                    <div className="flex flex-wrap justify-end gap-3">
                         <button
                             type="button"
-                            disabled={saving}
+                            disabled={busy}
                             onClick={closeEditing}
                             className="rounded-xl px-4 py-2 text-ink-secondary hover:bg-surface-muted disabled:opacity-50"
                         >
                             Anuluj
                         </button>
                         <Button
-                            text={saving ? "Zapisywanie…" : "Zapisz zmiany"}
-                            disabled={saving}
-                            onClick={() => void savePost(editForm.markdownBody, true)}
+                            text={
+                                saving
+                                    ? "Zapisywanie…"
+                                    : copying
+                                      ? "Zapisz kopię jako ukrytą"
+                                      : "Zapisz zmiany"
+                            }
+                            disabled={busy || (copying && !editForm.editionId)}
+                            onClick={() =>
+                                void savePost(
+                                    editForm.markdownBody,
+                                    true,
+                                    copying ? false : undefined
+                                )
+                            }
                         />
+                        {copying && (
+                            <Button
+                                text="Opublikuj kopię"
+                                icon={<FaEye />}
+                                disabled={
+                                    busy ||
+                                    editions.find((item) => item.id === editForm.editionId)
+                                        ?.state !== "ACTIVE"
+                                }
+                                onClick={() => void savePost(editForm.markdownBody, true, true)}
+                            />
+                        )}
                     </div>
                 }
             >
@@ -781,7 +894,13 @@ const EditPostScreen = () => {
                         {feedback.message}
                     </p>
                 )}
-                {renderFields(editForm, setEditForm, editingPostId)}
+                {copying && (
+                    <p className="mb-4 text-sm text-ink-secondary">
+                        Treść została skopiowana. Nadaj kopii nową nazwę roboczą i tytuł, sprawdź
+                        edycję i wprowadź potrzebne poprawki. Oryginał pozostanie bez zmian.
+                    </p>
+                )}
+                {renderFields(editForm, setEditForm, copying ? null : editingPostId)}
             </Modal>
         </div>
     );

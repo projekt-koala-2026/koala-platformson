@@ -370,6 +370,7 @@ export interface Koalicjant {
     updatedAt: string;
 }
 export interface ManagedFile {
+    type?: string;
     id: string;
     title: string;
     filePath: string;
