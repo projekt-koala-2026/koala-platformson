@@ -23,6 +23,7 @@ import {
     uploadFile,
 } from "../../utils/apiFetcher";
 import { isAdmin, isEditor } from "../../utils/authService";
+import { containsEmoji, EMOJI_NAME_ERROR } from "../../utils/textValidation";
 
 const MAX_PDF_SIZE = 10 * 1024 * 1024;
 
@@ -127,6 +128,7 @@ const EditProblemsScreen = () => {
     const addEntry = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         const subpoint = titleInputValue.trim();
+        if (containsEmoji(subpoint)) { setFeedback({ tone: "error", message: EMOJI_NAME_ERROR }); return; }
         if (!selectedEditionId) {
             notifyFeedback({ tone: "error", message: "Wybierz edycję konkursu." });
             return;

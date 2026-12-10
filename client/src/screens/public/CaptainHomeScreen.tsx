@@ -35,6 +35,7 @@ import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult, apiUrl } from "../../utils/apiFetcher";
 import { getStoredUserId, getUserRoles } from "../../utils/authService";
 import { rodoStatus, teamNameStatus } from "../../utils/teamStatus";
+import { containsEmoji, EMOJI_NAME_ERROR, isValidPersonName } from "../../utils/textValidation";
 
 const inputClass =
     "mt-1.5 w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink-heading outline-none transition focus:border-brand-focus focus:ring-2 focus:ring-brand-muted disabled:bg-surface-muted";
@@ -276,6 +277,11 @@ const CaptainHomeScreen = () => {
         event.preventDefault();
         if (team && !teamRegistrationOpen) return;
         const normalizedName = teamName.trim();
+        if (containsEmoji(normalizedName)) {
+            if (team) setFeedback({ tone: "error", message: EMOJI_NAME_ERROR });
+            else notifyCreateError(EMOJI_NAME_ERROR);
+            return;
+        }
         if (!normalizedName) {
             if (team) notifyFeedback({ tone: "error", message: "Podaj nazwę drużyny." });
             else notifyCreateError("Podaj nazwę drużyny.");
@@ -485,6 +491,23 @@ const CaptainHomeScreen = () => {
 
         if (membersToAdd.some((member) => !member.nameFirst || !member.nameLast)) {
             notifyMemberError("Uzupełnij imię i nazwisko każdej rozpoczętej osoby.");
+            return;
+        }
+        if (
+            membersToAdd.some(
+                (member) => containsEmoji(member.nameFirst) || containsEmoji(member.nameLast)
+            )
+        ) {
+            notifyMemberError(EMOJI_NAME_ERROR);
+            return;
+        }
+        if (
+            membersToAdd.some(
+                (member) =>
+                    !isValidPersonName(member.nameFirst) || !isValidPersonName(member.nameLast)
+            )
+        ) {
+            notifyMemberError("Imię i nazwisko mogą zawierać tylko litery, spacje i łączniki.");
             return;
         }
 

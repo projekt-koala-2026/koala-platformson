@@ -13,6 +13,7 @@ import type { ApiEdition, ApiSubedition, ApiTaskItem, ApiTaskPart } from "../../
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
 import { sortTaskParts } from "../../utils/taskPartOrder";
+import { containsEmoji, EMOJI_NAME_ERROR } from "../../utils/textValidation";
 
 type PartForm = {
     key: string;
@@ -220,6 +221,11 @@ export default function CompetitionTasksScreen() {
     const submit = async (event: FormEvent) => {
         event.preventDefault();
         if (busy || !mode || !seriesId || confirmSingle) return;
+        if (mode.type !== "delete-task" && mode.type !== "delete-part" &&
+            (containsEmoji(name) || parts.some((part) => containsEmoji(part.name)))) {
+            setError(EMOJI_NAME_ERROR);
+            return;
+        }
         const taskMode = mode.type === "create-task" || mode.type === "edit-task";
         const deleting = mode.type === "delete-task" || mode.type === "delete-part";
         if (taskMode && (!name.trim() || (!primary && !secondary))) {

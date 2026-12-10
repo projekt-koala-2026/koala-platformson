@@ -7,6 +7,7 @@ import { useLoading } from "../../contexts/LoadingContext";
 import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
 import { apiEndpoints } from "../../utils/apiEndpoints";
 import { apiRequestResult } from "../../utils/apiFetcher";
+import { containsEmoji, EMOJI_NAME_ERROR, isValidPersonName } from "../../utils/textValidation";
 
 const inputClass =
     "mt-2 w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink-heading shadow-sm outline-none transition focus:border-brand-focus focus:ring-2 focus:ring-brand-muted disabled:bg-surface-muted";
@@ -40,6 +41,14 @@ const CompleteRegistrationScreen = () => {
         event.preventDefault();
         if (!token || submitting) return;
         notifyError("");
+        if (containsEmoji(nameFirst) || containsEmoji(nameLast)) {
+            notifyError(EMOJI_NAME_ERROR);
+            return;
+        }
+        if (!isValidPersonName(nameFirst.trim()) || !isValidPersonName(nameLast.trim())) {
+            notifyError("Imię i nazwisko mogą zawierać tylko litery, spacje i łączniki.");
+            return;
+        }
         if (!isStrongPassword(password)) {
             notifyError(
                 "Hasło musi mieć co najmniej 8 znaków oraz zawierać małą i wielką literę, cyfrę i znak specjalny."

@@ -14,6 +14,7 @@ import { adaptEdition, adaptPost } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequest, apiRequestResult } from "../../utils/apiFetcher";
 import { isAdmin } from "../../utils/authService";
+import { containsEmoji, EMOJI_NAME_ERROR } from "../../utils/textValidation";
 
 const POSTS_ENDPOINT = apiEndpoints.posts;
 const POSTS_PAGE_SIZE = 10;
@@ -196,6 +197,10 @@ const EditPostScreen = () => {
         const value = editing ? editForm : form;
         const postId = editing && !copying ? editingPostId : null;
         const title = value.title.trim();
+        if (containsEmoji(title) || containsEmoji(value.name)) {
+            setFeedback({ tone: "error", message: EMOJI_NAME_ERROR });
+            return;
+        }
         if (title.length < 3 || title.length > 200) {
             notifyFeedback({ tone: "error", message: "Tytuł musi mieć od 3 do 200 znaków." });
             return;

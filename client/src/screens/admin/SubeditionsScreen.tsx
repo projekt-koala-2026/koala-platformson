@@ -13,6 +13,7 @@ import type { ApiEdition, ApiSubedition } from "../../types/models";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
 import { localTimeHint, parseLocalDateTime, toDateTimeLocal } from "../../utils/localDateTime";
+import { containsEmoji, EMOJI_NAME_ERROR } from "../../utils/textValidation";
 
 const inputClass =
     "mt-2 w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink-heading focus:border-brand-focus focus:outline-none focus:ring-2 focus:ring-brand-muted";
@@ -100,6 +101,10 @@ export default function SubeditionsScreen() {
             end = parseLocalDateTime(form.answerClose, editing?.answerClose);
         } catch (error) {
             notifyError((error as Error).message);
+            return;
+        }
+        if (containsEmoji(form.name)) {
+            setError(EMOJI_NAME_ERROR);
             return;
         }
         if (

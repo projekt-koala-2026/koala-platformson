@@ -12,6 +12,7 @@ import type { ApiSchool, School } from "../../types/models";
 import { adaptSchool } from "../../utils/apiAdapters";
 import { apiEndpoints } from "../../utils/apiEndpoints";
 import { apiFormRequest, apiRequestResult } from "../../utils/apiFetcher";
+import { containsEmoji, EMOJI_NAME_ERROR } from "../../utils/textValidation";
 
 const SCHOOLS_PAGE_SIZE = 500;
 const MAX_SCHOOL_PAGES = 200;
@@ -239,6 +240,10 @@ const isValidSchool = (form: SchoolForm) => {
     );
 };
 
+const schoolHasEmoji = (form: SchoolForm) =>
+    [form.name, form.nameShort, form.state, form.city, form.type, form.road, form.building, form.email]
+        .some(containsEmoji);
+
 const AdminSchoolsScreen = () => {
     const navigate = useNavigate();
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -376,6 +381,10 @@ const AdminSchoolsScreen = () => {
     const handleCreateSchool = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         notifyFeedback(null);
+        if (schoolHasEmoji(newSchool)) {
+            setError(EMOJI_NAME_ERROR);
+            return;
+        }
         if (!isValidSchool(newSchool)) {
             setError("Uzupełnij wymagane dane. RSPO musi być dodatnią liczbą całkowitą.");
             return;
@@ -413,6 +422,10 @@ const AdminSchoolsScreen = () => {
 
     const handleUpdateSchool = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
+        if (schoolHasEmoji(editSchool)) {
+            setError(EMOJI_NAME_ERROR);
+            return;
+        }
         if (!selectedSchool?.id || !isValidSchool(editSchool)) {
             setError("Uzupełnij wymagane dane. RSPO musi być dodatnią liczbą całkowitą.");
             return;

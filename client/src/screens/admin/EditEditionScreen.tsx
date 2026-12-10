@@ -12,6 +12,7 @@ import { adaptEdition } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
 import { localTimeHint, parseLocalDateTime, toDateTimeLocal } from "../../utils/localDateTime";
+import { containsEmoji, EMOJI_NAME_ERROR } from "../../utils/textValidation";
 
 const EDITIONS_ENDPOINT = apiEndpoints.editions;
 
@@ -117,6 +118,10 @@ const EditEditionScreen = () => {
             registerClose = parseLocalDateTime(form.teamRegisterClose, editingEdition?.endDate);
         } catch (error) {
             notifyModalError((error as Error).message);
+            return;
+        }
+        if (containsEmoji(title)) {
+            notifyModalError(EMOJI_NAME_ERROR);
             return;
         }
         if (!title || title.length > 200) {

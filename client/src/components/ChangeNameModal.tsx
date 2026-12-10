@@ -5,6 +5,7 @@ import type { User } from "../types/models";
 import { apiEndpoints } from "../utils/apiEndpoints";
 import { apiRequestResult } from "../utils/apiFetcher";
 import { getStoredUserId } from "../utils/authService";
+import { containsEmoji, EMOJI_NAME_ERROR, isValidPersonName } from "../utils/textValidation";
 import Button from "./Button";
 import Modal from "./Modal";
 
@@ -67,6 +68,11 @@ const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
         const id = getStoredUserId();
         const first = nameFirst.trim();
         const last = nameLast.trim();
+        if (containsEmoji(first) || containsEmoji(last)) { setError(EMOJI_NAME_ERROR); return; }
+        if (!isValidPersonName(first) || !isValidPersonName(last)) {
+            setError("Imię i nazwisko mogą zawierać tylko litery, spacje i łączniki.");
+            return;
+        }
         if (!id) {
             notifyError("Sesja wygasła. Zaloguj się ponownie.");
             return;
