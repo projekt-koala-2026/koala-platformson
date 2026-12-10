@@ -19,10 +19,10 @@ namespace koala.src.Modules.Cms.Controllers
         }
 
         [Authorize]
-        [HttpPost("{id}")]
-        public async Task<IActionResult> AddKoalicjant([FromRoute] Guid id, [FromBody] UpsertKoalicjantRequestDto requestDto)
+        [HttpPost]
+        public async Task<IActionResult> AddKoalicjant([FromBody] UpsertKoalicjantRequestDto requestDto)
         {
-            var responseData = await _koalicjantService.AddKoalicjantAsync(User, id, requestDto);
+            var responseData = await _koalicjantService.AddKoalicjantAsync(User, requestDto);
             return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<KoalicjantDto>(true, DateTime.UtcNow, null, null, responseData));
         }
 
@@ -32,6 +32,14 @@ namespace koala.src.Modules.Cms.Controllers
         {
             var responseData = await _koalicjantService.UpdateKoalicjantAsync(User, id, requestDto);
             return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<KoalicjantDto>(true, DateTime.UtcNow, null, null, responseData));
+        }
+
+        [Authorize]
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> DeleteKoalicjant([FromRoute] Guid id)
+        {
+            await _koalicjantService.DeleteKoalicjantAsync(User, id);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<object>(true, DateTime.UtcNow, null, null, null));
         }
 
         [AllowAnonymous]

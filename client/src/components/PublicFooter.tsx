@@ -41,11 +41,11 @@ const PublicFooter = () => {
                                 <section
                                     key={type}
                                     aria-labelledby={headingId}
-                                    className={`min-w-0 rounded-lg border px-2.5 py-1.5 ${prominent ? "border-brand-border bg-brand-soft" : "border-transparent"}`}
+                                    className="min-w-0 px-2.5 py-1.5"
                                 >
                                     <h2
                                         id={headingId}
-                                        className={`text-center text-xs font-semibold uppercase leading-4 tracking-wide ${prominent ? "text-brand-text-strong" : "text-ink-muted"}`}
+                                        className={`text-center text-xs uppercase leading-4 tracking-wide ${prominent ? "font-bold text-ink-heading" : "font-semibold text-ink-muted"}`}
                                     >
                                         {title}
                                     </h2>
@@ -65,7 +65,7 @@ const PublicFooter = () => {
                                                             : undefined
                                                     }
                                                     title={sponsor.description || sponsor.name}
-                                                    className={`flex shrink-0 items-center justify-center overflow-hidden rounded-md p-1 transition hover:bg-surface-muted focus:outline-none focus:ring-2 focus:ring-inset focus:ring-brand-focus ${prominent ? "h-9 w-24 bg-surface sm:w-28" : "h-7 w-20 sm:w-24"}`}
+                                                    className={`flex shrink-0 items-center justify-center overflow-hidden rounded-md p-1.5 transition hover:opacity-80 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-brand-focus ${sponsor.logoUrl ? "bg-white" : "bg-surface-muted"} ${prominent ? "h-12 w-28 sm:w-32" : "h-10 w-24 sm:w-28"}`}
                                                 >
                                                     {sponsor.logoUrl ? (
                                                         <img
@@ -75,7 +75,7 @@ const PublicFooter = () => {
                                                             alt={sponsor.name}
                                                             loading="lazy"
                                                             draggable={false}
-                                                            className={`block h-full w-full min-w-0 object-contain transition ${prominent ? "" : "grayscale hover:grayscale-0"}`}
+                                                            className="block h-full w-full min-w-0 object-contain"
                                                         />
                                                     ) : (
                                                         <span className="line-clamp-2 break-words text-center text-xs font-medium leading-4 text-ink [overflow-wrap:anywhere]">

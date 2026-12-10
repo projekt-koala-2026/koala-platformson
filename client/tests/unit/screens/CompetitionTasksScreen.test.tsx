@@ -108,7 +108,7 @@ describe("zadania konkursowe z podpunktami", () => {
         await modal.findByText("5");
         await user.type(modal.getByLabelText("Poprawna odpowiedź"), " 5 ");
         await user.click(modal.getByRole("button", { name: "Dodaj wzorzec" }));
-        expect(await modal.findByRole("alert")).toHaveTextContent(
+        expect(await screen.findByRole("alert")).toHaveTextContent(
             "Taki wzorzec odpowiedzi już istnieje"
         );
         expect(writes).toBe(0);
@@ -128,7 +128,7 @@ describe("zadania konkursowe z podpunktami", () => {
         await user.clear(modal.getByLabelText("Nazwa zadania"));
         await user.type(modal.getByLabelText("Nazwa zadania"), "Nowa nazwa");
         await user.click(modal.getByRole("button", { name: "Zapisz" }));
-        expect(await modal.findByRole("alert")).toHaveTextContent("Seria została zamknięta");
+        expect(await screen.findByRole("alert")).toHaveTextContent("Seria została zamknięta");
         expect(modal.getByLabelText("Nazwa zadania")).toHaveValue("Nowa nazwa");
         expect(bodies[0]).toEqual({
             name: "Nowa nazwa",

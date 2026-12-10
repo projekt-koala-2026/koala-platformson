@@ -75,7 +75,6 @@ describe("API adapter fallback fields", () => {
             id: "person-1",
             nameFirst: "  Ada",
             nameLast: "Nowak  ",
-            email: "ada@example.org",
             contentJson: JSON.stringify({
                 profilePicture: "/people/ada.png",
                 description: "Mock bio",

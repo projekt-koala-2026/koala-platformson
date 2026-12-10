@@ -158,7 +158,6 @@ export interface ApiKoalicjant {
     id: string;
     nameFirst: string;
     nameLast: string;
-    email: string;
     contentJson: string;
     isVisible: boolean;
     createdAt: string;
@@ -371,6 +370,7 @@ export interface Koalicjant {
     updatedAt: string;
 }
 export interface ManagedFile {
+    type?: string;
     id: string;
     title: string;
     filePath: string;

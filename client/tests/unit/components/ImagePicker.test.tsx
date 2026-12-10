@@ -73,7 +73,8 @@ describe("ImagePicker", () => {
         expect(alfa).toBeDisabled();
         expect(beta).toBeDisabled();
         expect(alfa).toHaveTextContent("Usuwanie…");
-        expect(beta).toHaveTextContent("Beta");
+        expect(beta).toHaveTextContent("Usuń");
+        expect(screen.getByRole("link", { name: "Otwórz plik Beta" })).toBeInTheDocument();
     });
 
     it("shows a recoverable error and retries the failed request", async () => {

@@ -6,29 +6,30 @@ namespace koala.src.Modules.Cms.Tests.ValidationTests;
 
 public class UpdatePostRequestDtoValidationTests
 {
-    private const string ValidContent = "{\"title_pl\":\"Tytuł\",\"body_pl\":\"Treść\",\"version\":\"1\"}";
+    private const string ValidContent = "{\"title_pl\":\"Tytu\u0142\",\"body_pl\":\"Tre\u015B\u0107\",\"version\":\"1\"}";
     private static UpdatePostRequestDtoValidator Validator => new();
     private static UpdatePostRequestDto Model(string name = "Post", Guid? edition = null, string? content = null, int version = 1) => new(edition ?? Guid.NewGuid(), name, content ?? ValidContent, true, version);
 
     [Fact] public void AcceptsValidDto() => ValidationAssertions.IsValid(Validator, Model());
     [Theory]
-    [InlineData("", KoalaValidationErrorCodes.PostNameEmpty, "NameFirst field cannot be empty!")]
-    [InlineData("  ", KoalaValidationErrorCodes.PostNameEmpty, "NameFirst field cannot be empty!")]
-    [InlineData("Name1", KoalaValidationErrorCodes.PostNameInvalidCharacter, "NameFirst field can only contain letters, spaces, or hyphens!")]
-    [InlineData("Name_One", KoalaValidationErrorCodes.PostNameInvalidCharacter, "NameFirst field can only contain letters, spaces, or hyphens!")]
-    [InlineData("Name!", KoalaValidationErrorCodes.PostNameInvalidCharacter, "NameFirst field can only contain letters, spaces, or hyphens!")]
-    [InlineData("Żółć-Łódź", "", "")]
-    public void ValidatesName(string name, string code, string message)
-    {
-        if (code.Length == 0) ValidationAssertions.IsValid(Validator, Model(name: name));
-        else ValidationAssertions.HasError(Validator, Model(name: name), code, message);
-    }
+    [InlineData("", KoalaValidationErrorCodes.PostNameEmpty, "Name field cannot be empty!")]
+    [InlineData("  ", KoalaValidationErrorCodes.PostNameEmpty, "Name field cannot be empty!")]
+    [InlineData("\U0001F642", KoalaValidationErrorCodes.PostNameInvalidCharacter, "Name field can contain letters, numbers, spaces, and punctuation, but no emoji!")]
+    public void RejectsEmptyOrEmojiName(string name, string code, string message) =>
+        ValidationAssertions.HasError(Validator, Model(name: name), code, message);
+
     [Theory]
-    [InlineData(1, false)] [InlineData(49, false)] [InlineData(50, false)] [InlineData(51, true)] [InlineData(320, true)]
+    [InlineData("Post1")]
+    [InlineData("Name_One")]
+    [InlineData("Name! / #1? & + =")]
+    [InlineData("\u017B\u00F3\u0142\u0107-\u0141\u00F3d\u017A")]
+    public void AcceptsUnicodeLettersNumbersAndBasicPunctuation(string name) => ValidationAssertions.IsValid(Validator, Model(name: name));
+    [Theory]
+    [InlineData(1, false)] [InlineData(99, false)] [InlineData(100, false)] [InlineData(101, true)] [InlineData(320, true)]
     public void EnforcesNameLength(int length, bool tooLong)
     {
         var dto = Model(name: new string('A', length));
-        if (tooLong) ValidationAssertions.HasError(Validator, dto, KoalaValidationErrorCodes.PostNameTooLong, "NameFirst field cannot be larger than 50 characters!");
+        if (tooLong) ValidationAssertions.HasError(Validator, dto, KoalaValidationErrorCodes.PostNameTooLong, "Name field cannot be larger than 100 characters!");
         else ValidationAssertions.IsValid(Validator, dto);
     }
     [Fact] public void RejectsEmptyEditionId() => ValidationAssertions.HasError(Validator, Model(edition: Guid.Empty), KoalaValidationErrorCodes.TeamEditionIdEmpty, "EditionId field cannot be empty!");

@@ -1,17 +1,16 @@
 import { useState, type FormEvent } from "react";
 import { FaEdit, FaFilePdf, FaTrash, FaUpload } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
+import { useFeedbackNotifier } from "../hooks/useFeedbackState";
 import type { ApiEdition } from "../types/models";
 import { apiEndpoints } from "../utils/apiEndpoints";
 import { apiRequestResult, apiUrl } from "../utils/apiFetcher";
 import { clearStoredSession } from "../utils/authService";
 import { localTimeHint, parseLocalDateTime, toDateTimeLocal } from "../utils/localDateTime";
 import Button from "./Button";
+import DateTimeInput from "./DateTimeInput";
 import FileUploader from "./FileUploader";
 import Modal from "./Modal";
-
-const inputClass =
-    "mt-2 w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink-heading focus:outline-none focus:ring-2 focus:ring-brand-muted";
 
 export default function EditionTaskFilePanel({
     edition,
@@ -30,13 +29,13 @@ export default function EditionTaskFilePanel({
     const [start, setStart] = useState("");
     const [end, setEnd] = useState("");
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState("");
-    const [notice, setNotice] = useState("");
+    const notifyError = useFeedbackNotifier<string>("error");
+    const notifyNotice = useFeedbackNotifier<string>("success");
     const open = (next: typeof mode) => {
         setMode(next);
         setFile(null);
-        setError("");
-        setNotice("");
+        notifyError("");
+        notifyNotice("");
         setStart(toDateTimeLocal(edition.taskFileTimeWindowOpen));
         setEnd(toDateTimeLocal(edition.taskFileTimeWindowClose));
     };
@@ -50,7 +49,7 @@ export default function EditionTaskFilePanel({
                 from = parseLocalDateTime(start, edition.taskFileTimeWindowOpen);
                 to = parseLocalDateTime(end, edition.taskFileTimeWindowClose);
             } catch (error) {
-                setError((error as Error).message);
+                notifyError((error as Error).message);
                 return;
             }
         }
@@ -62,16 +61,16 @@ export default function EditionTaskFilePanel({
                 !Number.isFinite(to.getTime()) ||
                 from >= to)
         ) {
-            setError("Podaj poprawny przedział dostępności: początek przed końcem.");
+            notifyError("Podaj poprawny przedział dostępności: początek przed końcem.");
             return;
         }
         if (mode === "upload" && !file) {
-            setError("Wybierz plik PDF.");
+            notifyError("Wybierz plik PDF.");
             return;
         }
         setBusy(true);
         onBusyChange(true);
-        setError("");
+        notifyError("");
         let status: number | null = null,
             message = "Nie udało się zapisać pliku. Odśwież dane i spróbuj ponownie.";
         if (mode === "upload" && file) {
@@ -117,13 +116,13 @@ export default function EditionTaskFilePanel({
         }
         if (status !== null && status >= 200 && status < 300) {
             setMode(null);
-            setNotice(
+            notifyNotice(
                 mode === "delete"
                     ? "Usunięto plik zadań edycji."
                     : "Zapisano plik lub jego dostępność."
             );
             onSaved();
-        } else setError(message);
+        } else notifyError(message);
     };
     return (
         <section className="mb-6 rounded-2xl border border-line bg-surface p-5">
@@ -177,11 +176,7 @@ export default function EditionTaskFilePanel({
                     ? `Dostępny od ${edition.taskFileTimeWindowOpen ? new Date(edition.taskFileTimeWindowOpen).toLocaleString("pl-PL") : "—"} do ${edition.taskFileTimeWindowClose ? new Date(edition.taskFileTimeWindowClose).toLocaleString("pl-PL") : "—"}. Administrator i recenzenci mogą otwierać plik poza tym przedziałem.`
                     : "Nie wgrano jeszcze pliku z zadaniami."}
             </p>
-            {notice && (
-                <p role="status" className="app-status-success mt-4 rounded-xl border p-3">
-                    {notice}
-                </p>
-            )}
+
             <Modal
                 isOpen={mode !== null}
                 onClose={() => {
@@ -194,11 +189,7 @@ export default function EditionTaskFilePanel({
                     {mode !== "delete" && (
                         <p className="text-xs text-ink-secondary">{localTimeHint}</p>
                     )}
-                    {error && (
-                        <p role="alert" className="app-status-danger rounded-xl border p-3">
-                            {error}
-                        </p>
-                    )}
+
                     <fieldset disabled={busy} className="space-y-4">
                         {mode === "delete" ? (
                             <p>
@@ -215,7 +206,7 @@ export default function EditionTaskFilePanel({
                                             hint="PDF, maksymalnie 10 MB"
                                             disabled={busy}
                                             onFileSelect={setFile}
-                                            onValidationError={setError}
+                                            onValidationError={notifyError}
                                             validateFile={(candidate) =>
                                                 !/\.pdf$/i.test(candidate.name)
                                                     ? "Wybierz plik PDF."
@@ -233,26 +224,20 @@ export default function EditionTaskFilePanel({
                                     </>
                                 )}
                                 <div className="grid gap-4 sm:grid-cols-2">
-                                    <label className="block text-sm font-medium">
-                                        Dostępny od
-                                        <input
-                                            required
-                                            type="datetime-local"
-                                            value={start}
-                                            onChange={(event) => setStart(event.target.value)}
-                                            className={inputClass}
-                                        />
-                                    </label>
-                                    <label className="block text-sm font-medium">
-                                        Dostępny do
-                                        <input
-                                            required
-                                            type="datetime-local"
-                                            value={end}
-                                            onChange={(event) => setEnd(event.target.value)}
-                                            className={inputClass}
-                                        />
-                                    </label>
+                                    <DateTimeInput
+                                        label="Dostępny od"
+                                        value={start}
+                                        onChange={(value) => setStart(value)}
+                                        disabled={busy}
+                                        required
+                                    />
+                                    <DateTimeInput
+                                        label="Dostępny do"
+                                        value={end}
+                                        onChange={(value) => setEnd(value)}
+                                        disabled={busy}
+                                        required
+                                    />
                                 </div>
                             </>
                         )}

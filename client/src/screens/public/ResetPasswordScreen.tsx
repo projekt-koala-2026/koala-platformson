@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import Button from "../../components/Button";
 import PublicFooter from "../../components/PublicFooter";
 import PublicHeader from "../../components/PublicHeader";
+import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
 import { apiEndpoints } from "../../utils/apiEndpoints";
 import { apiRequestResult } from "../../utils/apiFetcher";
 import { clearStoredSession, getLoginPath } from "../../utils/authService";
@@ -18,6 +19,7 @@ const isStrongPassword = (password: string) =>
 
 const ResetPasswordScreen = () => {
     const navigate = useNavigate();
+    const notifySuccess = useFeedbackNotifier<string>("success");
     const [searchParams] = useSearchParams();
     const token = searchParams.get("token")?.trim() ?? "";
     const accountArea = searchParams.get("area");
@@ -25,7 +27,7 @@ const ResetPasswordScreen = () => {
     const [password, setPassword] = useState("");
     const [confirmation, setConfirmation] = useState("");
     const [submitting, setSubmitting] = useState(false);
-    const [error, setError] = useState("");
+    const notifyError = useFeedbackNotifier<string>("error");
     const [success, setSuccess] = useState("");
     const loginPath =
         accountArea === "organization"
@@ -36,21 +38,21 @@ const ResetPasswordScreen = () => {
 
     const submit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        setError("");
+        notifyError("");
         setSuccess("");
         if (token) {
             if (!isStrongPassword(password)) {
-                setError(
+                notifyError(
                     "Hasło musi mieć co najmniej 8 znaków oraz zawierać małą i wielką literę, cyfrę i znak specjalny."
                 );
                 return;
             }
             if (password !== confirmation) {
-                setError("Powtórzone hasło nie jest zgodne z nowym hasłem.");
+                notifyError("Powtórzone hasło nie jest zgodne z nowym hasłem.");
                 return;
             }
         } else if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-            setError("Podaj prawidłowy adres e-mail.");
+            notifyError("Podaj prawidłowy adres e-mail.");
             return;
         }
 
@@ -70,6 +72,11 @@ const ResetPasswordScreen = () => {
               );
         const expectedStatus = token ? 200 : 201;
         if (status === expectedStatus) {
+            notifySuccess(
+                token
+                    ? "Hasło zostało zmienione. Możesz się teraz zalogować."
+                    : "Jeżeli konto istnieje, wiadomość z linkiem została wysłana."
+            );
             if (token) clearStoredSession();
             setSuccess(
                 token
@@ -80,7 +87,7 @@ const ResetPasswordScreen = () => {
             setPassword("");
             setConfirmation("");
         } else
-            setError(
+            notifyError(
                 token
                     ? "Link jest nieprawidłowy lub wygasł."
                     : "Nie udało się wysłać wiadomości resetującej."
@@ -104,22 +111,8 @@ const ResetPasswordScreen = () => {
                             ? "Wprowadź nowe hasło dla konta."
                             : "Podaj adres e-mail, a wyślemy link do ustawienia nowego hasła."}
                     </p>
-                    {error && (
-                        <p
-                            role="alert"
-                            className="mt-5 rounded-xl border p-3 text-sm app-status-danger"
-                        >
-                            {error}
-                        </p>
-                    )}
-                    {success && (
-                        <p
-                            role="status"
-                            className="mt-5 rounded-xl border p-3 text-sm app-status-success"
-                        >
-                            {success}
-                        </p>
-                    )}
+
+                    {success && <p className="mt-5 text-sm text-ink-secondary">{success}</p>}
                     {!success && (
                         <form onSubmit={submit} className="mt-6 space-y-4">
                             {token ? (

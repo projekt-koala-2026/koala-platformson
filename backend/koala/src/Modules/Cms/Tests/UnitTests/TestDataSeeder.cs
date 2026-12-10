@@ -36,10 +36,8 @@ public static class TestDataSeeder
     public const string PATH_PUBLIC_FILE_2 = "test-document.pdf";
     public const string NAME_FIRST_KOALICJANT_1 = "Alicja";
     public const string NAME_LAST_KOALICJANT_1 = "Testowa";
-    public const string EMAIL_KOALICJANT_1 = "alicja.testowa@example.test";
     public const string NAME_FIRST_KOALICJANT_2 = "Jan";
     public const string NAME_LAST_KOALICJANT_2 = "Ukryty";
-    public const string EMAIL_KOALICJANT_2 = "jan.ukryty@example.test";
     public const int VERSION = 1;
     public static readonly DateTime TIME_CREATED = DateTime.UtcNow;
     public static readonly DateTime TIME_UPDATED = DateTime.UtcNow;
@@ -138,7 +136,6 @@ public static class TestDataSeeder
                 Id = USER_ID_1,
                 NameFirst = NAME_FIRST_KOALICJANT_1,
                 NameLast = NAME_LAST_KOALICJANT_1,
-                Email = EMAIL_KOALICJANT_1,
                 ContentJson = "{}",
                 UpdatedAt = TIME_UPDATED,
                 Version = VERSION,
@@ -149,7 +146,6 @@ public static class TestDataSeeder
                 Id = USER_ID_2,
                 NameFirst = NAME_FIRST_KOALICJANT_2,
                 NameLast = NAME_LAST_KOALICJANT_2,
-                Email = EMAIL_KOALICJANT_2,
                 ContentJson = "{}",
                 UpdatedAt = TIME_UPDATED,
                 Version = VERSION,

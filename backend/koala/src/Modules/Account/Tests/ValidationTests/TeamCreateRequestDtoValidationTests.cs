@@ -16,7 +16,7 @@ public class TeamCreateRequestDtoValidationTests
             {
                 ("", KoalaValidationErrorCodes.TeamNameEmpty, "Name field cannot be empty!"),
                 (" ", KoalaValidationErrorCodes.TeamNameEmpty, "Name field cannot be empty!"),
-                (new string('T', 51), KoalaValidationErrorCodes.TeamNameTooLong, "Name field cannot be larger than 50 characters!")
+                (new string('T', 101), KoalaValidationErrorCodes.TeamNameTooLong, "Name field cannot be larger than 100 characters!")
             };
             foreach (var name in names)
                 yield return new object[]
@@ -34,8 +34,9 @@ public class TeamCreateRequestDtoValidationTests
 
     [Theory]
     [InlineData(1)]
-    [InlineData(50)]
-    public void NameLengthAtOrBelow50_IsAccepted(int length) =>
+    [InlineData(99)]
+    [InlineData(100)]
+    public void NameLengthAtOrBelow100_IsAccepted(int length) =>
         ValidationAssertions.IsValid(_validator, new(new string('x', length), Guid.NewGuid()));
 
     [Fact]
@@ -47,8 +48,8 @@ public class TeamCreateRequestDtoValidationTests
         ValidationAssertions.HasError(_validator, new(" ", Guid.NewGuid()), KoalaValidationErrorCodes.TeamNameEmpty, "Name field cannot be empty!");
 
     [Fact]
-    public void NameLength51_ReturnsTeamNameTooLong() =>
-        ValidationAssertions.HasError(_validator, new(new string('x', 51), Guid.NewGuid()), KoalaValidationErrorCodes.TeamNameTooLong, "Name field cannot be larger than 50 characters!");
+    public void NameLength101_ReturnsTeamNameTooLong() =>
+        ValidationAssertions.HasError(_validator, new(new string('x', 101), Guid.NewGuid()), KoalaValidationErrorCodes.TeamNameTooLong, "Name field cannot be larger than 100 characters!");
 
     [Theory]
     [InlineData(KoalaValidationErrorCodes.TeamSchoolIdEmpty, "SchoolId field cannot be empty!")]

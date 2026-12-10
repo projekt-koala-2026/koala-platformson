@@ -104,10 +104,13 @@ describe("zapisywanie treści Markdown", () => {
                 })
             );
             const { user } = renderWithRouter(<EditPostScreen />);
+            await user.click(await screen.findByRole("button", { name: "Dodaj wpis" }));
             const input = await screen.findByRole("textbox", { name: "Treść Markdown" });
-            const save = screen.getByRole("button", { name: "Zapisz zmiany" });
+            const save = screen.getByRole("button", {
+                name: state === "ACTIVE" ? "Opublikuj" : "Zapisz jako ukryty",
+            });
             expect(
-                save.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING
+                save.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_PRECEDING
             ).toBeTruthy();
             await user.type(screen.getByPlaceholderText("Tytuł wpisu"), "Przykładowy wpis");
             await user.type(
@@ -115,10 +118,9 @@ describe("zapisywanie treści Markdown", () => {
                 "Nazwa wewnętrzna"
             );
             await user.type(input, "Treść testowa");
-            const visibility = screen.getByRole("checkbox");
-            if (!visibility.hasAttribute("disabled")) {
-                await user.click(visibility);
-            }
+            expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+            if (state === "INACTIVE")
+                expect(screen.getByRole("button", { name: "Opublikuj" })).toBeDisabled();
             await user.click(save);
             await waitFor(() =>
                 expect(requests).toEqual([
@@ -134,7 +136,11 @@ describe("zapisywanie treści Markdown", () => {
                     },
                 ])
             );
-            expect(await screen.findByRole("status")).toHaveTextContent("Wpis został utworzony");
+            expect(await screen.findByRole("status")).toHaveTextContent(
+                state === "ACTIVE"
+                    ? "Wpis został utworzony i opublikowany"
+                    : "Wpis został zapisany jako ukryty"
+            );
         }
     );
 });

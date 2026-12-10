@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { FaEdit, FaPlus, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
+import { useFeedbackNotifier, useFeedbackState } from "../hooks/useFeedbackState";
 import type { ApiTaskAnswer, ApiTaskPart } from "../types/models";
 import { apiEndpoints, firstPage } from "../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../utils/apiFetcher";
@@ -17,13 +18,14 @@ export default function TaskPartAnswersModal({
     onSaved: () => void;
 }) {
     const navigate = useNavigate();
+    const notifySuccess = useFeedbackNotifier<string>("success");
     const [answers, setAnswers] = useState<ApiTaskAnswer[]>([]);
     const [value, setValue] = useState("");
     const [editing, setEditing] = useState<ApiTaskAnswer | null>(null);
     const [deleting, setDeleting] = useState<ApiTaskAnswer | null>(null);
     const [loaded, setLoaded] = useState(false);
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState("");
+    const [error, setError, notifyError] = useFeedbackState<string>("", "error");
     useEffect(() => {
         let active = true;
         void apiListRequestResult<ApiTaskAnswer>(
@@ -41,12 +43,12 @@ export default function TaskPartAnswersModal({
         return () => {
             active = false;
         };
-    }, [part.id, navigate]);
+    }, [part.id, navigate, setError]);
     const submit = async (event: FormEvent) => {
         event.preventDefault();
         if (busy || !loaded) return;
         if (!deleting && (!value.trim() || value.trim().length > part.maxSubmissionLength)) {
-            setError("Podaj wzorzec nieprzekraczający limitu odpowiedzi.");
+            notifyError("Podaj wzorzec nieprzekraczający limitu odpowiedzi.");
             return;
         }
         if (
@@ -55,11 +57,11 @@ export default function TaskPartAnswersModal({
                 (answer) => answer.id !== editing?.id && answer.answer.trim() === value.trim()
             )
         ) {
-            setError("Taki wzorzec odpowiedzi już istnieje dla tego pola.");
+            notifyError("Taki wzorzec odpowiedzi już istnieje dla tego pola.");
             return;
         }
         setBusy(true);
-        setError("");
+        notifyError("");
         const target = deleting ?? editing;
         const result = await apiRequestResult<ApiTaskAnswer>(
             apiEndpoints.taskAnswers(part.id) + (target ? `/${target.id}` : ""),
@@ -70,6 +72,9 @@ export default function TaskPartAnswersModal({
             navigate
         );
         if (result.status !== null && result.status >= 200 && result.status < 300) {
+            notifySuccess(
+                deleting ? "Usunięto wzorzec odpowiedzi." : "Zapisano wzorzec odpowiedzi."
+            );
             const refreshed = await apiListRequestResult<ApiTaskAnswer>(
                 `${apiEndpoints.taskAnswers(part.id)}?${firstPage}`,
                 null,
@@ -79,7 +84,7 @@ export default function TaskPartAnswersModal({
             if (refreshed.data) setAnswers(refreshed.data);
             else {
                 setLoaded(false);
-                setError(
+                notifyError(
                     "Zapisano zmianę, ale nie udało się odświeżyć wzorców. Zamknij okno i otwórz je ponownie."
                 );
             }
@@ -88,7 +93,7 @@ export default function TaskPartAnswersModal({
             setDeleting(null);
             onSaved();
         } else
-            setError(
+            notifyError(
                 result.error?.code === "KOALA_TASK_ANSWER_ALREADY_EXISTS"
                     ? "Taki wzorzec odpowiedzi już istnieje dla tego pola."
                     : (result.error?.message ?? "Nie udało się zapisać wzorca.")

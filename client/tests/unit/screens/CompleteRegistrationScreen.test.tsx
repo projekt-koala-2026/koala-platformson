@@ -28,12 +28,28 @@ it("shows the onboarding steps and lets the user return to the registration form
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Poznaj zasady konkursu/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Przeczytaj regulamin konkursu/ })).toHaveAttribute(
+        "href",
+        "/rules"
+    );
     await user.click(screen.getByRole("button", { name: "Dalej" }));
     expect(screen.getByRole("heading", { name: /Twoje dane i prywatno/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Przeczytaj polityk/ })).toHaveAttribute(
+        "href",
+        "/rules"
+    );
     await user.click(screen.getByRole("button", { name: "Wstecz" }));
     expect(screen.getByRole("heading", { name: /Poznaj zasady konkursu/ })).toBeInTheDocument();
     await dismissOnboarding(user);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "regulamin konkursu" })).toHaveAttribute(
+        "href",
+        "/rules"
+    );
+    expect(screen.getByRole("link", { name: "regulamin konkursu" })).toHaveAttribute(
+        "target",
+        "_blank"
+    );
     expect(screen.getByRole("button", { name: /Utw/ })).toBeInTheDocument();
 });
 
@@ -74,7 +90,11 @@ it("requires both consent checkboxes before sending the registration", async () 
     await user.click(screen.getByLabelText(/regulamin konkursu/i));
     await user.click(screen.getByRole("button", { name: /Utw/ }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Zaakceptuj regulamin/);
+    expect(screen.getByLabelText(/regulamin konkursu/i)).toBeRequired();
+    expect(screen.getByLabelText(/przetwarzanie danych osobowych/i)).toBeRequired();
+    expect(screen.getByRole("button", { name: /Utw/ }).closest("form")?.checkValidity()).toBe(
+        false
+    );
     expect(post).not.toHaveBeenCalled();
 });
 

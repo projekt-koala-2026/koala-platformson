@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useNotifications } from "../contexts/NotificationContext";
 import type {
     ApiEdition,
     ApiSubedition,
@@ -25,6 +26,7 @@ type Draft = {
 };
 type Selection = { kind: "series" | "task"; id: string };
 export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
+    const notify = useNotifications();
     const navigate = useNavigate();
     const [edition, setEdition] = useState<ApiEdition | null>(null);
     const [series, setSeries] = useState<ApiSubedition[]>([]);
@@ -171,10 +173,7 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
         )
             return;
         if (!draft.value.trim() || draft.value.length > part.maxSubmissionLength) {
-            setDrafts((current) => ({
-                ...current,
-                [partId]: { ...draft, error: "Wpisz odpowiedź mieszczącą się w limicie znaków." },
-            }));
+            notify({ tone: "error", message: "Wpisz odpowiedź mieszczącą się w limicie znaków." });
             return;
         }
         setBusy(true);
@@ -184,7 +183,7 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
             "PUT",
             navigate
         );
-        if (result.data)
+        if (result.data) {
             setDrafts((current) => ({
                 ...current,
                 [partId]: {
@@ -196,18 +195,16 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                     error: "",
                 },
             }));
-        else
-            setDrafts((current) => ({
-                ...current,
-                [partId]: {
-                    ...draft,
-                    error:
-                        result.status === 409
-                            ? "Odpowiedź zmieniono w innym oknie. Skopiuj swoją treść i odśwież stronę przed ponownym zapisem."
-                            : (result.error?.message ??
-                              "Nie udało się zapisać odpowiedzi. Twoja treść pozostała w formularzu."),
-                },
-            }));
+            notify({ tone: "success", message: "Odpowiedź została zapisana." });
+        } else
+            notify({
+                tone: "error",
+                message:
+                    result.status === 409
+                        ? "Odpowiedź zmieniono w innym oknie. Skopiuj swoją treść i odśwież stronę przed ponownym zapisem."
+                        : (result.error?.message ??
+                          "Nie udało się zapisać odpowiedzi. Twoja treść pozostała w formularzu."),
+            });
         setBusy(false);
     };
     const applySelection = ({ kind, id }: Selection) => {

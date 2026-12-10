@@ -1,23 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
-import { FaEdit, FaSave, FaTrash } from "react-icons/fa";
+import { FaCopy, FaEdit, FaEye, FaEyeSlash, FaPlus, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import MarkdownEditor from "../../components/MarkdownEditor";
 import MarkdownRenderer from "../../components/MarkdownRenderer";
 import Modal from "../../components/Modal";
+import Pagination from "../../components/Pagination";
 import RecordDates from "../../components/RecordDates";
+import SelectListbox from "../../components/SelectListbox";
+import { useFeedbackState } from "../../hooks/useFeedbackState";
 import type { ApiEdition, ApiPost, Edition, Post } from "../../types/models";
 import { adaptEdition, adaptPost } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequest, apiRequestResult } from "../../utils/apiFetcher";
 import { isAdmin } from "../../utils/authService";
+import { containsEmoji, EMOJI_NAME_ERROR } from "../../utils/textValidation";
 
 const POSTS_ENDPOINT = apiEndpoints.posts;
 const POSTS_PAGE_SIZE = 10;
 
 type Feedback = { tone: "success" | "error"; message: string } | null;
-type SidePanel = "preview" | "posts";
 
 const emptyForm = { name: "", title: "", markdownBody: "", editionId: "", isVisible: false };
 
@@ -42,18 +45,25 @@ const EditPostScreen = () => {
     const [postsSearch, setPostsSearch] = useState("");
     const [postNames, setPostNames] = useState<Record<string, string>>({});
     const [postVersions, setPostVersions] = useState<Record<string, number>>({});
+    const [rawPosts, setRawPosts] = useState<Record<string, ApiPost>>({});
     const [editions, setEditions] = useState<Edition[]>([]);
-    const [form, setForm] = useState(emptyForm);
+    const [creating, setCreating] = useState(false);
+    const [preview, setPreview] = useState(false);
+    const [editionFilter, setEditionFilter] = useState("");
+    const [titleInput, setTitleInput] = useState("");
+    const [postsTitle, setPostsTitle] = useState("");
     const [editForm, setEditForm] = useState(emptyForm);
     const [initialEditForm, setInitialEditForm] = useState(emptyForm);
     const [editingPostId, setEditingPostId] = useState<string | null>(null);
+    const [copying, setCopying] = useState(false);
     const [editorRevision, setEditorRevision] = useState(0);
-    const [sidePanel, setSidePanel] = useState<SidePanel>("preview");
     const [expandedPosts, setExpandedPosts] = useState<Set<string>>(() => new Set());
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [deletingId, setDeletingId] = useState<string | null>(null);
-    const [feedback, setFeedback] = useState<Feedback>(null);
+    const [visibilityId, setVisibilityId] = useState<string | null>(null);
+    const busy = saving || deletingId !== null || visibilityId !== null;
+    const [feedback, setFeedback, notifyFeedback] = useFeedbackState<Feedback>(null, "error");
 
     useEffect(() => {
         let active = true;
@@ -76,10 +86,6 @@ const EditPostScreen = () => {
                 adaptEdition
             );
             setEditions(editionsData);
-            setForm((current) => ({
-                ...current,
-                editionId: current.editionId || pickDefaultEdition(editionsData ?? []),
-            }));
             if (!pastEditionsData || !activeEditionData) {
                 setFeedback({ tone: "error", message: "Nie udało się pobrać wszystkich danych." });
             }
@@ -88,22 +94,23 @@ const EditPostScreen = () => {
         return () => {
             active = false;
         };
-    }, [navigate]);
+    }, [navigate, setFeedback]);
 
     useEffect(() => {
         const timer = window.setTimeout(() => {
-            if (searchInput.trim() === postsSearch) return;
+            if (searchInput.trim() === postsSearch && titleInput.trim() === postsTitle) return;
             setPostsLoading(true);
             setPostsSearch(searchInput.trim());
+            setPostsTitle(titleInput.trim());
             setPostsPage(0);
         }, 300);
         return () => window.clearTimeout(timer);
-    }, [searchInput, postsSearch]);
+    }, [searchInput, postsSearch, titleInput, postsTitle]);
 
     useEffect(() => {
         let active = true;
         void apiRequestResult<ApiPost[]>(
-            `${POSTS_ENDPOINT}?PageNumber=${postsPage}&PageSize=${POSTS_PAGE_SIZE}&Search=${encodeURIComponent(postsSearch)}`,
+            `${POSTS_ENDPOINT}?PageNumber=${postsPage}&PageSize=${POSTS_PAGE_SIZE}&Search=${encodeURIComponent(postsSearch)}&Title=${encodeURIComponent(postsTitle)}${editionFilter ? `&EditionId=${encodeURIComponent(editionFilter)}` : ""}`,
             null,
             "GET",
             navigate
@@ -122,6 +129,7 @@ const EditPostScreen = () => {
                 setPostVersions(
                     Object.fromEntries(result.data.map((post) => [post.id, post.version]))
                 );
+                setRawPosts(Object.fromEntries(result.data.map((post) => [post.id, post])));
                 setExpandedPosts(new Set());
             } else setPosts([]);
             setPostsError(!result.data);
@@ -130,7 +138,7 @@ const EditPostScreen = () => {
         return () => {
             active = false;
         };
-    }, [navigate, postsPage, postsRevision, postsSearch]);
+    }, [navigate, postsPage, postsRevision, postsSearch, postsTitle, editionFilter]);
 
     const refreshPosts = (page = postsPage) => {
         setPostsLoading(true);
@@ -141,11 +149,28 @@ const EditPostScreen = () => {
 
     const resetForm = () => {
         setEditingPostId(null);
-        setForm({ ...emptyForm, editionId: pickDefaultEdition(editions) });
+        setCreating(false);
         setEditorRevision((revision) => revision + 1);
     };
 
+    const startCreating = () => {
+        if (busy) return;
+        const value = { ...emptyForm, editionId: pickDefaultEdition(editions) };
+        setEditForm(value);
+        setInitialEditForm(value);
+        setCopying(false);
+        setCreating(true);
+        setPreview(false);
+        setEditingPostId(null);
+        setEditorRevision((revision) => revision + 1);
+        notifyFeedback(null);
+    };
     const startEditing = (post: Post) => {
+        if (busy) return;
+        setCopying(false);
+        setCreating(false);
+        setPreview(false);
+        setEditorRevision((revision) => revision + 1);
         const value = {
             name: postNames[post.id] ?? post.title,
             title: post.title,
@@ -156,39 +181,61 @@ const EditPostScreen = () => {
         setEditForm(value);
         setInitialEditForm(value);
         setEditingPostId(post.id);
-        setFeedback(null);
+        notifyFeedback(null);
+    };
+    const startCopying = (post: Post) => {
+        if (busy) return;
+        const value = {
+            ...emptyForm,
+            markdownBody: post.markdownBody,
+            editionId: pickDefaultEdition(editions),
+        };
+        setCopying(true);
+        setCreating(false);
+        setPreview(false);
+        setEditorRevision((revision) => revision + 1);
+        setEditForm(value);
+        setInitialEditForm(value);
+        setEditingPostId(post.id);
+        notifyFeedback(null);
     };
     const closeEditing = () => {
-        if (saving) return;
+        if (busy) return;
         if (
             JSON.stringify(editForm) !== JSON.stringify(initialEditForm) &&
             !window.confirm("Porzucić niezapisane zmiany?")
         )
             return;
         setEditingPostId(null);
-        setFeedback(null);
+        setCreating(false);
+        notifyFeedback(null);
     };
 
-    const savePost = async (markdownBody: string, editing = false) => {
-        const value = editing ? editForm : form;
-        const postId = editing ? editingPostId : null;
+    const savePost = async (markdownBody: string, publish?: boolean) => {
+        if (busy) return;
+        const value = editForm;
+        const postId = !creating && !copying ? editingPostId : null;
         const title = value.title.trim();
+        if (containsEmoji(title) || containsEmoji(value.name)) {
+            notifyFeedback({ tone: "error", message: EMOJI_NAME_ERROR });
+            return;
+        }
         if (title.length < 3 || title.length > 200) {
-            setFeedback({ tone: "error", message: "Tytuł musi mieć od 3 do 200 znaków." });
+            notifyFeedback({ tone: "error", message: "Tytuł musi mieć od 3 do 200 znaków." });
             return;
         }
         if (!markdownBody.trim()) {
-            setFeedback({ tone: "error", message: "Treść wpisu nie może być pusta." });
+            notifyFeedback({ tone: "error", message: "Treść wpisu nie może być pusta." });
             return;
         }
         if (!value.editionId) {
-            setFeedback({ tone: "error", message: "Wybierz edycję konkursu." });
+            notifyFeedback({ tone: "error", message: "Wybierz edycję konkursu." });
             return;
         }
 
         const name = value.name.trim();
         if (!name || name.length > 50 || !/^[\p{L}\s-]+$/u.test(name)) {
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
                 message:
                     "Podaj nazwę roboczą: maksymalnie 50 znaków, tylko litery, spacje lub łączniki.",
@@ -197,19 +244,27 @@ const EditPostScreen = () => {
         }
         const edition = editions.find((item) => item.id === value.editionId);
         if (!edition || (!postId && edition.state === "CLOSED")) {
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
                 message: "Wybierz edycję dostępną dla tego wpisu.",
             });
             return;
         }
+        const isVisible = publish ?? value.isVisible;
+        if (isVisible && edition.state === "INACTIVE") {
+            notifyFeedback({
+                tone: "error",
+                message: "W nieaktywnej edycji można zapisać tylko ukryty wpis.",
+            });
+            return;
+        }
         setSaving(true);
-        setFeedback(null);
+        notifyFeedback(null);
         const payload = {
             name,
             contentJson: JSON.stringify({ version: "1", title_pl: title, body_pl: markdownBody }),
             editionId: value.editionId,
-            isVisible: edition.state === "INACTIVE" ? false : value.isVisible,
+            isVisible,
             ...(postId ? { version: postVersions[postId] ?? 0 } : {}),
         };
         const endpoint = postId ? `${POSTS_ENDPOINT}/${postId}` : POSTS_ENDPOINT;
@@ -222,7 +277,7 @@ const EditPostScreen = () => {
         );
 
         if (!data) {
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
                 message:
                     error?.message ?? "Nie udało się zapisać wpisu. Formularz został zachowany.",
@@ -234,25 +289,30 @@ const EditPostScreen = () => {
         const adapted = adaptPost(data);
         setPostNames((current) => ({ ...current, [data.id]: data.name }));
         setPostVersions((current) => ({ ...current, [data.id]: data.version }));
+        setRawPosts((current) => ({ ...current, [data.id]: data }));
         setPosts((current) =>
             postId
                 ? current.map((post) => (post.id === postId ? adapted : post))
                 : [adapted, ...current]
         );
-        setFeedback({
+        notifyFeedback({
             tone: "success",
-            message: postId ? "Zmiany zostały zapisane." : "Wpis został utworzony.",
+            message: postId
+                ? "Zmiany zostały zapisane."
+                : isVisible
+                  ? "Wpis został utworzony i opublikowany."
+                  : "Wpis został zapisany jako ukryty.",
         });
-        if (editing) setEditingPostId(null);
-        else resetForm();
+        resetForm();
         refreshPosts(postId ? postsPage : 0);
         setSaving(false);
     };
 
     const deletePost = async (post: Post) => {
+        if (busy) return;
         if (!window.confirm(`Czy na pewno chcesz usunąć wpis „${post.title}”?`)) return;
         setDeletingId(post.id);
-        setFeedback(null);
+        notifyFeedback(null);
         const { status } = await apiRequestResult(
             `${POSTS_ENDPOINT}/${post.id}`,
             null,
@@ -260,13 +320,60 @@ const EditPostScreen = () => {
             navigate
         );
         if (status !== 200 && status !== 204) {
-            setFeedback({ tone: "error", message: "Nie udało się usunąć wpisu." });
+            notifyFeedback({ tone: "error", message: "Nie udało się usunąć wpisu." });
         } else {
             setPosts((current) => current.filter((item) => item.id !== post.id));
             if (editingPostId === post.id) resetForm();
-            setFeedback({ tone: "success", message: "Wpis został usunięty." });
+            notifyFeedback({ tone: "success", message: "Wpis został usunięty." });
+            refreshPosts();
         }
         setDeletingId(null);
+    };
+
+    const changeVisibility = async (post: Post) => {
+        if (busy) return;
+        const source = rawPosts[post.id];
+        const edition = editions.find((item) => item.id === post.editionId);
+        if (!source || !edition) {
+            notifyFeedback({
+                tone: "error",
+                message: "Odśwież listę przed zmianą widoczności wpisu.",
+            });
+            return;
+        }
+        if (!post.isVisible && edition.state === "INACTIVE") return;
+        setVisibilityId(post.id);
+        const { data, error } = await apiRequestResult<ApiPost>(
+            `${POSTS_ENDPOINT}/${post.id}`,
+            {
+                name: source.name,
+                editionId: source.editionId,
+                contentJson: source.contentJson,
+                isVisible: !source.isVisible,
+                version: source.version,
+            },
+            "PUT",
+            navigate
+        );
+        if (data) {
+            setPosts((current) =>
+                current.map((item) => (item.id === data.id ? adaptPost(data) : item))
+            );
+            setRawPosts((current) => ({ ...current, [data.id]: data }));
+            setPostVersions((current) => ({ ...current, [data.id]: data.version }));
+            notifyFeedback({
+                tone: "success",
+                message: data.isVisible ? "Wpis został opublikowany." : "Wpis został ukryty.",
+            });
+        } else {
+            notifyFeedback({
+                tone: "error",
+                message: error?.message ?? "Nie udało się zmienić widoczności wpisu.",
+            });
+            // In particular, refresh a stale version without retrying the update automatically.
+            refreshPosts();
+        }
+        setVisibilityId(null);
     };
 
     const editionTitle = (editionId: string) =>
@@ -285,7 +392,7 @@ const EditPostScreen = () => {
         onChange: React.Dispatch<React.SetStateAction<typeof emptyForm>>,
         sourceId: string | null
     ) => (
-        <fieldset disabled={saving} className="min-w-0">
+        <fieldset disabled={busy} className="min-w-0">
             <div className="space-y-5">
                 <label className="block text-sm font-medium text-ink">
                     Nazwa robocza *
@@ -356,44 +463,26 @@ const EditPostScreen = () => {
                             ))}
                     </select>
                 </label>
-                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-canvas p-4">
-                    <input
-                        type="checkbox"
-                        checked={
-                            editions.find((edition) => edition.id === value.editionId)?.state !==
-                                "INACTIVE" && value.isVisible
-                        }
-                        disabled={
-                            editions.find((edition) => edition.id === value.editionId)?.state ===
-                            "INACTIVE"
-                        }
-                        onChange={(event) =>
-                            onChange((current) => ({
-                                ...current,
-                                isVisible: event.target.checked,
-                            }))
-                        }
-                        className="mt-0.5 h-4 w-4 rounded border-line-strong text-brand-text focus:ring-brand-focus"
-                    />
-                    <span>
-                        <span className="block text-sm font-medium text-ink">
-                            Widoczny na stronie publicznej
-                        </span>
-                        <span className="mt-1 block text-xs leading-5 text-ink-muted">
-                            Dla nieaktywnej edycji wpis pozostaje ukryty. W pozostałych przypadkach
-                            możesz zmienić jego widoczność.
-                        </span>
-                    </span>
-                </label>
+                <p className="rounded-xl border border-line bg-canvas p-4 text-sm text-ink-secondary">
+                    {editions.find((item) => item.id === value.editionId)?.state === "INACTIVE"
+                        ? "Edycja nieaktywna — wpis pozostanie ukryty."
+                        : copying || creating
+                          ? "Możesz zapisać wpis jako ukryty lub od razu go opublikować."
+                          : value.isVisible
+                            ? "Wpis jest opublikowany. Zapisanie zmian zachowa jego widoczność."
+                            : "Wpis jest ukryty. Możesz go opublikować z listy wpisów."}
+                </p>
                 <div>
-                    <span className="mb-2 block text-sm font-medium text-ink">Treść *</span>
+                    <span className="mb-2 block text-sm font-medium text-ink">
+                        Treść wpisu (wymagana)
+                    </span>
                     <MarkdownEditor
                         key={`${sourceId ?? "new"}-${editorRevision}`}
                         initialValue={value.markdownBody}
                         onChange={(markdownBody) =>
                             onChange((current) => ({ ...current, markdownBody }))
                         }
-                        disabled={saving}
+                        disabled={busy}
                     />
                 </div>
             </div>
@@ -424,352 +513,264 @@ const EditPostScreen = () => {
                     </div>
                 )}
 
-                {loading ? (
-                    <div className="rounded-2xl border border-line bg-surface p-8 text-center text-ink-muted shadow-sm">
+                <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="text-xl font-semibold">Wpisy ({postsTotal})</h2>
+                    <Button
+                        text="Dodaj wpis"
+                        icon={<FaPlus />}
+                        onClick={startCreating}
+                        disabled={
+                            loading || busy || !editions.some((item) => item.state !== "CLOSED")
+                        }
+                        title={
+                            !loading && !editions.some((item) => item.state !== "CLOSED")
+                                ? "Do utworzenia wpisu potrzebna jest aktywna lub nieaktywna edycja."
+                                : undefined
+                        }
+                    />
+                </div>
+                <fieldset
+                    disabled={busy || loading}
+                    className="mb-6 grid min-w-0 gap-4 rounded-2xl border border-line bg-surface p-5 md:grid-cols-3"
+                >
+                    <div className="min-w-0">
+                        <p id="post-filter-edition" className="mb-2 text-sm font-medium">
+                            Edycja
+                        </p>
+                        <SelectListbox
+                            value={editionFilter}
+                            options={[
+                                { value: "", label: "Wszystkie edycje" },
+                                ...editions.map((item) => ({ value: item.id, label: item.title })),
+                            ]}
+                            onChange={(value) => {
+                                setEditionFilter(value);
+                                setPostsPage(0);
+                                setPostsLoading(true);
+                            }}
+                            ariaLabelledBy="post-filter-edition"
+                        />
+                    </div>
+                    <label className="block min-w-0 text-sm font-medium">
+                        Tytuł wpisu
+                        <input
+                            type="search"
+                            value={titleInput}
+                            onChange={(event) => setTitleInput(event.target.value)}
+                            placeholder="Szukaj po tytule…"
+                            className="mt-2 w-full rounded-xl border border-line bg-surface px-3 py-2.5"
+                        />
+                    </label>
+                    <label className="block min-w-0 text-sm font-medium">
+                        Wyszukaj wpis
+                        <input
+                            type="search"
+                            value={searchInput}
+                            onChange={(event) => setSearchInput(event.target.value)}
+                            placeholder="Szukaj po nazwie roboczej…"
+                            className="mt-2 w-full rounded-xl border border-line bg-surface px-3 py-2.5"
+                        />
+                    </label>
+                </fieldset>
+                {loading || postsLoading ? (
+                    <p role="status" className="p-4 text-ink-secondary">
                         Ładowanie wpisów…
+                    </p>
+                ) : postsError ? (
+                    <div role="alert" className="app-status-danger rounded-xl border p-4">
+                        Nie udało się pobrać wpisów.
+                        <Button text="Spróbuj ponownie" onClick={() => refreshPosts()} />
+                    </div>
+                ) : posts.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-ink-muted">
+                        {postsSearch || postsTitle || editionFilter
+                            ? "Brak wpisów pasujących do wybranych filtrów."
+                            : "Brak wpisów."}
                     </div>
                 ) : (
-                    <div className="grid items-start gap-8 desktop:grid-cols-2">
-                        <section className="min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6">
-                            <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-                                <div>
-                                    <h2 className="text-xl font-semibold">Dodaj wpis</h2>
-                                    <p className="mt-1 text-sm text-ink-muted">
-                                        Pola oznaczone gwiazdką są wymagane.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="space-y-5">
-                                <label className="block text-sm font-medium text-ink">
-                                    Nazwa robocza *
-                                    <input
-                                        type="text"
-                                        required
-                                        value={form.name}
-                                        maxLength={50}
-                                        onChange={(event) =>
-                                            setForm((current) => ({
-                                                ...current,
-                                                name: event.target.value,
-                                            }))
-                                        }
-                                        className="mt-2 w-full rounded-xl border border-line-strong px-3 py-2.5"
-                                    />
-                                    <span className="mt-1 block text-xs text-ink-muted">
-                                        Wewnętrzna nazwa do wyszukiwania w panelu: do 50 znaków,
-                                        tylko litery, spacje i łączniki. Tytuł publiczny wpisz
-                                        poniżej.
-                                    </span>
-                                </label>
-                                <label className="block text-sm font-medium text-ink">
-                                    Tytuł *
-                                    <input
-                                        type="text"
-                                        value={form.title}
-                                        maxLength={200}
-                                        onChange={(event) =>
-                                            setForm((current) => ({
-                                                ...current,
-                                                title: event.target.value,
-                                            }))
-                                        }
-                                        className="mt-2 w-full rounded-xl border border-line-strong px-3 py-2.5 shadow-sm outline-none transition focus:border-brand-focus focus:ring-2 focus:ring-brand-muted"
-                                        placeholder="Tytuł wpisu"
-                                    />
-                                </label>
-                                <label className="block text-sm font-medium text-ink">
-                                    Edycja *
-                                    <select
-                                        value={form.editionId}
-                                        onChange={(event) =>
-                                            setForm((current) => ({
-                                                ...current,
-                                                editionId: event.target.value,
-                                            }))
-                                        }
-                                        className="app-select mt-2 w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 shadow-sm outline-none transition focus:border-brand-focus focus:ring-2 focus:ring-brand-muted"
-                                    >
-                                        <option value="">Wybierz edycję konkursu</option>
-                                        {editions.map((edition) => (
-                                            <option key={edition.id} value={edition.id}>
-                                                {edition.title}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </label>
-                                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-canvas p-4">
-                                    <input
-                                        type="checkbox"
-                                        checked={form.isVisible}
-                                        onChange={(event) =>
-                                            setForm((current) => ({
-                                                ...current,
-                                                isVisible: event.target.checked,
-                                            }))
-                                        }
-                                        className="mt-0.5 h-4 w-4 rounded border-line-strong text-brand-text focus:ring-brand-focus"
-                                    />
-                                    <span>
-                                        <span className="block text-sm font-medium text-ink">
-                                            Widoczny na stronie publicznej
+                    <section aria-label="Lista wpisów" className="min-w-0 space-y-4">
+                        {postsNewestFirst.map((post) => (
+                            <article
+                                key={post.id}
+                                className="rounded-2xl border border-line bg-surface p-5 shadow-sm"
+                            >
+                                <div className="flex flex-col items-start justify-between gap-4 sm:flex-row">
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-semibold uppercase tracking-wide text-brand-text">
+                                            {editionTitle(post.editionId)}
+                                        </p>
+                                        <h3 className="mt-1 break-words text-lg font-semibold">
+                                            {post.title}
+                                        </h3>
+                                        <p className="mt-1 break-words text-xs text-ink-muted">
+                                            Nazwa robocza: {postNames[post.id]}
+                                        </p>
+                                        <span
+                                            className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${post.isVisible ? "bg-brand-soft text-brand-text" : "bg-surface-muted text-ink-secondary"}`}
+                                        >
+                                            {post.isVisible ? "Widoczny" : "Ukryty"}
                                         </span>
-                                        <span className="mt-1 block text-xs leading-5 text-ink-muted">
-                                            Wyłącz, aby zachować wpis jako ukryty szkic.
-                                        </span>
-                                    </span>
-                                </label>
-                                <div>
-                                    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-                                        <span className="mb-2 block text-sm font-medium text-ink">
-                                            Treść *
-                                        </span>
-                                        <Button
-                                            text={saving ? "Zapisywanie…" : "Zapisz zmiany"}
-                                            icon={<FaSave />}
-                                            onClick={() => void savePost(form.markdownBody)}
-                                            disabled={saving}
+                                        <RecordDates
+                                            createdAt={post.createdAt}
+                                            updatedAt={post.updatedAt}
+                                            className="mt-1"
                                         />
                                     </div>
-                                    <MarkdownEditor
-                                        key={`${editingPostId ?? "new"}-${editorRevision}`}
-                                        initialValue={form.markdownBody}
-                                        onChange={(markdownBody) =>
-                                            setForm((current) => ({ ...current, markdownBody }))
-                                        }
-                                        disabled={saving}
-                                    />
-                                </div>
-                            </div>
-                        </section>
-
-                        <section className="min-h-0 min-w-0 desktop:sticky desktop:top-24 desktop:flex desktop:max-h-[calc(100dvh-8rem)] desktop:flex-col desktop:overflow-hidden">
-                            <div className="mb-4 flex shrink-0 rounded-xl bg-surface-subtle p-1">
-                                {(["preview", "posts"] as SidePanel[]).map((panel) => (
-                                    <button
-                                        key={panel}
-                                        type="button"
-                                        onClick={() => setSidePanel(panel)}
-                                        className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition ${sidePanel === panel ? "bg-surface text-ink-heading shadow-sm" : "text-ink-secondary hover:text-ink-heading"}`}
-                                    >
-                                        {panel === "preview" ? "Podgląd" : `Wpisy (${postsTotal})`}
-                                    </button>
-                                ))}
-                            </div>
-
-                            {sidePanel === "posts" && (
-                                <label className="mb-4 block shrink-0 text-sm font-medium text-ink">
-                                    Wyszukaj wpis
-                                    <input
-                                        type="search"
-                                        value={searchInput}
-                                        onChange={(event) => setSearchInput(event.target.value)}
-                                        placeholder="Szukaj po nazwie roboczej…"
-                                        className="mt-2 w-full rounded-xl border border-line bg-surface px-3 py-2 text-ink-heading"
-                                    />
-                                </label>
-                            )}
-                            {sidePanel === "preview" ? (
-                                <article className="min-h-0 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6 desktop:flex-1 desktop:overflow-y-auto desktop:overscroll-contain">
-                                    <p className="text-xs font-semibold uppercase tracking-wide text-brand-text">
-                                        {editionTitle(form.editionId)}
-                                    </p>
-                                    <h2 className="mt-2 break-words text-2xl font-bold">
-                                        {form.title.trim() || "Tytuł wpisu"}
-                                    </h2>
-                                    <p className="mt-2 text-xs text-ink-muted">
-                                        {new Date().toLocaleString("pl-PL", {
-                                            dateStyle: "long",
-                                            timeStyle: "short",
-                                        })}
-                                    </p>
-                                    <div className="mt-6 border-t border-line-subtle pt-5">
-                                        {form.markdownBody.trim() ? (
-                                            <MarkdownRenderer content={form.markdownBody} />
-                                        ) : (
-                                            <p className="text-sm text-ink-subtle">
-                                                Podgląd treści pojawi się tutaj.
-                                            </p>
+                                    <div className="flex shrink-0 flex-wrap gap-2">
+                                        <Button
+                                            text="Edytuj"
+                                            icon={<FaEdit />}
+                                            disabled={busy}
+                                            onClick={() => startEditing(post)}
+                                            className="px-3"
+                                        />
+                                        {isAdminUser && (
+                                            <Button
+                                                text="Usuń"
+                                                icon={<FaTrash />}
+                                                disabled={busy}
+                                                onClick={() => void deletePost(post)}
+                                                className="bg-danger px-3 hover:bg-danger-hover"
+                                            />
                                         )}
                                     </div>
-                                </article>
-                            ) : postsLoading ? (
-                                <p role="status" className="p-4 text-ink-secondary">
-                                    Ładowanie wpisów…
-                                </p>
-                            ) : postsError ? (
-                                <div
-                                    role="alert"
-                                    className="app-status-danger rounded-xl border p-4"
-                                >
-                                    Nie udało się pobrać wpisów.
+                                </div>
+                                <div className="mt-3 flex flex-wrap gap-2">
                                     <Button
-                                        text="Spróbuj ponownie"
-                                        onClick={() => refreshPosts()}
-                                    />
-                                </div>
-                            ) : posts.length === 0 ? (
-                                <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-ink-muted">
-                                    {postsSearch
-                                        ? "Brak wpisów pasujących do wyszukiwania."
-                                        : "Brak wpisów."}
-                                </div>
-                            ) : (
-                                <div
-                                    role="region"
-                                    aria-label="Lista wpisów"
-                                    tabIndex={0}
-                                    className="min-h-0 space-y-4 rounded-2xl border border-line bg-canvas p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus desktop:flex-1 desktop:overflow-y-auto desktop:overscroll-contain"
-                                >
-                                    {postsNewestFirst.map((post) => (
-                                        <article
-                                            key={post.id}
-                                            className="rounded-2xl border border-line bg-surface p-5 shadow-sm"
-                                        >
-                                            <div className="flex items-start justify-between gap-4">
-                                                <div className="min-w-0">
-                                                    <p className="text-xs font-semibold uppercase tracking-wide text-brand-text">
-                                                        {editionTitle(post.editionId)}
-                                                    </p>
-                                                    <h3 className="mt-1 break-words text-lg font-semibold">
-                                                        {post.title}
-                                                    </h3>
-                                                    <p className="mt-1 break-words text-xs text-ink-muted">
-                                                        Nazwa robocza: {postNames[post.id]}
-                                                    </p>
-                                                    <span
-                                                        className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${post.isVisible ? "bg-brand-soft text-brand-text" : "bg-surface-muted text-ink-secondary"}`}
-                                                    >
-                                                        {post.isVisible ? "Widoczny" : "Ukryty"}
-                                                    </span>
-                                                    <RecordDates
-                                                        createdAt={post.createdAt}
-                                                        updatedAt={post.updatedAt}
-                                                        className="mt-1"
-                                                    />
-                                                </div>
-                                                <div className="flex shrink-0 gap-2">
-                                                    <Button
-                                                        text={
-                                                            <>
-                                                                <FaEdit />
-                                                                <span className="sr-only">
-                                                                    Edytuj
-                                                                </span>
-                                                            </>
-                                                        }
-                                                        onClick={() => startEditing(post)}
-                                                        className="px-3"
-                                                    />
-                                                    {isAdminUser && (
-                                                        <Button
-                                                            text={
-                                                                <>
-                                                                    <FaTrash />
-                                                                    <span className="sr-only">
-                                                                        Usuń
-                                                                    </span>
-                                                                </>
-                                                            }
-                                                            disabled={deletingId === post.id}
-                                                            onClick={() => void deletePost(post)}
-                                                            className="bg-danger px-3 hover:bg-danger-hover"
-                                                        />
-                                                    )}
-                                                </div>
-                                            </div>
-                                            <div className="mt-4 border-t border-line-subtle pt-4 text-sm">
-                                                <div
-                                                    id={`post-content-${post.id}`}
-                                                    className={
-                                                        expandedPosts.has(post.id)
-                                                            ? ""
-                                                            : "max-h-40 overflow-hidden"
-                                                    }
-                                                >
-                                                    <MarkdownRenderer content={post.markdownBody} />
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    aria-expanded={expandedPosts.has(post.id)}
-                                                    aria-controls={`post-content-${post.id}`}
-                                                    onClick={() =>
-                                                        setExpandedPosts((current) => {
-                                                            const next = new Set(current);
-                                                            if (next.has(post.id))
-                                                                next.delete(post.id);
-                                                            else next.add(post.id);
-                                                            return next;
-                                                        })
-                                                    }
-                                                    className="mt-3 rounded-lg px-2 py-1.5 text-sm font-medium text-brand-text hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus"
-                                                >
-                                                    {expandedPosts.has(post.id)
-                                                        ? "Zwiń treść"
-                                                        : "Rozwiń treść"}
-                                                </button>
-                                            </div>
-                                        </article>
-                                    ))}
-                                </div>
-                            )}
-                            {sidePanel === "posts" && (
-                                <nav
-                                    aria-label="Strony wpisów"
-                                    className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-3"
-                                >
-                                    <Button
-                                        text="Poprzednia"
-                                        disabled={
-                                            postsLoading ||
-                                            saving ||
-                                            deletingId !== null ||
-                                            postsPage === 0
+                                        text={
+                                            visibilityId === post.id
+                                                ? "Zapisywanie…"
+                                                : post.isVisible
+                                                  ? "Ukryj"
+                                                  : "Opublikuj"
                                         }
-                                        onClick={() => refreshPosts(postsPage - 1)}
-                                    />
-                                    <p aria-live="polite" className="text-sm text-ink-secondary">
-                                        Strona {postsPage + 1} z{" "}
-                                        {Math.max(1, Math.ceil(postsTotal / POSTS_PAGE_SIZE))} ·{" "}
-                                        {postsTotal} wpisów
-                                    </p>
-                                    <Button
-                                        text="Następna"
+                                        icon={post.isVisible ? <FaEyeSlash /> : <FaEye />}
                                         disabled={
+                                            busy ||
                                             postsLoading ||
-                                            saving ||
-                                            deletingId !== null ||
-                                            postsError ||
-                                            (postsPage + 1) * POSTS_PAGE_SIZE >= postsTotal
+                                            !editions.some((item) => item.id === post.editionId) ||
+                                            (!post.isVisible &&
+                                                editions.find((item) => item.id === post.editionId)
+                                                    ?.state === "INACTIVE")
                                         }
-                                        onClick={() => refreshPosts(postsPage + 1)}
+                                        title={
+                                            !post.isVisible &&
+                                            editions.find((item) => item.id === post.editionId)
+                                                ?.state === "INACTIVE"
+                                                ? "Publikacja będzie dostępna po rozpoczęciu edycji."
+                                                : undefined
+                                        }
+                                        onClick={() => void changeVisibility(post)}
                                     />
-                                </nav>
-                            )}
-                        </section>
-                    </div>
+                                    <Button
+                                        text="Utwórz kopię"
+                                        icon={<FaCopy />}
+                                        disabled={
+                                            busy ||
+                                            !editions.some((item) => item.state !== "CLOSED")
+                                        }
+                                        onClick={() => startCopying(post)}
+                                        title={
+                                            !editions.some((item) => item.state !== "CLOSED")
+                                                ? "Do utworzenia kopii potrzebna jest aktywna lub nieaktywna edycja."
+                                                : undefined
+                                        }
+                                    />
+                                </div>
+                                <div className="mt-4 border-t border-line-subtle pt-4 text-sm">
+                                    <div
+                                        id={`post-content-${post.id}`}
+                                        className={
+                                            expandedPosts.has(post.id)
+                                                ? ""
+                                                : "max-h-40 overflow-hidden"
+                                        }
+                                    >
+                                        <MarkdownRenderer content={post.markdownBody} />
+                                    </div>
+                                    <button
+                                        type="button"
+                                        aria-expanded={expandedPosts.has(post.id)}
+                                        aria-controls={`post-content-${post.id}`}
+                                        onClick={() =>
+                                            setExpandedPosts((current) => {
+                                                const next = new Set(current);
+                                                if (next.has(post.id)) next.delete(post.id);
+                                                else next.add(post.id);
+                                                return next;
+                                            })
+                                        }
+                                        className="mt-3 rounded-lg px-2 py-1.5 text-sm font-medium text-brand-text hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus"
+                                    >
+                                        {expandedPosts.has(post.id) ? "Zwiń treść" : "Rozwiń treść"}
+                                    </button>
+                                </div>
+                            </article>
+                        ))}
+                    </section>
                 )}
+                <Pagination
+                    label="Strony wpisów"
+                    page={postsPage}
+                    pageSize={POSTS_PAGE_SIZE}
+                    total={postsTotal}
+                    onPage={refreshPosts}
+                    disabled={loading || postsLoading || busy || postsError}
+                    summary={<>{postsTotal} wpisów</>}
+                    className="mt-4"
+                />
             </main>
             <Modal
-                isOpen={editingPostId !== null}
+                isOpen={editingPostId !== null || creating}
                 onClose={closeEditing}
-                title="Edytuj wpis"
+                title={creating ? "Dodaj wpis" : copying ? "Utwórz kopię wpisu" : "Edytuj wpis"}
                 maxWidth="xl"
                 footer={
-                    <div className="flex justify-end gap-3">
+                    <div className="flex flex-wrap justify-end gap-3">
                         <button
                             type="button"
-                            disabled={saving}
+                            disabled={busy}
                             onClick={closeEditing}
                             className="rounded-xl px-4 py-2 text-ink-secondary hover:bg-surface-muted disabled:opacity-50"
                         >
                             Anuluj
                         </button>
                         <Button
-                            text={saving ? "Zapisywanie…" : "Zapisz zmiany"}
-                            disabled={saving}
-                            onClick={() => void savePost(editForm.markdownBody, true)}
+                            text={preview ? "Wróć do edytora" : "Podgląd"}
+                            icon={<FaEye />}
+                            onClick={() => setPreview((value) => !value)}
+                            disabled={busy}
                         />
+                        <Button
+                            text={
+                                saving
+                                    ? "Zapisywanie…"
+                                    : creating
+                                      ? "Zapisz jako ukryty"
+                                      : copying
+                                        ? "Zapisz kopię jako ukrytą"
+                                        : "Zapisz zmiany"
+                            }
+                            disabled={busy || (copying && !editForm.editionId)}
+                            onClick={() =>
+                                void savePost(
+                                    editForm.markdownBody,
+                                    creating || copying ? false : undefined
+                                )
+                            }
+                        />
+                        {(creating || copying) && (
+                            <Button
+                                text={creating ? "Opublikuj" : "Opublikuj kopię"}
+                                icon={<FaEye />}
+                                disabled={
+                                    busy ||
+                                    editions.find((item) => item.id === editForm.editionId)
+                                        ?.state !== "ACTIVE"
+                                }
+                                onClick={() => void savePost(editForm.markdownBody, true)}
+                            />
+                        )}
                     </div>
                 }
             >
@@ -778,7 +779,36 @@ const EditPostScreen = () => {
                         {feedback.message}
                     </p>
                 )}
-                {renderFields(editForm, setEditForm, editingPostId)}
+                {copying && (
+                    <p className="mb-4 text-sm text-ink-secondary">
+                        Treść została skopiowana. Nadaj kopii nową nazwę roboczą i tytuł, sprawdź
+                        edycję i wprowadź potrzebne poprawki. Oryginał pozostanie bez zmian.
+                    </p>
+                )}
+                <div hidden={preview}>
+                    {renderFields(editForm, setEditForm, copying ? null : editingPostId)}
+                </div>
+                {preview && (
+                    <article
+                        aria-label="Podgląd wpisu"
+                        className="min-w-0 rounded-2xl border border-line bg-surface p-5 sm:p-6"
+                    >
+                        <p className="text-xs font-semibold uppercase tracking-wide text-brand-text">
+                            {editionTitle(editForm.editionId)}
+                        </p>
+                        <h2 className="mt-2 break-words text-2xl font-bold">
+                            {editForm.title.trim() || "Tytuł wpisu"}
+                        </h2>
+                        <p className="mt-2 text-xs text-ink-muted">Podgląd niezapisanych zmian</p>
+                        <div className="mt-6 border-t border-line-subtle pt-5">
+                            {editForm.markdownBody.trim() ? (
+                                <MarkdownRenderer content={editForm.markdownBody} />
+                            ) : (
+                                <p>Podgląd treści pojawi się tutaj.</p>
+                            )}
+                        </div>
+                    </article>
+                )}
             </Modal>
         </div>
     );

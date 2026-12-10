@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from "react";
 import { useMemo, useState } from "react";
 import type { School } from "../types/models";
+import Pagination from "./Pagination";
 import RecordDates from "./RecordDates";
 
 const ITEMS_PER_PAGE = 50;
@@ -94,7 +95,7 @@ const SchoolsTable = ({
     };
 
     const pageButton =
-        "rounded-lg border border-line bg-surface px-3 py-2 text-sm font-medium text-ink transition hover:border-brand-border-strong hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-40";
+        "rounded-lg border border-line bg-surface px-3 py-2 text-sm font-medium text-ink transition hover:border-brand-border-strong hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-line disabled:hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus";
     const filterInput =
         "mt-2 w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-sm font-normal text-ink-strong outline-none placeholder:text-ink-subtle focus:border-brand-focus focus:ring-2 focus:ring-brand-muted";
 
@@ -121,69 +122,24 @@ const SchoolsTable = ({
                 )}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-canvas px-4 py-3">
-                <p className="text-sm text-ink-secondary">
-                    Strona <strong className="text-ink-heading">{visiblePage}</strong> z{" "}
-                    <strong className="text-ink-heading">{totalPages}</strong>
-                    <span className="ml-2 text-ink-muted">({filteredSchools.length} wyników)</span>
-                </p>
-                <div className="flex max-w-full flex-wrap items-center gap-2">
-                    <button
-                        type="button"
-                        onClick={clearFilters}
-                        disabled={!search && !Object.values(filters).some(Boolean)}
-                        className={pageButton}
-                    >
-                        Wyczyść filtry
-                    </button>
-                    <div
-                        className="flex shrink-0 flex-nowrap items-center gap-1"
-                        role="group"
-                        aria-label="Strony szkół"
-                    >
-                        <button
-                            type="button"
-                            aria-label="Pierwsza strona"
-                            onClick={() => setCurrentPage(1)}
-                            disabled={visiblePage === 1}
-                            className={pageButton}
-                        >
-                            «
-                        </button>
-                        <button
-                            type="button"
-                            aria-label="Poprzednia strona"
-                            onClick={() => setCurrentPage(Math.max(1, visiblePage - 1))}
-                            disabled={visiblePage === 1}
-                            className={pageButton}
-                        >
-                            <span className="hidden sm:inline">Poprzednia</span>
-                            <span className="sm:hidden" aria-hidden="true">
-                                ?
-                            </span>
-                        </button>
-                        <button
-                            type="button"
-                            aria-label="Następna strona"
-                            onClick={() => setCurrentPage(Math.min(totalPages, visiblePage + 1))}
-                            disabled={visiblePage === totalPages}
-                            className={pageButton}
-                        >
-                            <span className="hidden sm:inline">Następna</span>
-                            <span className="sm:hidden" aria-hidden="true">
-                                ›
-                            </span>
-                        </button>
-                        <button
-                            type="button"
-                            aria-label="Ostatnia strona"
-                            onClick={() => setCurrentPage(totalPages)}
-                            disabled={visiblePage === totalPages}
-                            className={pageButton}
-                        >
-                            »
-                        </button>
-                    </div>
-                </div>
+                <Pagination
+                    label="Strony szkół"
+                    page={visiblePage - 1}
+                    pageSize={ITEMS_PER_PAGE}
+                    total={filteredSchools.length}
+                    onPage={(page) => setCurrentPage(page + 1)}
+                    buttonSuffix=" strona"
+                    summary={<>{filteredSchools.length} wyników</>}
+                    className="flex-1"
+                />
+                <button
+                    type="button"
+                    onClick={clearFilters}
+                    disabled={!search && !Object.values(filters).some(Boolean)}
+                    className={pageButton}
+                >
+                    Wyczyść filtry
+                </button>
             </div>
 
             <div

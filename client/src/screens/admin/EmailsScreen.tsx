@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import SelectListbox from "../../components/SelectListbox";
+import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
 import { apiEndpoints } from "../../utils/apiEndpoints";
 import { apiRequestResult } from "../../utils/apiFetcher";
 
@@ -34,13 +35,13 @@ export default function EmailsScreen() {
     const [subject, setSubject] = useState("");
     const [body, setBody] = useState("");
     const [sending, setSending] = useState(false);
-    const [feedback, setFeedback] = useState<{ error: boolean; message: string } | null>(null);
+    const notifyFeedback = useFeedbackNotifier<{ error: boolean; message: string } | null>("error");
 
     const send = async (event: FormEvent) => {
         event.preventDefault();
         if (sending || !subject.trim() || !body.trim()) return;
         setSending(true);
-        setFeedback(null);
+        notifyFeedback(null);
         const result = await apiRequestResult(
             apiEndpoints.bulkEmails(group),
             {
@@ -51,14 +52,14 @@ export default function EmailsScreen() {
             navigate
         );
         if (result.status !== null && result.status >= 200 && result.status < 300) {
-            setFeedback({
+            notifyFeedback({
                 error: false,
                 message: `Zlecono wysyłkę do grupy „${groups.find((item) => item.value === group)!.label}”. Wiadomości zostaną wysłane w tle; przyjęcie zlecenia nie oznacza potwierdzenia dostarczenia.`,
             });
             setSubject("");
             setBody("");
         } else
-            setFeedback({
+            notifyFeedback({
                 error: true,
                 message:
                     result.error?.message ??
@@ -82,14 +83,6 @@ export default function EmailsScreen() {
                 </header>
                 <section className="max-w-4xl rounded-2xl border border-line bg-surface p-5 sm:p-6">
                     <form onSubmit={(event) => void send(event)} className="space-y-5">
-                        {feedback && (
-                            <p
-                                role={feedback.error ? "alert" : "status"}
-                                className={`rounded-xl border p-4 ${feedback.error ? "app-status-danger" : "app-status-success"}`}
-                            >
-                                {feedback.message}
-                            </p>
-                        )}
                         <fieldset disabled={sending} className="space-y-5">
                             <div>
                                 <p id="email-group-label" className="mb-2 text-sm font-semibold">
@@ -101,7 +94,7 @@ export default function EmailsScreen() {
                                     onChange={(value) => {
                                         if (groups.some((item) => item.value === value)) {
                                             setGroup(value as Group);
-                                            setFeedback(null);
+                                            notifyFeedback(null);
                                         }
                                     }}
                                     ariaLabelledBy="email-group-label"

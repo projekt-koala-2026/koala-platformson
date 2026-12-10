@@ -170,6 +170,15 @@ namespace koala.src.Modules.Account.Controllers
             return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<TeamMemberDto>(true, DateTime.UtcNow, null, null, response));
         }
 
+        //ONLY FOR ORGANIZATION ADMINS AND RODO MODERATOR
+        [Authorize]
+        [HttpPut("{id}/state")]
+        public async Task<IActionResult> SetTeamState([FromRoute] Guid id, [FromRoute] Guid team_member_id, [FromBody] TeamStateUpdateDto teamStateUpdateDto)
+        {
+            var response = await _teamService.UpdateTeamState(User, id, teamStateUpdateDto);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<TeamStateDto>(true, DateTime.UtcNow, null, null, response));
+        }
+
         //ONLY FOR ORGANIZATION ADMINS
         [Authorize]
         [HttpGet("as-admin")]

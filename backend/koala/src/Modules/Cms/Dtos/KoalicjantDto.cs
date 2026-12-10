@@ -5,11 +5,9 @@ namespace koala.src.Modules.Cms.Dtos
         Guid Id,
         string NameFirst,
         string NameLast,
-        string Email,
         string ContentJson,
         bool IsVisible,
         DateTime CreatedAt,
-        DateTime UpdatedAt,
-        int Version
+        DateTime UpdatedAt
     );
 }

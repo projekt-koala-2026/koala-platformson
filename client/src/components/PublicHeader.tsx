@@ -8,6 +8,7 @@ import { clearStoredSession, getOrganizationHomePath, getUserRoles } from "../ut
 import ChangeNameModal from "./ChangeNameModal";
 import ChangePasswordModal from "./ChangePasswordModal";
 import Hamburger from "./Hamburger";
+import NavigationIcon from "./NavigationIcon";
 import ProfileButton from "./ProfileButton";
 import ThemeToggle from "./ThemeToggle";
 
@@ -46,6 +47,7 @@ const PublicHeader = ({ navigate }: PublicHeaderProps) => {
         : baseLinks;
     const navigationOptions = links.map((link) => ({
         label: link.label,
+        icon: <NavigationIcon path={link.path} />,
         separatorBefore: link.separatorBefore,
         active: location.pathname === link.path,
         onClick: () => navigate(link.path),
@@ -73,6 +75,7 @@ const PublicHeader = ({ navigate }: PublicHeaderProps) => {
                                         ? [
                                               {
                                                   label: "Zaloguj",
+                                                  icon: <NavigationIcon path="/login" />,
                                                   onClick: () => navigate("/login"),
                                               },
                                           ]

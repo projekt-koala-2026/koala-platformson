@@ -1,11 +1,11 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using koala.src.Modules.Core.Dtos;
 using koala.src.Modules.Core.Services;
 using koala.src.Modules.Core.Tests.UnitTests;
 using koala.src.Shared;
 using Xunit;
 
-namespace koala.src.Modules.Core.Tests.ValidationTests;
+namespace koala.src.Modules.Core.Tests.UnitTests;
 
 public class TaskItemServiceValidationTests
 {

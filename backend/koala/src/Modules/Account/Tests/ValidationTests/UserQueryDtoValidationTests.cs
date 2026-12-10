@@ -1,4 +1,4 @@
-using koala.src.Modules.Account.Dtos;
+﻿using koala.src.Modules.Account.Dtos;
 using koala.src.Shared;
 using Xunit;
 
@@ -25,13 +25,13 @@ public class UserQueryDtoValidationTests
             };
             var firstNames = new[]
             {
-                ("First1", new[] { (KoalaValidationErrorCodes.NameFirstInvalidCharacter, "NameFirst field can only contain letters, spaces, or hyphens!") }),
-                (new string('A', 51), new[] { (KoalaValidationErrorCodes.NameFirstTooLong, "NameFirst field cannot be larger than 50 characters!") })
+                ("First1", new[] { (KoalaValidationErrorCodes.NameFirstInvalidCharacter, "NameFirst field can only contain letters, spaces, hyphens, or apostrophes (no emoji)!") }),
+                (new string('A', 101), new[] { (KoalaValidationErrorCodes.NameFirstTooLong, "NameFirst field cannot be larger than 100 characters!") })
             };
             var lastNames = new[]
             {
-                ("Last_", new[] { (KoalaValidationErrorCodes.NameLastInvalidCharacter, "NameLast field can only contain letters, spaces, or hyphens!") }),
-                (new string('B', 51), new[] { (KoalaValidationErrorCodes.NameLastTooLong, "NameLast field cannot be larger than 50 characters!") })
+                ("Last_", new[] { (KoalaValidationErrorCodes.NameLastInvalidCharacter, "NameLast field can only contain letters, spaces, hyphens, or apostrophes (no emoji)!") }),
+                (new string('B', 101), new[] { (KoalaValidationErrorCodes.NameLastTooLong, "NameLast field cannot be larger than 100 characters!") })
             };
             var roleFilters = new[]
             {
@@ -61,8 +61,19 @@ public class UserQueryDtoValidationTests
     }
 
     [Fact]
-    public void OmittedOrEmptyOptionalFilters_AreAccepted() =>
-        ValidationAssertions.IsValid(_validator, Query("", "", "", new()));
+    public void OmittedOptionalFilters_AreAccepted() =>
+        ValidationAssertions.IsValid(_validator, Query());
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RejectsAnEmptyProvidedName(bool firstName)
+    {
+        var dto = firstName ? Query(first: "") : Query(last: "");
+        var code = firstName ? KoalaValidationErrorCodes.NameFirstEmpty : KoalaValidationErrorCodes.NameLastEmpty;
+        var message = firstName ? "NameFirst field cannot be empty when provided!" : "NameLast field cannot be empty when provided!";
+        ValidationAssertions.HasError(_validator, dto, code, message);
+    }
 
     [Theory]
     [InlineData(RoleNames.NAME_ORGANIZATION_ADMIN)]
@@ -74,27 +85,28 @@ public class UserQueryDtoValidationTests
         ValidationAssertions.IsValid(_validator, Query(roles: new() { role }));
 
     [Theory]
-    [InlineData(" ")]
-    [InlineData("Jan-Żółć")]
-    public void NamesContainingOnlyAllowedUnicodeLettersSpacesAndHyphens_AreAccepted(string name) =>
+    [InlineData("Jan-\u017B\u00F3\u0142\u0107")]
+    [InlineData("D'Angelo")]
+    [InlineData("\u0141ucja\u017B")]
+    public void NamesContainingAllowedUnicodeLettersAndNamePunctuation_AreAccepted(string name) =>
         ValidationAssertions.IsValid(_validator, Query(first: name, last: name));
 
     [Fact]
     public void NamesAtMaximumLength_AreAccepted() =>
-        ValidationAssertions.IsValid(_validator, Query(first: new string('A', 50), last: new string('B', 50)));
+        ValidationAssertions.IsValid(_validator, Query(first: new string('A', 100), last: new string('B', 100)));
 
     [Theory]
-    [InlineData("first-too-long", KoalaValidationErrorCodes.NameFirstTooLong, "NameFirst field cannot be larger than 50 characters!")]
-    [InlineData("first-invalid", KoalaValidationErrorCodes.NameFirstInvalidCharacter, "NameFirst field can only contain letters, spaces, or hyphens!")]
-    [InlineData("last-too-long", KoalaValidationErrorCodes.NameLastTooLong, "NameLast field cannot be larger than 50 characters!")]
-    [InlineData("last-invalid", KoalaValidationErrorCodes.NameLastInvalidCharacter, "NameLast field can only contain letters, spaces, or hyphens!")]
+    [InlineData("first-too-long", KoalaValidationErrorCodes.NameFirstTooLong, "NameFirst field cannot be larger than 100 characters!")]
+    [InlineData("first-invalid", KoalaValidationErrorCodes.NameFirstInvalidCharacter, "NameFirst field can only contain letters, spaces, hyphens, or apostrophes (no emoji)!")]
+    [InlineData("last-too-long", KoalaValidationErrorCodes.NameLastTooLong, "NameLast field cannot be larger than 100 characters!")]
+    [InlineData("last-invalid", KoalaValidationErrorCodes.NameLastInvalidCharacter, "NameLast field can only contain letters, spaces, hyphens, or apostrophes (no emoji)!")]
     public void InvalidNameFilter_ReturnsExpectedError(string caseName, string code, string message)
     {
         var model = caseName switch
         {
-            "first-too-long" => Query(first: new string('A', 51)),
+            "first-too-long" => Query(first: new string('A', 101)),
             "first-invalid" => Query(first: "Jan1"),
-            "last-too-long" => Query(last: new string('B', 51)),
+            "last-too-long" => Query(last: new string('B', 101)),
             _ => Query(last: "Nowak_")
         };
         ValidationAssertions.HasError(_validator, model, code, message);

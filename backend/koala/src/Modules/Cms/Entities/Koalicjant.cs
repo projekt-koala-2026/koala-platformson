@@ -10,8 +10,6 @@ namespace koala.src.Modules.Cms.Entities
         public string NameFirst { get; set; }
         [Column("name_last")]
         public string NameLast { get; set; }
-        [Column("email")]
-        public string Email { get; set; }
         [Column("content_json", TypeName = "jsonb")]
         public string ContentJson { get; set; }
         [Column("created_at")]

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { FaEdit, FaPlus } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
+import { useFeedbackNotifier, useFeedbackState } from "../hooks/useFeedbackState";
 import type { User } from "../types/models";
 import { apiEndpoints } from "../utils/apiEndpoints";
 import { apiRequestResult } from "../utils/apiFetcher";
@@ -36,8 +37,8 @@ export default function TaskAssignmentStatus({
     const navigate = useNavigate();
     const [progress, setProgress] = useState<TaskProgress | null>(null);
     const [pendingReviewers, setPendingReviewers] = useState<PendingReviewer[]>([]);
-    const [error, setError] = useState("");
-    const [notice, setNotice] = useState("");
+    const [error, setError, notifyError] = useFeedbackState<string>("", "error");
+    const notifyNotice = useFeedbackNotifier<string>("success");
     const [modal, setModal] = useState<"assign" | "replace" | null>(null);
     const [first, setFirst] = useState("");
     const [second, setSecond] = useState("");
@@ -68,14 +69,14 @@ export default function TaskAssignmentStatus({
         return () => {
             active = false;
         };
-    }, [taskId, navigate, revision]);
+    }, [taskId, navigate, revision, setError]);
 
     const close = useCallback(() => {
         if (!busy) {
             setModal(null);
-            setError("");
+            notifyError("");
         }
-    }, [busy]);
+    }, [busy, notifyError]);
     const names = new Map(
         reviewers.map((u) => [u.id, [u.nameFirst, u.nameLast].filter(Boolean).join(" ") || u.email])
     );
@@ -134,13 +135,13 @@ export default function TaskAssignmentStatus({
             first === second ||
             (modal === "replace" && forbidden.has(second))
         ) {
-            setError(
+            notifyError(
                 "Wybierz dwie różne osoby, które nie tworzą już pary przy zmienianych odpowiedziach."
             );
             return;
         }
         setBusy(true);
-        setError("");
+        notifyError("");
         const result = await apiRequestResult(
             modal === "assign"
                 ? apiEndpoints.assignReviewers(subeditionId, taskId)
@@ -153,7 +154,7 @@ export default function TaskAssignmentStatus({
         );
         if (result.status && result.status >= 200 && result.status < 300) {
             setModal(null);
-            setNotice(
+            notifyNotice(
                 modal === "assign"
                     ? "Przydzielono parę recenzentów."
                     : "Przeniesiono nieocenione odpowiedzi do nowego recenzenta."
@@ -161,7 +162,7 @@ export default function TaskAssignmentStatus({
             setProgress(null);
             setRevision((current) => current + 1);
         } else
-            setError(
+            notifyError(
                 "Nie udało się zapisać przydziału. Odśwież dane i sprawdź konta recenzentów oraz termin odpowiedzi."
             );
         setBusy(false);
@@ -171,11 +172,6 @@ export default function TaskAssignmentStatus({
             {error && !modal && (
                 <p role="alert" className="app-status-danger rounded-xl border p-3">
                     {error}
-                </p>
-            )}
-            {notice && (
-                <p role="status" className="app-status-success rounded-xl border p-3">
-                    {notice}
                 </p>
             )}
             {!progress ? (
@@ -219,7 +215,7 @@ export default function TaskAssignmentStatus({
                                                 onClick={() => {
                                                     setFirst(id);
                                                     setSecond("");
-                                                    setError("");
+                                                    notifyError("");
                                                     setModal("replace");
                                                 }}
                                             />
@@ -290,7 +286,7 @@ export default function TaskAssignmentStatus({
                                 onClick={() => {
                                     setFirst(existingPair?.[0] ?? "");
                                     setSecond(existingPair?.[1] ?? "");
-                                    setError("");
+                                    notifyError("");
                                     setModal("assign");
                                 }}
                             />

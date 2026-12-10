@@ -19,6 +19,8 @@ import PublicHeader from "../../components/PublicHeader";
 import RecordDates from "../../components/RecordDates";
 import SchoolsTable from "../../components/SchoolsTable";
 import SelectListbox from "../../components/SelectListbox";
+import StatusBadge from "../../components/StatusBadge";
+import { useFeedbackNotifier, useFeedbackState } from "../../hooks/useFeedbackState";
 import type {
     ApiEdition,
     ApiSchool,
@@ -32,6 +34,8 @@ import { adaptSchool } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult, apiUrl } from "../../utils/apiFetcher";
 import { getStoredUserId, getUserRoles } from "../../utils/authService";
+import { rodoStatus, teamNameStatus } from "../../utils/teamStatus";
+import { containsEmoji, EMOJI_NAME_ERROR, isValidPersonName } from "../../utils/textValidation";
 
 const inputClass =
     "mt-1.5 w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink-heading outline-none transition focus:border-brand-focus focus:ring-2 focus:ring-brand-muted disabled:bg-surface-muted";
@@ -58,7 +62,7 @@ const CaptainHomeScreen = () => {
         { nameFirst: "", nameLast: "" },
         { nameFirst: "", nameLast: "" },
     ]);
-    const [memberError, setMemberError] = useState("");
+    const notifyMemberError = useFeedbackNotifier<string>("error");
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [rodoByMember, setRodoByMember] = useState<Record<string, boolean>>({});
     const [rodoStateByMember, setRodoStateByMember] = useState<Record<string, string | null>>({});
@@ -72,9 +76,9 @@ const CaptainHomeScreen = () => {
     const [captainRodo, setCaptainRodo] = useState<ApiTeamMember | null>(null);
     const [allStagesFinished, setAllStagesFinished] = useState(false);
     const [teamRegistrationOpen, setTeamRegistrationOpen] = useState(false);
-    const [createError, setCreateError] = useState("");
+    const notifyCreateError = useFeedbackNotifier<string>("error");
     const [saving, setSaving] = useState(false);
-    const [feedback, setFeedback] = useState<Feedback>(null);
+    const [feedback, setFeedback, notifyFeedback] = useFeedbackState<Feedback>(null, "error");
 
     useEffect(() => {
         let active = true;
@@ -147,7 +151,7 @@ const CaptainHomeScreen = () => {
         return () => {
             active = false;
         };
-    }, [loading, navigate, team]);
+    }, [loading, navigate, setFeedback, team]);
 
     const teamId = team?.id;
     const captainId = team?.teamCaptain?.id;
@@ -256,34 +260,10 @@ const CaptainHomeScreen = () => {
 
     const captainRodoReady = captainRodoRequest?.teamId === teamId && captainRodoRequest?.ready;
 
-    const statusMeta: Record<
-        "RODO_UNVERIFIED" | "RODO_ACCEPTED" | "RODO_REJECTED",
-        { label: string; className: string }
-    > = {
-        RODO_UNVERIFIED: {
-            label: "Do weryfikacji",
-            className: "app-status-warning",
-        },
-        RODO_ACCEPTED: {
-            label: "Zatwierdzona",
-            className: "app-status-success",
-        },
-        RODO_REJECTED: {
-            label: "Odrzucona",
-            className: "app-status-danger",
-        },
-    };
-
     const rodoStatusFor = (memberKey: string) => {
         const state =
             memberKey === captainId ? captainRodo?.rodoState : rodoStateByMember[memberKey];
-        if (!state || !(state in statusMeta)) {
-            return {
-                label: "Brak zgody",
-                className: "border-line bg-surface-muted text-ink-secondary",
-            };
-        }
-        return statusMeta[state as keyof typeof statusMeta];
+        return rodoStatus(state);
     };
 
     const selectedSchool = useMemo(
@@ -297,19 +277,24 @@ const CaptainHomeScreen = () => {
         event.preventDefault();
         if (team && !teamRegistrationOpen) return;
         const normalizedName = teamName.trim();
+        if (containsEmoji(normalizedName)) {
+            if (team) setFeedback({ tone: "error", message: EMOJI_NAME_ERROR });
+            else notifyCreateError(EMOJI_NAME_ERROR);
+            return;
+        }
         if (!normalizedName) {
-            if (team) setFeedback({ tone: "error", message: "Podaj nazwę drużyny." });
-            else setCreateError("Podaj nazwę drużyny.");
+            if (team) notifyFeedback({ tone: "error", message: "Podaj nazwę drużyny." });
+            else notifyCreateError("Podaj nazwę drużyny.");
             return;
         }
         if (!team && !schoolId) {
-            setCreateError("Wybierz szkołę z tabeli.");
+            notifyCreateError("Wybierz szkołę z tabeli.");
             return;
         }
 
         setSaving(true);
-        setFeedback(null);
-        setCreateError("");
+        notifyFeedback(null);
+        notifyCreateError("");
         const result = team
             ? await apiRequestResult<ApiTeam>(
                   `${apiEndpoints.teams}/${team.id}/name`,
@@ -336,17 +321,17 @@ const CaptainHomeScreen = () => {
             setSchoolId(result.data.schoolId);
             setEditingName(false);
             setIsCreateOpen(false);
-            setFeedback({
+            notifyFeedback({
                 tone: "success",
                 message: team ? "Nazwa drużyny została zapisana." : "Drużyna została utworzona.",
             });
         } else if (team)
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
                 message: result.error?.message ?? "Nie udało się zapisać drużyny.",
             });
         else
-            setCreateError(
+            notifyCreateError(
                 result.error?.message ??
                     "Nie udało się utworzyć drużyny. Sprawdź dane i spróbuj ponownie."
             );
@@ -356,8 +341,8 @@ const CaptainHomeScreen = () => {
     const openCreateTeam = () => {
         setTeamName("");
         setSchoolId("");
-        setCreateError("");
-        setFeedback(null);
+        notifyCreateError("");
+        notifyFeedback(null);
         setIsCreateOpen(true);
     };
 
@@ -366,7 +351,7 @@ const CaptainHomeScreen = () => {
         setIsCreateOpen(false);
         setTeamName("");
         setSchoolId("");
-        setCreateError("");
+        notifyCreateError("");
     };
 
     const selectTeam = (selectedTeam: ApiTeam) => {
@@ -374,7 +359,7 @@ const CaptainHomeScreen = () => {
         setTeamName(selectedTeam.name);
         setSchoolId(selectedTeam.schoolId);
         setEditingName(false);
-        setFeedback(null);
+        notifyFeedback(null);
     };
 
     const joinTeam = async (event: FormEvent<HTMLFormElement>) => {
@@ -382,7 +367,7 @@ const CaptainHomeScreen = () => {
         const normalizedCode = joinCode.trim().toUpperCase();
         if (!normalizedCode) return;
         setSaving(true);
-        setFeedback(null);
+        notifyFeedback(null);
         const { data, error } = await apiRequestResult<ApiTeam>(
             `${apiEndpoints.teams}/join/${encodeURIComponent(normalizedCode)}`,
             null,
@@ -390,7 +375,7 @@ const CaptainHomeScreen = () => {
             navigate
         );
         if (!data) {
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
                 message: error?.message ?? "Nie udało się dołączyć do drużyny. Sprawdź kod.",
             });
@@ -414,9 +399,9 @@ const CaptainHomeScreen = () => {
             setTeamName(joinedTeam?.name ?? "");
             setSchoolId(joinedTeam?.schoolId ?? "");
             setJoinCode("");
-            setFeedback({ tone: "success", message: "Dołączono do drużyny." });
+            notifyFeedback({ tone: "success", message: "Dołączono do drużyny." });
         } else
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
                 message: "Dołączono do drużyny, ale nie udało się odświeżyć jej danych.",
             });
@@ -426,7 +411,7 @@ const CaptainHomeScreen = () => {
     const generateJoinCode = async () => {
         if (!team) return;
         setSaving(true);
-        setFeedback(null);
+        notifyFeedback(null);
         const { data } = await apiRequestResult<ApiTeamJoinCode>(
             `${apiEndpoints.teams}/${team.id}/new-join-code`,
             null,
@@ -437,8 +422,8 @@ const CaptainHomeScreen = () => {
             const updated = { ...team, joinCode: data };
             setTeam(updated);
             setTeams((items) => items.map((item) => (item.id === updated.id ? updated : item)));
-            setFeedback({ tone: "success", message: "Wygenerowano nowy kod dołączenia." });
-        } else setFeedback({ tone: "error", message: "Nie udało się wygenerować kodu." });
+            notifyFeedback({ tone: "success", message: "Wygenerowano nowy kod dołączenia." });
+        } else notifyFeedback({ tone: "error", message: "Nie udało się wygenerować kodu." });
         setSaving(false);
     };
 
@@ -459,8 +444,8 @@ const CaptainHomeScreen = () => {
             };
             setTeam(updated);
             setTeams((items) => items.map((item) => (item.id === updated.id ? updated : item)));
-            setFeedback({ tone: "success", message: "Członek został usunięty z drużyny." });
-        } else setFeedback({ tone: "error", message: "Nie udało się usunąć członka drużyny." });
+            notifyFeedback({ tone: "success", message: "Członek został usunięty z drużyny." });
+        } else notifyFeedback({ tone: "error", message: "Nie udało się usunąć członka drużyny." });
         setSaving(false);
     };
 
@@ -482,8 +467,8 @@ const CaptainHomeScreen = () => {
             setTeam(null);
             setTeamName("");
             setSchoolId("");
-            setFeedback({ tone: "success", message: "Drużyna została usunięta." });
-        } else setFeedback({ tone: "error", message: "Nie udało się usunąć drużyny." });
+            notifyFeedback({ tone: "success", message: "Drużyna została usunięta." });
+        } else notifyFeedback({ tone: "error", message: "Nie udało się usunąć drużyny." });
         setSaving(false);
     };
 
@@ -500,18 +485,37 @@ const CaptainHomeScreen = () => {
             .filter((member) => member.nameFirst || member.nameLast);
 
         if (membersToAdd.length === 0) {
-            setMemberError("Wpisz imię i nazwisko przynajmniej jednej osoby.");
+            notifyMemberError("Wpisz imię i nazwisko przynajmniej jednej osoby.");
             return;
         }
 
         if (membersToAdd.some((member) => !member.nameFirst || !member.nameLast)) {
-            setMemberError("Uzupełnij imię i nazwisko każdej rozpoczętej osoby.");
+            notifyMemberError("Uzupełnij imię i nazwisko każdej rozpoczętej osoby.");
+            return;
+        }
+        if (
+            membersToAdd.some(
+                (member) => containsEmoji(member.nameFirst) || containsEmoji(member.nameLast)
+            )
+        ) {
+            notifyMemberError(EMOJI_NAME_ERROR);
+            return;
+        }
+        if (
+            membersToAdd.some(
+                (member) =>
+                    !isValidPersonName(member.nameFirst) || !isValidPersonName(member.nameLast)
+            )
+        ) {
+            notifyMemberError(
+                "Imię i nazwisko mogą zawierać tylko litery, spacje, łączniki i apostrofy."
+            );
             return;
         }
 
         setSaving(true);
-        setMemberError("");
-        setFeedback(null);
+        notifyMemberError("");
+        notifyFeedback(null);
         let addedCount = 0;
         for (const member of membersToAdd) {
             const result = await apiRequestResult<unknown>(
@@ -544,18 +548,18 @@ const CaptainHomeScreen = () => {
                 { nameFirst: "", nameLast: "" },
                 { nameFirst: "", nameLast: "" },
             ]);
-            setFeedback({
+            notifyFeedback({
                 tone: "success",
                 message: `Dodano ${addedCount} ${addedCount === 1 ? "osobę" : "osoby"} do drużyny.`,
             });
         } else if (addedCount > 0) {
             setAddingMember(false);
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
                 message: `Dodano ${addedCount} z ${membersToAdd.length} osób. Sprawdź limit miejsc przed ponowną próbą.`,
             });
         } else {
-            setMemberError("Nie udało się dodać osób do drużyny.");
+            notifyMemberError("Nie udało się dodać osób do drużyny.");
         }
         setSaving(false);
     };
@@ -563,7 +567,7 @@ const CaptainHomeScreen = () => {
     const closeAddMember = () => {
         if (saving) return;
         setAddingMember(false);
-        setMemberError("");
+        notifyMemberError("");
         setNewMembers([
             { nameFirst: "", nameLast: "" },
             { nameFirst: "", nameLast: "" },
@@ -574,15 +578,16 @@ const CaptainHomeScreen = () => {
     const addRodo = async (memberId: string, file?: File) => {
         if (!team || !file) return;
         if (roles.isGuardian && !allStagesFinished) {
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
-                message: "Zgody RODO będzie można wysłać po zakończeniu wszystkich etapów edycji.",
+                message:
+                    "Zgody RODO będzie można wysłać po zakończeniu wszystkich serii I etapu w edycji.",
             });
             return;
         }
         const allowedTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
         if (!allowedTypes.includes(file.type) || file.size > 4 * 1024 * 1024) {
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
                 message: "Wybierz plik PDF, JPG, PNG lub WebP o rozmiarze do 4 MB.",
             });
@@ -597,7 +602,7 @@ const CaptainHomeScreen = () => {
         const formData = new FormData();
         formData.append("File", file);
         setSaving(true);
-        setFeedback(null);
+        notifyFeedback(null);
 
         const hasRodo = isCaptainRodo ? rodoCapitan : rodoByMember[memberId] === true;
         if (hasRodo && rodoVersion) {
@@ -632,10 +637,10 @@ const CaptainHomeScreen = () => {
                     );
                 }
             }
-            setFeedback({ tone: "success", message: "Dokument RODO został zapisany." });
+            notifyFeedback({ tone: "success", message: "Dokument RODO został zapisany." });
         } else {
             if (isCaptainRodo) setCaptainRodoRevision((value) => value + 1);
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
                 message: result.error?.message ?? "Nie udało się zapisać dokumentu RODO.",
             });
@@ -661,7 +666,7 @@ const CaptainHomeScreen = () => {
             link.remove();
             window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
         } catch {
-            setFeedback({ tone: "error", message: "Nie udało się pobrać pliku RODO." });
+            notifyFeedback({ tone: "error", message: "Nie udało się pobrać pliku RODO." });
         }
         setSaving(false);
     };
@@ -810,11 +815,9 @@ const CaptainHomeScreen = () => {
                                     <p className="mt-2 text-sm text-ink-muted">
                                         {selectedSchool?.name ?? `Szkoła: ${team.schoolId}`}
                                     </p>
-                                    <p className="mt-1 text-sm text-ink-muted">
+                                    <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-muted">
                                         Status nazwy:{" "}
-                                        {team.isCensored
-                                            ? "oczekuje na akceptację"
-                                            : "zaakceptowana"}
+                                        <StatusBadge status={teamNameStatus(team.isCensored)} />
                                     </p>
                                     {isCaptain && (
                                         <div className="flex items-center gap-2">
@@ -923,7 +926,7 @@ const CaptainHomeScreen = () => {
                                     className="app-status-info mt-3 rounded-xl border p-3 text-sm"
                                 >
                                     Zgody RODO będzie można wysłać lub zastąpić po zakończeniu
-                                    wszystkich etapów edycji.
+                                    wszystkich serii I etapu w edycji.
                                 </p>
                             )}
                             <ul className="mt-4 divide-y divide-slate-100">
@@ -942,28 +945,23 @@ const CaptainHomeScreen = () => {
                                         {roles.isGuardian &&
                                             captainRodoReady &&
                                             rodoStatusFor(team.teamCaptain?.id ?? "") && (
-                                                <span
-                                                    className={`mt-1 inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${rodoStatusFor(team.teamCaptain?.id ?? "")!.className}`}
-                                                >
-                                                    {
-                                                        rodoStatusFor(team.teamCaptain?.id ?? "")!
-                                                            .label
-                                                    }
-                                                </span>
+                                                <StatusBadge
+                                                    status={rodoStatusFor(
+                                                        team.teamCaptain?.id ?? ""
+                                                    )}
+                                                    className="mt-1"
+                                                />
                                             )}
                                     </div>
                                     {roles.isGuardian &&
                                         captainRodoReady &&
                                         rodoStatusFor(team.teamCaptain?.id ?? "") && (
                                             <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center">
-                                                <span
-                                                    className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${rodoStatusFor(team.teamCaptain?.id ?? "")!.className}`}
-                                                >
-                                                    {
-                                                        rodoStatusFor(team.teamCaptain?.id ?? "")!
-                                                            .label
-                                                    }
-                                                </span>
+                                                <StatusBadge
+                                                    status={rodoStatusFor(
+                                                        team.teamCaptain?.id ?? ""
+                                                    )}
+                                                />
                                             </div>
                                         )}
 
@@ -996,7 +994,7 @@ const CaptainHomeScreen = () => {
                                             aria-disabled={!allStagesFinished}
                                             title={
                                                 !allStagesFinished
-                                                    ? "Dostępne po zakończeniu wszystkich etapów edycji."
+                                                    ? "Dostępne po zakończeniu wszystkich serii I etapu w edycji."
                                                     : undefined
                                             }
                                         >
@@ -1097,20 +1095,17 @@ const CaptainHomeScreen = () => {
                                         <div className="invisible text-center" aria-hidden="true">
                                             {roles.isGuardian &&
                                                 rodoStatusFor(member.teamMemberId) && (
-                                                    <span
-                                                        className={`mt-1 inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${rodoStatusFor(member.teamMemberId)!.className}`}
-                                                    >
-                                                        {rodoStatusFor(member.teamMemberId)!.label}
-                                                    </span>
+                                                    <StatusBadge
+                                                        status={rodoStatusFor(member.teamMemberId)}
+                                                        className="mt-1"
+                                                    />
                                                 )}
                                         </div>
                                         {roles.isGuardian && rodoStatusFor(member.teamMemberId) && (
                                             <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center">
-                                                <span
-                                                    className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${rodoStatusFor(member.teamMemberId)!.className}`}
-                                                >
-                                                    {rodoStatusFor(member.teamMemberId)!.label}
-                                                </span>
+                                                <StatusBadge
+                                                    status={rodoStatusFor(member.teamMemberId)}
+                                                />
                                             </div>
                                         )}
                                         {isCaptain && (
@@ -1132,7 +1127,7 @@ const CaptainHomeScreen = () => {
                                                     aria-disabled={!allStagesFinished}
                                                     title={
                                                         !allStagesFinished
-                                                            ? "Dostępne po zakończeniu wszystkich etapów edycji."
+                                                            ? "Dostępne po zakończeniu wszystkich serii I etapu w edycji."
                                                             : undefined
                                                     }
                                                 >
@@ -1330,16 +1325,10 @@ const CaptainHomeScreen = () => {
                             selectedRspo={selectedSchool?.rspo ?? null}
                             onRowClick={(school) => {
                                 setSchoolId(school.id ?? "");
-                                setCreateError("");
+                                notifyCreateError("");
                             }}
                         />
                     </section>
-
-                    {createError && (
-                        <p role="alert" className="rounded-xl border p-3 text-sm app-status-danger">
-                            {createError}
-                        </p>
-                    )}
                 </form>
             </Modal>
             <Modal
@@ -1397,11 +1386,7 @@ const CaptainHomeScreen = () => {
                             </label>
                         </fieldset>
                     ))}
-                    {memberError && (
-                        <p role="alert" className="rounded-xl border p-3 text-sm app-status-danger">
-                            {memberError}
-                        </p>
-                    )}
+
                     <div className="flex flex-col-reverse gap-3 border-t border-line-subtle pt-5 sm:flex-row sm:justify-end">
                         <button
                             type="button"

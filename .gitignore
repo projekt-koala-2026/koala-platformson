@@ -29,3 +29,6 @@ postgres_data/*
 backend_data/*
 client/assets/*
 /*.csv
+
+# Local thesis documents
+/docs/

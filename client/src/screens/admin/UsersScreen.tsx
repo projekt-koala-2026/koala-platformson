@@ -5,6 +5,7 @@ import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
+import { useFeedbackNotifier, useFeedbackState } from "../../hooks/useFeedbackState";
 import type { Role, User } from "../../types/models";
 import { apiEndpoints } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
@@ -54,16 +55,16 @@ const UsersScreen = () => {
         });
     }, [users, search]);
     const [loading, setLoading] = useState(true);
-    const [feedback, setFeedback] = useState<Feedback>(null);
+    const [feedback, setFeedback, notifyFeedback] = useFeedbackState<Feedback>(null, "error");
     const [deletingId, setDeletingId] = useState<string | null>(null);
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [email, setEmail] = useState("");
     const [newRoles, setNewRoles] = useState<Role[]>([]);
-    const [createError, setCreateError] = useState("");
+    const notifyCreateError = useFeedbackNotifier<string>("error");
     const [creating, setCreating] = useState(false);
     const [editingUser, setEditingUser] = useState<User | null>(null);
     const [editedRoles, setEditedRoles] = useState<Role[]>([]);
-    const [editError, setEditError] = useState("");
+    const notifyEditError = useFeedbackNotifier<string>("error");
     const [updatingRoles, setUpdatingRoles] = useState(false);
 
     useEffect(() => {
@@ -82,14 +83,14 @@ const UsersScreen = () => {
         return () => {
             active = false;
         };
-    }, [navigate]);
+    }, [navigate, setFeedback]);
 
     const closeCreate = () => {
         if (creating) return;
         setIsCreateOpen(false);
         setEmail("");
         setNewRoles([]);
-        setCreateError("");
+        notifyCreateError("");
     };
 
     const openRoleEditor = (user: User) => {
@@ -99,14 +100,14 @@ const UsersScreen = () => {
                 editableRoles.includes(role as (typeof editableRoles)[number])
             )
         );
-        setEditError("");
+        notifyEditError("");
     };
 
     const closeRoleEditor = () => {
         if (updatingRoles) return;
         setEditingUser(null);
         setEditedRoles([]);
-        setEditError("");
+        notifyEditError("");
     };
 
     const toggleRole = (
@@ -119,13 +120,13 @@ const UsersScreen = () => {
 
     const createUser = async () => {
         const normalizedEmail = email.trim().toLowerCase();
-        setCreateError("");
+        notifyCreateError("");
         if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
-            setCreateError("Podaj prawidłowy adres e-mail.");
+            notifyCreateError("Podaj prawidłowy adres e-mail.");
             return;
         }
         if (newRoles.length === 0) {
-            setCreateError("Wybierz co najmniej jedną rolę.");
+            notifyCreateError("Wybierz co najmniej jedną rolę.");
             return;
         }
 
@@ -137,7 +138,7 @@ const UsersScreen = () => {
             navigate
         );
         if (status !== 201) {
-            setCreateError("Nie udało się wysłać zaproszenia. Adres może być już zajęty.");
+            notifyCreateError("Nie udało się wysłać zaproszenia. Adres może być już zajęty.");
             setCreating(false);
             return;
         }
@@ -146,8 +147,8 @@ const UsersScreen = () => {
         setIsCreateOpen(false);
         setEmail("");
         setNewRoles([]);
-        setCreateError("");
-        setFeedback({
+        notifyCreateError("");
+        notifyFeedback({
             tone: "success",
             message: `Wysłano zaproszenie na adres ${normalizedEmail}.`,
         });
@@ -155,13 +156,16 @@ const UsersScreen = () => {
 
     const deleteUser = async (user: User) => {
         if (user.id === currentUserId) {
-            setFeedback({ tone: "error", message: "Nie można usunąć aktualnie używanego konta." });
+            notifyFeedback({
+                tone: "error",
+                message: "Nie można usunąć aktualnie używanego konta.",
+            });
             return;
         }
         if (!window.confirm(`Czy na pewno chcesz usunąć użytkownika ${user.email}?`)) return;
 
         setDeletingId(user.id);
-        setFeedback(null);
+        notifyFeedback(null);
         const { status } = await apiRequestResult<null>(
             `${USERS_ENDPOINT}/${user.id}`,
             null,
@@ -169,26 +173,26 @@ const UsersScreen = () => {
             navigate
         );
         if (status !== 200 && status !== 204) {
-            setFeedback({ tone: "error", message: "Nie udało się usunąć użytkownika." });
+            notifyFeedback({ tone: "error", message: "Nie udało się usunąć użytkownika." });
         } else {
             setUsers((current) => current.filter((item) => item.id !== user.id));
-            setFeedback({ tone: "success", message: `Usunięto konto ${user.email}.` });
+            notifyFeedback({ tone: "success", message: `Usunięto konto ${user.email}.` });
         }
         setDeletingId(null);
     };
 
     const updateRoles = async () => {
         if (!editingUser) return;
-        setEditError("");
+        notifyEditError("");
         if (editedRoles.length === 0) {
-            setEditError("Wybierz co najmniej jedną rolę.");
+            notifyEditError("Wybierz co najmniej jedną rolę.");
             return;
         }
         if (
             editedRoles.length === editingUser.roles.length &&
             editedRoles.every((role) => editingUser.roles.includes(role))
         ) {
-            setEditError("Nie wprowadzono żadnych zmian.");
+            notifyEditError("Nie wprowadzono żadnych zmian.");
             return;
         }
 
@@ -200,7 +204,7 @@ const UsersScreen = () => {
             navigate
         );
         if (!data) {
-            setEditError(error?.message ?? "Nie udało się zapisać ról użytkownika.");
+            notifyEditError(error?.message ?? "Nie udało się zapisać ról użytkownika.");
             setUpdatingRoles(false);
             return;
         }
@@ -208,7 +212,7 @@ const UsersScreen = () => {
         setUsers((current) =>
             sortUsers(current.map((user) => (user.id === data.id ? data : user)))
         );
-        setFeedback({ tone: "success", message: `Zmieniono role konta ${data.email}.` });
+        notifyFeedback({ tone: "success", message: `Zmieniono role konta ${data.email}.` });
         setUpdatingRoles(false);
         setEditingUser(null);
         setEditedRoles([]);
@@ -378,11 +382,6 @@ const UsersScreen = () => {
                         void createUser();
                     }}
                 >
-                    {createError && (
-                        <p role="alert" className="rounded-lg border p-3 text-sm app-status-danger">
-                            {createError}
-                        </p>
-                    )}
                     <label className="block text-sm font-semibold text-ink">
                         E-mail
                         <input
@@ -448,11 +447,7 @@ const UsersScreen = () => {
                     <p className="text-sm text-ink-secondary">
                         Konto: <span className="font-semibold text-ink">{editingUser?.email}</span>
                     </p>
-                    {editError && (
-                        <p role="alert" className="rounded-lg border p-3 text-sm app-status-danger">
-                            {editError}
-                        </p>
-                    )}
+
                     <div>
                         <p className="mb-2 text-sm font-semibold text-ink">Role</p>
                         <div className="flex flex-wrap gap-3">

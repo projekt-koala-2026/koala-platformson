@@ -144,6 +144,7 @@ it("updates horizontal navigation as the mocked logo strip moves between narrow 
 });
 
 it("renders a large mocked image library in the responsive grid with lazy-loaded images", async () => {
+    const user = userEvent.setup();
     const imagesUrl = `${apiUrl}${apiEndpoints.publicFiles}`;
     server.use(
         http.get(imagesUrl, () =>
@@ -152,9 +153,14 @@ it("renders a large mocked image library in the responsive grid with lazy-loaded
     );
     const { container } = render(<ImagePicker onSelect={vi.fn()} />);
 
-    const buttons = await screen.findAllByRole("button");
-    expect(buttons).toHaveLength(80);
-    const grid = container.firstElementChild!;
+    const buttons = await screen.findAllByRole("button", { name: /Wybierz obraz/ });
+    expect(buttons).toHaveLength(12);
+    const grid = buttons[0].parentElement!.parentElement!;
     expect(grid).toHaveClass("grid-cols-2", "sm:grid-cols-3", "lg:grid-cols-4");
-    expect(container.querySelectorAll('img[loading="lazy"]')).toHaveLength(80);
+    expect(container.querySelectorAll('img[loading="lazy"]')).toHaveLength(12);
+    await user.click(screen.getByRole("button", { name: "Ostatnia" }));
+    expect(screen.getAllByRole("button", { name: /Wybierz obraz/ })).toHaveLength(8);
+    expect(
+        screen.getByRole("button", { name: "Wybierz obraz Mock image 079" })
+    ).toBeInTheDocument();
 });

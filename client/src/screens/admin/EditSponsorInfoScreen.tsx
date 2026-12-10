@@ -8,6 +8,7 @@ import ImagePicker from "../../components/ImagePicker";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
 import SelectListbox from "../../components/SelectListbox";
+import { useFeedbackState } from "../../hooks/useFeedbackState";
 import type { ApiSponsor, Sponsor, SponsorType } from "../../types/models";
 import { adaptSponsor } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
@@ -51,9 +52,10 @@ const EditSponsorInfo = () => {
     const [saving, setSaving] = useState(false);
     const [showImagePicker, setShowImagePicker] = useState(false);
     const [pendingId, setPendingId] = useState<string | null>(null);
-    const [feedback, setFeedback] = useState<{ tone: "success" | "error"; message: string } | null>(
-        null
-    );
+    const [feedback, setFeedback, notifyFeedback] = useFeedbackState<{
+        tone: "success" | "error";
+        message: string;
+    } | null>(null, "error");
 
     useEffect(() => {
         let active = true;
@@ -77,12 +79,12 @@ const EditSponsorInfo = () => {
         return () => {
             active = false;
         };
-    }, [navigate]);
+    }, [navigate, setFeedback]);
 
     const openCreate = () => {
         setForm(emptyForm);
         setModal("create");
-        setFeedback(null);
+        notifyFeedback(null);
     };
     const openEdit = (sponsor: Sponsor) => {
         setForm({
@@ -94,7 +96,7 @@ const EditSponsorInfo = () => {
             isVisible: sponsor.isVisible,
         });
         setModal(sponsor);
-        setFeedback(null);
+        notifyFeedback(null);
     };
     const closeModal = () => {
         if (!saving) {
@@ -106,7 +108,7 @@ const EditSponsorInfo = () => {
     const submit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (saving) return;
-        setFeedback(null);
+        notifyFeedback(null);
         const normalized: SponsorForm = {
             type: form.type,
             name: form.name.trim(),
@@ -116,32 +118,32 @@ const EditSponsorInfo = () => {
             isVisible: form.isVisible,
         };
         if (!normalized.name) {
-            setFeedback({ tone: "error", message: "Nazwa sponsora jest wymagana." });
+            notifyFeedback({ tone: "error", message: "Nazwa sponsora jest wymagana." });
             return;
         }
         if (normalized.name.length > 50 || !/^[\p{L}\s-]+$/u.test(normalized.name)) {
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
                 message: "Nazwa sponsora: do 50 znaków, wyłącznie litery, spacje i myślniki.",
             });
             return;
         }
         if (normalized.websiteUrl && !isHttpUrl(normalized.websiteUrl)) {
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
                 message: "Adres strony musi być poprawnym URL-em HTTP lub HTTPS.",
             });
             return;
         }
         if (normalized.logoUrl && !isHttpUrl(normalized.logoUrl)) {
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
                 message: "Adres logo musi być poprawnym URL-em HTTP lub HTTPS.",
             });
             return;
         }
         if (!normalized.description) {
-            setFeedback({ tone: "error", message: "Opis sponsora jest wymagany." });
+            notifyFeedback({ tone: "error", message: "Opis sponsora jest wymagany." });
             return;
         }
         const payload = {
@@ -170,8 +172,8 @@ const EditSponsorInfo = () => {
                 setVersions((items) => ({ ...items, [created.id]: created.version }));
                 setModal(null);
                 setForm(emptyForm);
-                setFeedback({ tone: "success", message: `Dodano sponsora „${adapted.name}”.` });
-            } else setFeedback({ tone: "error", message: "Nie udało się dodać sponsora." });
+                notifyFeedback({ tone: "success", message: `Dodano sponsora „${adapted.name}”.` });
+            } else notifyFeedback({ tone: "error", message: "Nie udało się dodać sponsora." });
         } else if (modal) {
             const { data: updated } = await apiRequestResult<ApiSponsor>(
                 `${apiEndpoints.sponsors}/${modal.id}`,
@@ -187,9 +189,12 @@ const EditSponsorInfo = () => {
                 setVersions((items) => ({ ...items, [updated.id]: updated.version }));
                 setModal(null);
                 setForm(emptyForm);
-                setFeedback({ tone: "success", message: "Dane sponsora zostały zapisane." });
+                notifyFeedback({ tone: "success", message: "Dane sponsora zostały zapisane." });
             } else
-                setFeedback({ tone: "error", message: "Nie udało się zapisać danych sponsora." });
+                notifyFeedback({
+                    tone: "error",
+                    message: "Nie udało się zapisać danych sponsora.",
+                });
         }
         setSaving(false);
     };
@@ -197,7 +202,7 @@ const EditSponsorInfo = () => {
     const remove = async (sponsor: Sponsor) => {
         if (!window.confirm(`Usunąć sponsora „${sponsor.name}”?`)) return;
         setPendingId(sponsor.id);
-        setFeedback(null);
+        notifyFeedback(null);
         const { status } = await apiRequestResult<null>(
             `${apiEndpoints.sponsors}/${sponsor.id}`,
             null,
@@ -206,8 +211,8 @@ const EditSponsorInfo = () => {
         );
         if (status === 200 || status === 204) {
             setSponsors((items) => items.filter((item) => item.id !== sponsor.id));
-            setFeedback({ tone: "success", message: "Sponsor został usunięty." });
-        } else setFeedback({ tone: "error", message: "Nie udało się usunąć sponsora." });
+            notifyFeedback({ tone: "success", message: "Sponsor został usunięty." });
+        } else notifyFeedback({ tone: "error", message: "Nie udało się usunąć sponsora." });
         setPendingId(null);
     };
 

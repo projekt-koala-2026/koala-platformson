@@ -27,26 +27,42 @@ namespace koala.src.Modules.Account.Dtos
         public UserQueryDtoValidator()
         {
             RuleFor(x => x.NameFirst)
-                .MaximumLength(50)
+                .Cascade(CascadeMode.Stop)
+                .NotEmpty()
+                .When(x => x.NameFirst != null)
+                .WithErrorCode(KoalaValidationErrorCodes.NameFirstEmpty)
+                .WithMessage("NameFirst field cannot be empty when provided!");
+
+            RuleFor(x => x.NameFirst)
+                .MaximumLength(100)
                 .When(x => !string.IsNullOrEmpty(x.NameFirst))
                 .WithErrorCode(KoalaValidationErrorCodes.NameFirstTooLong)
-                .WithMessage("NameFirst field cannot be larger than 50 characters!")
+                .WithMessage("NameFirst field cannot be larger than 100 characters!");
 
-                .Matches(@"^[\p{L}\s-]+$")
+            RuleFor(x => x.NameFirst)
+                .Matches(@"\A(?![\s\S]*[\uFE0E\uFE0F\u20E3\u203C\u2049\u3030\u303D])[\p{L}\p{M}\p{Zs}\p{Pd}'\u2019]+\z")
                 .When(x => !string.IsNullOrEmpty(x.NameFirst))
                 .WithErrorCode(KoalaValidationErrorCodes.NameFirstInvalidCharacter)
-                .WithMessage("NameFirst field can only contain letters, spaces, or hyphens!");
+                .WithMessage("NameFirst field can only contain letters, spaces, hyphens, or apostrophes (no emoji)!");
 
             RuleFor(x => x.NameLast)
-                .MaximumLength(50)
+                .Cascade(CascadeMode.Stop)
+                .NotEmpty()
+                .When(x => x.NameLast != null)
+                .WithErrorCode(KoalaValidationErrorCodes.NameLastEmpty)
+                .WithMessage("NameLast field cannot be empty when provided!");
+
+            RuleFor(x => x.NameLast)
+                .MaximumLength(100)
                 .When(x => !string.IsNullOrEmpty(x.NameLast))
                 .WithErrorCode(KoalaValidationErrorCodes.NameLastTooLong)
-                .WithMessage("NameLast field cannot be larger than 50 characters!")
+                .WithMessage("NameLast field cannot be larger than 100 characters!");
 
-                .Matches(@"^[\p{L}\s-]+$")
+            RuleFor(x => x.NameLast)
+                .Matches(@"\A(?![\s\S]*[\uFE0E\uFE0F\u20E3\u203C\u2049\u3030\u303D])[\p{L}\p{M}\p{Zs}\p{Pd}'\u2019]+\z")
                 .When(x => !string.IsNullOrEmpty(x.NameLast))
                 .WithErrorCode(KoalaValidationErrorCodes.NameLastInvalidCharacter)
-                .WithMessage("NameLast field can only contain letters, spaces, or hyphens!");
+                .WithMessage("NameLast field can only contain letters, spaces, hyphens, or apostrophes (no emoji)!");
 
             RuleFor(x => x.Email)
                 .MaximumLength(320)

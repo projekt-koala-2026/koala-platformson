@@ -5,7 +5,7 @@ interface KoalaIllustrationProps {
 const KoalaIllustration = ({ src }: KoalaIllustrationProps) => (
     <div
         aria-hidden="true"
-        className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-brand-soft p-1 sm:h-32 sm:w-32 sm:p-1.5"
+        className="koala-illustration-frame flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl p-1 sm:h-32 sm:w-32 sm:p-1.5"
     >
         <img
             src={src}

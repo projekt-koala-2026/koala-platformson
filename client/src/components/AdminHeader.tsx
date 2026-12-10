@@ -15,6 +15,7 @@ import {
 } from "../utils/authService";
 import ChangePasswordModal from "./ChangePasswordModal";
 import Hamburger from "./Hamburger";
+import NavigationIcon from "./NavigationIcon";
 import ProfileButton from "./ProfileButton";
 import ThemeToggle from "./ThemeToggle";
 
@@ -30,7 +31,7 @@ const editorLinks: NavigationLink[] = [
     { label: "Sponsorzy", path: "/admin/sponsors" },
     { label: "Koalicjanci", path: "/admin/koalicjants" },
     { label: "Poprzednie zadania", path: "/admin/problems", separatorBefore: true },
-    { label: "Zdjęcia", path: "/admin/images" },
+    { label: "Biblioteka plików", path: "/admin/images" },
 ];
 
 const administratorLinks: NavigationLink[] = [
@@ -38,7 +39,7 @@ const administratorLinks: NavigationLink[] = [
     { label: "Użytkownicy", path: "/admin/users" },
     { label: "Wiadomości", path: "/admin/emails" },
     { label: "Edycje", path: "/admin/editions", separatorBefore: true },
-    { label: "Etapy", path: "/admin/subeditions", indentLevel: 1 },
+    { label: "Serie I etapu", path: "/admin/subeditions", indentLevel: 1 },
     {
         label: "Zadania konkursowe",
         path: "/admin/competition-tasks",
@@ -98,6 +99,7 @@ const AdminHeader = ({ navigate }: AdminHeaderProps) => {
                         <Hamburger
                             options={links.map((link) => ({
                                 label: link.label,
+                                icon: <NavigationIcon path={link.path} />,
                                 separatorBefore: link.separatorBefore,
                                 indentLevel: link.indentLevel,
                                 active: location.pathname === link.path,

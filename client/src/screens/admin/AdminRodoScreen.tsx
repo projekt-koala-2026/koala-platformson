@@ -5,9 +5,12 @@ import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import Modal from "../../components/Modal";
 import SelectListbox from "../../components/SelectListbox";
+import StatusBadge from "../../components/StatusBadge";
+import { useFeedbackState } from "../../hooks/useFeedbackState";
 import type { ApiTeamDetails, ApiTeamMember, RodoState } from "../../types/models";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult, apiUrl } from "../../utils/apiFetcher";
+import { rodoStatus as statusFor } from "../../utils/teamStatus";
 
 type StatusFilter = "ALL" | "RODO_UNVERIFIED" | "RODO_ACCEPTED" | "RODO_REJECTED";
 type Feedback = { tone: "success" | "warning" | "error"; message: string } | null;
@@ -27,34 +30,6 @@ interface RodoApplication {
     personEmail: string | null;
     personRole: "Uczestnik" | "Kapitan";
 }
-
-const statusMeta: Record<
-    "RODO_UNVERIFIED" | "RODO_ACCEPTED" | "RODO_REJECTED" | "UNKNOWN",
-    { label: string; className: string }
-> = {
-    RODO_UNVERIFIED: {
-        label: "Do weryfikacji",
-        className: "app-status-warning",
-    },
-    RODO_ACCEPTED: {
-        label: "Zatwierdzona",
-        className: "app-status-success",
-    },
-    RODO_REJECTED: {
-        label: "Odrzucona",
-        className: "app-status-danger",
-    },
-    UNKNOWN: {
-        label: "Nieznany status",
-        className: "border-line bg-surface-muted text-ink-secondary",
-    },
-};
-
-const statusFor = (state: string) =>
-    statusMeta[state as keyof typeof statusMeta] ?? {
-        ...statusMeta.UNKNOWN,
-        label: state || statusMeta.UNKNOWN.label,
-    };
 
 const personFor = (member: ApiTeamMember, team: ApiTeamDetails) => {
     const captain = team.teamCaptain?.id === member.teamMemberId ? team.teamCaptain : null;
@@ -78,7 +53,7 @@ const AdminRodoScreen = () => {
     const [loading, setLoading] = useState(true);
     const [savingKey, setSavingKey] = useState<string | null>(null);
     const [refreshKey, setRefreshKey] = useState(0);
-    const [feedback, setFeedback] = useState<Feedback>(null);
+    const [feedback, setFeedback, notifyFeedback] = useFeedbackState<Feedback>(null, "error");
 
     useEffect(() => {
         let active = true;
@@ -137,7 +112,7 @@ const AdminRodoScreen = () => {
         return () => {
             active = false;
         };
-    }, [navigate, refreshKey]);
+    }, [navigate, refreshKey, setFeedback]);
 
     const applications = useMemo<RodoApplication[]>(
         () =>
@@ -195,14 +170,14 @@ const AdminRodoScreen = () => {
 
     const refresh = () => {
         setLoading(true);
-        setFeedback(null);
+        notifyFeedback(null);
         setRefreshKey((current) => current + 1);
     };
 
     const setRodoState = async (application: RodoApplication, state: RodoState) => {
         if (savingKey) return;
         setSavingKey(application.key);
-        setFeedback(null);
+        notifyFeedback(null);
         const memberPath = application.rodo.teamMemberId;
         const { data } = await apiRequestResult<ApiTeamMember>(
             `${apiEndpoints.teamRodos(application.team.id)}/${memberPath}/state`,
@@ -216,7 +191,7 @@ const AdminRodoScreen = () => {
         );
 
         if (!data) {
-            setFeedback({ tone: "error", message: "Nie udało się zmienić statusu zgody." });
+            notifyFeedback({ tone: "error", message: "Nie udało się zmienić statusu zgody." });
             setSavingKey(null);
             return;
         }
@@ -227,7 +202,7 @@ const AdminRodoScreen = () => {
                 rodo.teamMemberId === data.teamMemberId ? data : rodo
             ),
         }));
-        setFeedback({
+        notifyFeedback({
             tone: "success",
             message: `Status zgody dla ${application.personName} został zmieniony na „${
                 statusFor(data.rodoState).label
@@ -388,11 +363,7 @@ const AdminRodoScreen = () => {
                                                         {application.team.name}
                                                     </td>
                                                     <td className="px-4 py-4">
-                                                        <span
-                                                            className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold ${status.className}`}
-                                                        >
-                                                            {status.label}
-                                                        </span>
+                                                        <StatusBadge status={status} />
                                                     </td>
                                                     <td className="px-4 py-4 text-ink-muted">
                                                         {new Date(
@@ -409,7 +380,7 @@ const AdminRodoScreen = () => {
                                                                 </>
                                                             }
                                                             onClick={() => {
-                                                                setFeedback(null);
+                                                                notifyFeedback(null);
                                                                 setSelectedKey(application.key);
                                                             }}
                                                             className="px-3"
@@ -480,13 +451,9 @@ const AdminRodoScreen = () => {
                                     Status
                                 </dt>
                                 <dd className="mt-1">
-                                    <span
-                                        className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold ${
-                                            statusFor(selectedApplication.rodo.rodoState).className
-                                        }`}
-                                    >
-                                        {statusFor(selectedApplication.rodo.rodoState).label}
-                                    </span>
+                                    <StatusBadge
+                                        status={statusFor(selectedApplication.rodo.rodoState)}
+                                    />
                                 </dd>
                             </div>
                         </dl>

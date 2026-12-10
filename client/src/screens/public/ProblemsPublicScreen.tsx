@@ -71,7 +71,12 @@ const ProblemsPublicScreen = () => {
                         <p className="mt-3 max-w-2xl text-ink-secondary">
                             Wybierz edycję i pobierz oficjalne zestawy zadań oraz dokumentację.
                         </p>
-                        <RecordDates updatedAt={problemsUpdatedAt} className="mb-5" dateOnly />
+                        <RecordDates
+                            updatedAt={problemsUpdatedAt}
+                            className="mt-4"
+                            dateOnly
+                            variant="badge"
+                        />
                     </div>
                     <KoalaIllustration
                         src={`${import.meta.env.BASE_URL}images/koala/koala_mysli.webp`}

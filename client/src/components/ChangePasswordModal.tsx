@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useFeedbackNotifier } from "../hooks/useFeedbackState";
 import type { User } from "../types/models";
 import { apiEndpoints } from "../utils/apiEndpoints";
 import { apiRequestResult } from "../utils/apiFetcher";
@@ -14,13 +15,14 @@ interface ChangePasswordModalProps {
 
 const ChangePasswordModal = ({ isOpen, onClose }: ChangePasswordModalProps) => {
     const navigate = useNavigate();
+    const notifySuccess = useFeedbackNotifier<string>("success");
     const [sending, setSending] = useState(false);
-    const [error, setError] = useState("");
+    const notifyError = useFeedbackNotifier<string>("error");
     const [sent, setSent] = useState(false);
 
     const close = () => {
         if (sending) return;
-        setError("");
+        notifyError("");
         setSent(false);
         onClose();
     };
@@ -28,11 +30,11 @@ const ChangePasswordModal = ({ isOpen, onClose }: ChangePasswordModalProps) => {
     const requestReset = async () => {
         const id = getStoredUserId();
         if (!id) {
-            setError("Sesja wygasła. Zaloguj się ponownie.");
+            notifyError("Sesja wygasła. Zaloguj się ponownie.");
             return;
         }
         setSending(true);
-        setError("");
+        notifyError("");
         const userResult = await apiRequestResult<User>(
             `${apiEndpoints.users}/${id}`,
             null,
@@ -40,7 +42,7 @@ const ChangePasswordModal = ({ isOpen, onClose }: ChangePasswordModalProps) => {
             navigate
         );
         if (!userResult.data?.email) {
-            setError("Nie udało się odczytać adresu e-mail konta.");
+            notifyError("Nie udało się odczytać adresu e-mail konta.");
             setSending(false);
             return;
         }
@@ -50,21 +52,18 @@ const ChangePasswordModal = ({ isOpen, onClose }: ChangePasswordModalProps) => {
             "POST",
             navigate
         );
-        if (status === 201) setSent(true);
-        else setError("Nie udało się wysłać wiadomości resetującej hasło.");
+        if (status === 201) {
+            setSent(true);
+            notifySuccess("Wysłaliśmy wiadomość z bezpiecznym linkiem do ustawienia nowego hasła.");
+        } else notifyError("Nie udało się wysłać wiadomości resetującej hasło.");
         setSending(false);
     };
 
     return (
         <Modal isOpen={isOpen} onClose={close} title="Zmień hasło" maxWidth="md">
             <div className="space-y-5">
-                {error && (
-                    <p role="alert" className="rounded-xl border p-3 text-sm app-status-danger">
-                        {error}
-                    </p>
-                )}
                 {sent ? (
-                    <p role="status" className="rounded-xl border p-4 text-sm app-status-success">
+                    <p className="text-sm leading-6 text-ink-secondary">
                         Wysłaliśmy wiadomość z bezpiecznym linkiem do ustawienia nowego hasła.
                     </p>
                 ) : (
