@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using koala.src.Modules.Cms.Data;
 using koala.src.Modules.Cms.Dtos;
 using koala.src.Modules.Cms.Entities;
@@ -180,6 +181,11 @@ namespace koala.src.Modules.Cms.Services
                 query = query.Where(p => p.Name.ToLower().Contains(search));
             }
             var queryResults = await query.OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id).ToListAsync();
+            if (!string.IsNullOrWhiteSpace(postQueryDto.Title))
+            {
+                var title = postQueryDto.Title.Trim();
+                queryResults = queryResults.Where(p => GetPostTitle(p).Contains(title, StringComparison.OrdinalIgnoreCase)).ToList();
+            }
             var posts = queryResults
                 .Select
                 (
@@ -197,6 +203,22 @@ namespace koala.src.Modules.Cms.Services
                 ).Skip(pageQueryDto.PageSize * pageQueryDto.PageNumber).Take(pageQueryDto.PageSize).ToList();
 
             return (posts, new ApiPagination(pageQueryDto.PageNumber, pageQueryDto.PageSize, queryResults.Count));
+        }
+
+        private static string GetPostTitle(Post post)
+        {
+            try
+            {
+                using var content = JsonDocument.Parse(post.ContentJson);
+                if (content.RootElement.ValueKind == JsonValueKind.Object &&
+                    content.RootElement.TryGetProperty("title_pl", out var title) &&
+                    title.ValueKind == JsonValueKind.String && !string.IsNullOrEmpty(title.GetString()))
+                {
+                    return title.GetString()!;
+                }
+            }
+            catch (JsonException) { }
+            return post.Name;
         }
 
         public async Task<PostDto> GetPostAsync(ClaimsPrincipal? claimsPrincipal, Guid id)

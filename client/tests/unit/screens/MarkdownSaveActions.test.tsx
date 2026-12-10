@@ -104,12 +104,13 @@ describe("zapisywanie treści Markdown", () => {
                 })
             );
             const { user } = renderWithRouter(<EditPostScreen />);
+            await user.click(await screen.findByRole("button", { name: "Dodaj wpis" }));
             const input = await screen.findByRole("textbox", { name: "Treść Markdown" });
             const save = screen.getByRole("button", {
                 name: state === "ACTIVE" ? "Opublikuj" : "Zapisz jako ukryty",
             });
             expect(
-                save.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING
+                save.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_PRECEDING
             ).toBeTruthy();
             await user.type(screen.getByPlaceholderText("Tytuł wpisu"), "Przykładowy wpis");
             await user.type(

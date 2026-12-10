@@ -9,6 +9,46 @@ namespace koala.src.Modules.Cms.Tests.UnitTests;
 public class PostServiceTests
 {
     [Theory]
+    [InlineData("komunikat")]
+    [InlineData("  KOMUNIKAT  ")]
+    public async Task GetPosts_FiltersTitleAndEditionBeforeCountingAndPagination(string title)
+    {
+        await using var db = await CmsTestDatabase.CreateSeededAsync();
+        var records = db.Posts.OrderBy(p => p.Id).ToList();
+        for (var index = 0; index < records.Count; index++)
+        {
+            records[index].Name = "Internal";
+            records[index].ContentJson = "{\"title_pl\":\"Komunikat konkursowy\",\"body_pl\":\"Unrelated body\"}";
+            records[index].EditionId = index < 2 ? TestDataSeeder.EDITION_ID_1 : TestDataSeeder.EDITION_ID_2;
+        }
+        await db.SaveChangesAsync();
+        var principal = CmsTestPrincipal.Authenticated(roles: [RoleNames.NAME_ORGANIZATION_ADMIN]);
+        var service = CreateService(db);
+        var query = new PostQueryDto(TestDataSeeder.EDITION_ID_1, null, null, "Internal", title);
+        var (first, count) = await service.GetPostsAsync(principal, new PageQueryDto(0, 1), query);
+        var (second, _) = await service.GetPostsAsync(principal, new PageQueryDto(1, 1), query);
+        Assert.Equal(2, count.TotalNumber);
+        Assert.NotEqual(Assert.Single(first).Id, Assert.Single(second).Id);
+        var (missing, empty) = await service.GetPostsAsync(principal, new PageQueryDto(0, 10), query with { Title = "Unrelated body" });
+        Assert.Empty(missing);
+        Assert.Equal(0, empty.TotalNumber);
+    }
+
+    [Fact]
+    public async Task GetPosts_TitleUsesLegacyNameFallbackWithoutFailingOnInvalidJson()
+    {
+        await using var db = await CmsTestDatabase.CreateSeededAsync();
+        var record = await db.Posts.FindAsync(TestDataSeeder.ID_POST_1);
+        record!.Name = "Legacy title";
+        record.ContentJson = "invalid legacy json";
+        await db.SaveChangesAsync();
+        var (posts, _) = await CreateService(db).GetPostsAsync(
+            CmsTestPrincipal.Authenticated(roles: [RoleNames.NAME_ORGANIZATION_ADMIN]),
+            new PageQueryDto(0, 10), new PostQueryDto(null, null, null, Title: "Legacy title"));
+        Assert.Equal(record.Id, Assert.Single(posts).Id);
+    }
+
+    [Theory]
     [InlineData("  WEWNETRZNA  ")]
     [InlineData("wewnetrzna")]
     public async Task GetPosts_SearchesOnlyNameBeforePagination(string search)

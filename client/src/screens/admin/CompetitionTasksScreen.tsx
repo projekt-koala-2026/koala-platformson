@@ -377,9 +377,9 @@ export default function CompetitionTasksScreen() {
                 )}
                 <fieldset
                     disabled={locked}
-                    className="mb-6 rounded-2xl border border-line bg-surface p-5"
+                    className="mb-6 rounded-2xl border border-brand-border bg-brand-soft p-5 shadow-sm"
                 >
-                    <p id="task-series" className="mb-2 text-sm font-semibold">
+                    <p id="task-series" className="mb-2 text-lg font-bold text-ink-heading">
                         Seria I etapu
                     </p>
                     <SelectListbox
@@ -388,6 +388,10 @@ export default function CompetitionTasksScreen() {
                         onChange={setSeriesId}
                         ariaLabelledBy="task-series"
                     />
+                    <p className="mt-3 text-sm text-ink-secondary">
+                        Wybierz serię, dla której przygotowujesz formularze odpowiedzi. Dodawane
+                        poniżej zadania trafią do wybranej serii.
+                    </p>
                 </fieldset>
                 {error && !mode && !answerPart && (
                     <p role="alert" className="app-status-danger mb-5 rounded-xl border p-4">

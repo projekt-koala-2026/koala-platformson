@@ -8,7 +8,8 @@ namespace koala.src.Modules.Cms.Dtos
         Guid? EditionId,
         string? Name,
         bool? ShowHidden,
-        string? Search = null
+        string? Search = null,
+        string? Title = null
     );
 
     public class PostQueryDtoDtoValidator : AbstractValidator<PostQueryDto>
