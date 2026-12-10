@@ -9,6 +9,7 @@ import { apiListRequestResult, apiRequestResult } from "../utils/apiFetcher";
 import AdminHeader from "./AdminHeader";
 import Button from "./Button";
 import MarkdownEditor from "./MarkdownEditor";
+import MarkdownPdfButton from "./MarkdownPdfButton";
 import MarkdownRenderer from "./MarkdownRenderer";
 import RecordDates from "./RecordDates";
 
@@ -151,11 +152,24 @@ const StaticPageEditor = ({ title, description, pageName }: StaticPageEditorProp
                         </section>
 
                         <section className="min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6">
-                            <div className="mb-5 border-b border-line-subtle pb-4">
-                                <p className="text-xs font-semibold uppercase tracking-wide text-brand-text">
-                                    Podgląd strony
-                                </p>
-                                <h2 className="mt-1 text-xl font-semibold">{title}</h2>
+                            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4">
+                                <div>
+                                    <p className="text-xs font-semibold uppercase tracking-wide text-brand-text">
+                                        Podgląd strony
+                                    </p>
+                                    <h2 className="mt-1 text-xl font-semibold">{title}</h2>
+                                </div>
+                                {pageName === "RULES_PAGE" && (
+                                    <MarkdownPdfButton
+                                        markdown={markdownBody}
+                                        updatedAt={page?.updatedAt}
+                                        disabled={saving || !page}
+                                        draft={
+                                            page !== null &&
+                                            markdownBody !== staticPageMarkdown(page)
+                                        }
+                                    />
+                                )}
                             </div>
                             {markdownBody.trim() ? (
                                 <MarkdownRenderer content={markdownBody} />

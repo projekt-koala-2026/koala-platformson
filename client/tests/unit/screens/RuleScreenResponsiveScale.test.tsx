@@ -37,6 +37,7 @@ it("keeps a wide mocked rules table inside the responsive document card", async 
     expect(table.parentElement).toHaveClass("max-w-full", "overflow-x-auto");
     expect(table.closest("article")).toHaveClass("p-5", "sm:p-8");
     expect(container.querySelector(".markdown-body")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pobierz PDF" })).toBeEnabled();
 });
 
 it("renders a long mocked rules document without dropping later sections", async () => {
@@ -60,6 +61,7 @@ it("shows the unpublished state for a mock rules page with blank Markdown", asyn
     renderWithRouter(<RuleScreen />);
 
     expect(await screen.findByText(/Regulamin nie zosta/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pobierz PDF" })).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
@@ -68,5 +70,6 @@ it("shows an accessible error when the rules API is unavailable", async () => {
     renderWithRouter(<RuleScreen />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/Nie uda/);
+    expect(screen.queryByRole("button", { name: "Pobierz PDF" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Regulamin nie zosta/)).not.toBeInTheDocument();
 });
