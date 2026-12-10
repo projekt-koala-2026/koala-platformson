@@ -278,26 +278,27 @@ public class KoalicjantServiceTests
         Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
     }
 
-    [Fact]
-    public async Task UpdateKoalicjant_RejectsIdNotRecognizedAsOrganizationUser()
+    [Theory]
+    [MemberData(nameof(OrganizationEditorRoles))]
+    public async Task UpdateKoalicjant_AllowsIndependentProfileWithoutAccountLookup(string role)
     {
         await using var db = await CmsTestDatabase.CreateSeededAsync();
-        var account = AccountModule(false);
-        var error = await Assert.ThrowsAsync<KoalaException>(() => new KoalicjantService(db, account.Object)
-            .UpdateKoalicjantAsync(CmsTestPrincipal.Authenticated(roles: [RoleNames.NAME_ORGANIZATION_ADMIN]), TestDataSeeder.USER_ID_1, UpdateRequest()));
-
-        Assert.Equal(KoalaErrorCodes.KoalicjantNotFound, error.ErrorCode);
-        account.Verify(module => module.Internal_IsOrganizationUser(TestDataSeeder.USER_ID_1), Times.Once);
+        var account = new Mock<IAccountModule>(MockBehavior.Strict);
+        var service = new KoalicjantService(db, account.Object);
+        var principal = CmsTestPrincipal.Authenticated(roles: [role]);
+        var created = await service.AddKoalicjantAsync(principal, Request());
+        var updated = await service.UpdateKoalicjantAsync(principal, created.Id, Request("Changed"));
+        Assert.Equal("Changed", updated.NameFirst);
         account.VerifyNoOtherCalls();
     }
 
     [Fact]
-    public async Task UpdateKoalicjant_AllowsOwnerWithoutAdministrativeRole()
+    public async Task UpdateKoalicjant_RejectsMatchingUserIdWithoutAdministrativeRole()
     {
         await using var db = await CmsTestDatabase.CreateSeededAsync();
-        var result = await Service(db).UpdateKoalicjantAsync(CmsTestPrincipal.Authenticated(TestDataSeeder.USER_ID_1), TestDataSeeder.USER_ID_1, UpdateRequest());
-        Assert.Equal("Updated", result.NameFirst);
-        Assert.Equal(2, (await db.Koalicjants.FindAsync(TestDataSeeder.USER_ID_1))!.Version);
+        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).UpdateKoalicjantAsync(
+            CmsTestPrincipal.Authenticated(TestDataSeeder.USER_ID_1), TestDataSeeder.USER_ID_1, UpdateRequest()));
+        Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
     }
 
     [Fact]
@@ -310,7 +311,7 @@ public class KoalicjantServiceTests
         var request = Request("Łucja", "O’Connor", content, visible: false);
 
         var result = await Service(db).UpdateKoalicjantAsync(
-            CmsTestPrincipal.Authenticated(TestDataSeeder.USER_ID_1), TestDataSeeder.USER_ID_1, request);
+            CmsTestPrincipal.Authenticated(TestDataSeeder.USER_ID_1, RoleNames.NAME_ORGANIZATION_ADMIN), TestDataSeeder.USER_ID_1, request);
 
         Assert.Equal(request.NameFirst, result.NameFirst);
         Assert.Equal(request.NameLast, result.NameLast);
@@ -354,7 +355,7 @@ public class KoalicjantServiceTests
     }
 
     [Fact]
-    public async Task UpdateKoalicjant_OrganizationAccountCheckPrecedesEditorPermissionCheck()
+    public async Task UpdateKoalicjant_ChecksPermissionsWithoutAccountLookup()
     {
         await using var db = await CmsTestDatabase.CreateSeededAsync();
         var account = AccountModule(organizationUser: false);
@@ -363,8 +364,42 @@ public class KoalicjantServiceTests
             .UpdateKoalicjantAsync(CmsTestPrincipal.Authenticated(roles: [RoleNames.NAME_ORGANIZATION_REVIEWER]),
                 TestDataSeeder.USER_ID_1, UpdateRequest()));
 
-        Assert.Equal(KoalaErrorCodes.KoalicjantNotFound, error.ErrorCode);
-        account.Verify(module => module.Internal_IsOrganizationUser(TestDataSeeder.USER_ID_1), Times.Once);
+        Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
         account.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [MemberData(nameof(OrganizationEditorRoles))]
+    public async Task DeleteKoalicjant_RemovesIndependentProfile(string role)
+    {
+        await using var db = await CmsTestDatabase.CreateSeededAsync();
+        var account = new Mock<IAccountModule>(MockBehavior.Strict);
+        var service = new KoalicjantService(db, account.Object);
+        var principal = CmsTestPrincipal.Authenticated(roles: [role]);
+        var created = await service.AddKoalicjantAsync(principal, Request());
+        await service.DeleteKoalicjantAsync(principal, created.Id);
+        Assert.Null(await db.Koalicjants.FindAsync(created.Id));
+        account.VerifyNoOtherCalls();
+        var error = await Assert.ThrowsAsync<KoalaException>(() => service.DeleteKoalicjantAsync(principal, created.Id));
+        Assert.Equal(KoalaErrorCodes.KoalicjantNotFound, error.ErrorCode);
+    }
+
+    [Theory]
+    [MemberData(nameof(NonEditorRoles))]
+    public async Task DeleteKoalicjant_RejectsOtherRoles(string role)
+    {
+        await using var db = await CmsTestDatabase.CreateSeededAsync();
+        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).DeleteKoalicjantAsync(
+            CmsTestPrincipal.Authenticated(roles: [role]), TestDataSeeder.USER_ID_1));
+        Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
+        Assert.NotNull(await db.Koalicjants.FindAsync(TestDataSeeder.USER_ID_1));
+    }
+
+    [Fact]
+    public async Task DeleteKoalicjant_RejectsAnonymous()
+    {
+        await using var db = await CmsTestDatabase.CreateSeededAsync();
+        var error = await Assert.ThrowsAsync<KoalaException>(() => Service(db).DeleteKoalicjantAsync(null, TestDataSeeder.USER_ID_1));
+        Assert.Equal(KoalaErrorCodes.Unauthenticated, error.ErrorCode);
     }
 }

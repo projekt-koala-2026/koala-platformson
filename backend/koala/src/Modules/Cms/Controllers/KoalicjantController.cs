@@ -34,6 +34,14 @@ namespace koala.src.Modules.Cms.Controllers
             return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<KoalicjantDto>(true, DateTime.UtcNow, null, null, responseData));
         }
 
+        [Authorize]
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> DeleteKoalicjant([FromRoute] Guid id)
+        {
+            await _koalicjantService.DeleteKoalicjantAsync(User, id);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<object>(true, DateTime.UtcNow, null, null, null));
+        }
+
         [AllowAnonymous]
         [HttpGet]
         public async Task<IActionResult> GetKoalicjants([FromQuery] PageQueryDto pageQueryDto)

@@ -507,7 +507,9 @@ const CaptainHomeScreen = () => {
                     !isValidPersonName(member.nameFirst) || !isValidPersonName(member.nameLast)
             )
         ) {
-            notifyMemberError("Imię i nazwisko mogą zawierać tylko litery, spacje i łączniki.");
+            notifyMemberError(
+                "Imię i nazwisko mogą zawierać tylko litery, spacje, łączniki i apostrofy."
+            );
             return;
         }
 

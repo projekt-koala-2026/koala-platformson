@@ -73,7 +73,7 @@ const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
             return;
         }
         if (!isValidPersonName(first) || !isValidPersonName(last)) {
-            setError("Imię i nazwisko mogą zawierać tylko litery, spacje i łączniki.");
+            setError("Imię i nazwisko mogą zawierać tylko litery, spacje, łączniki i apostrofy.");
             return;
         }
         if (!id) {

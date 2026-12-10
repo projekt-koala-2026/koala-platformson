@@ -72,16 +72,7 @@ namespace koala.src.Modules.Cms.Services
             bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
             bool isOrganizationEditor = ClaimsHelper.IsRoleOrganizationEditor(claimsPrincipal);
 
-            bool isValidKoalicjantId = await _accountModule.Internal_IsOrganizationUser(id);
-
-            if (!isValidKoalicjantId)
-            {
-                throw new KoalaException(KoalaErrorCodes.KoalicjantNotFound, "Invalid id there is no koalicjant associeted with it");
-            }
-
-            bool isSelf = id == ClaimsHelper.GetUserGuid(claimsPrincipal);
-
-            if (!isSelf && !isOrganizationAdmin && !isOrganizationEditor)
+            if (!isOrganizationAdmin && !isOrganizationEditor)
             {
                 throw new KoalaException(KoalaErrorCodes.Forbidden, "User does not have permission.");
             }
@@ -89,7 +80,7 @@ namespace koala.src.Modules.Cms.Services
             var koalicjant = await _db.Koalicjants.FirstOrDefaultAsync(x => x.Id == id);
             if (koalicjant == null)
             {
-                throw new KoalaException(KoalaErrorCodes.KoalicjantNotFound, "Specified post does not exist");
+                throw new KoalaException(KoalaErrorCodes.KoalicjantNotFound, "Specified koalicjant does not exist");
             }
 
             koalicjant.NameFirst = requestDto.NameFirst;
@@ -119,6 +110,25 @@ namespace koala.src.Modules.Cms.Services
             );
 
         }
+        public async Task DeleteKoalicjantAsync(ClaimsPrincipal? claimsPrincipal, Guid id)
+        {
+            if (!ClaimsHelper.IsAuthenticated(claimsPrincipal))
+            {
+                throw new KoalaException(KoalaErrorCodes.Unauthenticated, "User is not logged in.");
+            }
+            if (!ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal) && !ClaimsHelper.IsRoleOrganizationEditor(claimsPrincipal))
+            {
+                throw new KoalaException(KoalaErrorCodes.Forbidden, "User does not have permission.");
+            }
+            var koalicjant = await _db.Koalicjants.FirstOrDefaultAsync(k => k.Id == id);
+            if (koalicjant == null)
+            {
+                throw new KoalaException(KoalaErrorCodes.KoalicjantNotFound, "Specified koalicjant does not exist");
+            }
+            _db.Koalicjants.Remove(koalicjant);
+            await _db.SaveChangesAsync();
+        }
+
         public async Task<(List<KoalicjantDto>, ApiPagination)> GetKoalicjantsAsync(ClaimsPrincipal? claimsPrincipal, PageQueryDto pageQueryDto)
         {
             bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);

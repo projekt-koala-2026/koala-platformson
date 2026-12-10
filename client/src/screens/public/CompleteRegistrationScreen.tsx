@@ -46,7 +46,9 @@ const CompleteRegistrationScreen = () => {
             return;
         }
         if (!isValidPersonName(nameFirst.trim()) || !isValidPersonName(nameLast.trim())) {
-            notifyError("Imię i nazwisko mogą zawierać tylko litery, spacje i łączniki.");
+            notifyError(
+                "Imię i nazwisko mogą zawierać tylko litery, spacje, łączniki i apostrofy."
+            );
             return;
         }
         if (!isStrongPassword(password)) {
