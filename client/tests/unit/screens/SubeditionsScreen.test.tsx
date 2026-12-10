@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SubeditionsScreen from "../../../src/screens/admin/SubeditionsScreen";
@@ -21,6 +21,14 @@ const subedition = {
 };
 const editionsUrl = `${apiUrl}${apiEndpoints.editions}`;
 const subsUrl = `${apiUrl}${apiEndpoints.subeditions(edition.id)}`;
+
+const fillDateTime = (label: string, value: string) => {
+    const [date, time] = value.split("T");
+    const [hour, minute] = time.split(":");
+    fireEvent.change(screen.getByLabelText(`${label} — data`), { target: { value: date } });
+    fireEvent.change(screen.getByLabelText(`${label} — godzina`), { target: { value: hour } });
+    fireEvent.change(screen.getByLabelText(`${label} — minuty`), { target: { value: minute } });
+};
 
 describe("zarządzanie etapami", () => {
     beforeEach(() => {
@@ -50,10 +58,10 @@ describe("zarządzanie etapami", () => {
             })
         );
         const { user } = renderWithRouter(<SubeditionsScreen />);
-        await user.click(await screen.findByRole("button", { name: "Dodaj etap" }));
+        await user.click(await screen.findByRole("button", { name: "Dodaj serię I etapu" }));
         await user.type(screen.getByLabelText("Nazwa"), "Etap szkolny");
-        await user.type(screen.getByLabelText("Początek odpowiadania"), "2026-03-01T10:00");
-        await user.type(screen.getByLabelText("Koniec odpowiadania"), "2026-03-03T10:00");
+        fillDateTime("Początek odpowiadania", "2026-03-01T10:00");
+        fillDateTime("Koniec odpowiadania", "2026-03-03T10:00");
         await user.click(screen.getByRole("button", { name: "Zapisz" }));
         await waitFor(() => expect(requests).toHaveLength(1));
         expect(requests[0]).toEqual({
@@ -72,10 +80,10 @@ describe("zarządzanie etapami", () => {
             http.post(subsUrl, post)
         );
         const { user } = renderWithRouter(<SubeditionsScreen />);
-        await user.click(await screen.findByRole("button", { name: "Dodaj etap" }));
+        await user.click(await screen.findByRole("button", { name: "Dodaj serię I etapu" }));
         await user.type(screen.getByLabelText("Nazwa"), "Test");
-        await user.type(screen.getByLabelText("Początek odpowiadania"), "2026-03-03T10:00");
-        await user.type(screen.getByLabelText("Koniec odpowiadania"), "2026-03-01T10:00");
+        fillDateTime("Początek odpowiadania", "2026-03-03T10:00");
+        fillDateTime("Koniec odpowiadania", "2026-03-01T10:00");
         await user.click(screen.getByRole("button", { name: "Zapisz" }));
         expect(screen.getByRole("alert")).toHaveTextContent("poprawny okres");
         expect(post).not.toHaveBeenCalled();
@@ -99,5 +107,46 @@ describe("zarządzanie etapami", () => {
         await user.click(screen.getByRole("button", { name: "Zapisz" }));
         expect(await screen.findByText("Nowa nazwa")).toBeInTheDocument();
         expect(put).toHaveBeenCalledOnce();
+    });
+
+    it("keeps a large mocked edition picker and stage collection usable in a narrow layout", async () => {
+        const editions = Array.from({ length: 28 }, (_, index) => ({
+            id: `edition-${index}`,
+            name: `Mock edition ${String(index).padStart(2, "0")}`,
+            state: index === 0 ? "ACTIVE" : "CLOSED",
+        }));
+        const stages = Array.from({ length: 24 }, (_, index) => ({
+            ...subedition,
+            id: `stage-${index}`,
+            editionId: "edition-0",
+            name: `Mock stage ${String(index + 1).padStart(2, "0")}`,
+            state: "ACTIVE",
+            answerClose: "2099-01-01T10:00:00Z",
+        }));
+        server.use(
+            http.get(editionsUrl, () => HttpResponse.json({ data: editions })),
+            ...editions.map((item) =>
+                http.get(`${apiUrl}${apiEndpoints.subeditions(item.id)}`, () =>
+                    HttpResponse.json({ data: item.id === "edition-0" ? stages : [] })
+                )
+            )
+        );
+
+        const { user } = renderWithRouter(<SubeditionsScreen />);
+        expect(await screen.findAllByRole("article")).toHaveLength(24);
+        expect(screen.getByRole("heading", { name: "Mock stage 24" })).toBeInTheDocument();
+        const firstCard = screen
+            .getByRole("heading", { name: "Mock stage 01" })
+            .closest("article")!;
+        expect(firstCard).toHaveClass("p-5");
+        expect(firstCard.querySelector("div.flex.flex-wrap")).toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: "Edycja konkursu" }));
+        const editionList = screen.getByRole("listbox", { name: "Edycja konkursu" });
+        expect(editionList).toHaveClass("max-h-52", "overflow-auto");
+        expect(screen.getAllByRole("option")).toHaveLength(28);
+        await user.click(screen.getByRole("option", { name: "Mock edition 27" }));
+        expect(await screen.findByText(/Brak serii I etapu/)).toBeInTheDocument();
+        expect(screen.queryByRole("article")).not.toBeInTheDocument();
     });
 });

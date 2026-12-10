@@ -32,9 +32,12 @@ const Modal = ({ children, isOpen, onClose, title, maxWidth = "lg", footer }: Mo
                 return;
             }
             if (event.key !== "Tab" || !dialogRef.current) return;
-            const focusable = Array.from(
-                dialogRef.current.querySelectorAll<HTMLElement>(focusableSelector)
-            );
+            const focusable = [
+                ...Array.from(dialogRef.current.querySelectorAll<HTMLElement>(focusableSelector)),
+                ...document.querySelectorAll<HTMLElement>(
+                    "#app-notifications button:not([disabled])"
+                ),
+            ];
             if (focusable.length === 0) {
                 event.preventDefault();
                 dialogRef.current.focus();
@@ -68,6 +71,7 @@ const Modal = ({ children, isOpen, onClose, title, maxWidth = "lg", footer }: Mo
                 ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
+                aria-owns="app-notifications"
                 aria-labelledby={titleId}
                 tabIndex={-1}
                 className={`flex min-h-0 max-h-full w-full min-w-0 ${widths[maxWidth]} animate-[fadeIn_.18s_ease-out] flex-col overflow-hidden rounded-2xl border border-line-subtle bg-surface shadow-2xl outline-none`}

@@ -3,13 +3,16 @@ import { FaEdit, FaFlagCheckered, FaPlay, FaPlus } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
+import DateTimeInput from "../../components/DateTimeInput";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
+import { useFeedbackNotifier, useFeedbackState } from "../../hooks/useFeedbackState";
 import type { ApiEdition, Edition } from "../../types/models";
 import { adaptEdition } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
 import { localTimeHint, parseLocalDateTime, toDateTimeLocal } from "../../utils/localDateTime";
+import { containsEmoji, EMOJI_NAME_ERROR } from "../../utils/textValidation";
 
 const EDITIONS_ENDPOINT = apiEndpoints.editions;
 
@@ -38,8 +41,8 @@ const EditEditionScreen = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingEdition, setEditingEdition] = useState<Edition | null>(null);
     const [form, setForm] = useState<EditionForm>(emptyForm);
-    const [feedback, setFeedback] = useState<Feedback>(null);
-    const [modalError, setModalError] = useState("");
+    const [feedback, setFeedback, notifyFeedback] = useFeedbackState<Feedback>(null, "error");
+    const notifyModalError = useFeedbackNotifier<string>("error");
     const [saving, setSaving] = useState(false);
     const [actionId, setActionId] = useState<string | null>(null);
 
@@ -71,13 +74,13 @@ const EditEditionScreen = () => {
         return () => {
             active = false;
         };
-    }, [navigate]);
+    }, [navigate, setFeedback]);
 
     const resetModal = () => {
         setIsModalOpen(false);
         setEditingEdition(null);
         setForm(emptyForm);
-        setModalError("");
+        notifyModalError("");
     };
 
     const closeModal = () => {
@@ -88,8 +91,8 @@ const EditEditionScreen = () => {
     const openCreate = () => {
         setEditingEdition(null);
         setForm(emptyForm);
-        setModalError("");
-        setFeedback(null);
+        notifyModalError("");
+        notifyFeedback(null);
         setIsModalOpen(true);
     };
 
@@ -100,25 +103,29 @@ const EditEditionScreen = () => {
             teamRegisterOpen: toDateTimeLocal(edition.startDate),
             teamRegisterClose: toDateTimeLocal(edition.endDate),
         });
-        setModalError("");
-        setFeedback(null);
+        notifyModalError("");
+        notifyFeedback(null);
         setIsModalOpen(true);
     };
 
     const save = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         const title = form.title.trim();
-        setModalError("");
+        notifyModalError("");
         let registerOpen: Date, registerClose: Date;
         try {
             registerOpen = parseLocalDateTime(form.teamRegisterOpen, editingEdition?.startDate);
             registerClose = parseLocalDateTime(form.teamRegisterClose, editingEdition?.endDate);
         } catch (error) {
-            setModalError((error as Error).message);
+            notifyModalError((error as Error).message);
+            return;
+        }
+        if (containsEmoji(title)) {
+            notifyModalError(EMOJI_NAME_ERROR);
             return;
         }
         if (!title || title.length > 200) {
-            setModalError("Tytuł jest wymagany i może mieć maksymalnie 200 znaków.");
+            notifyModalError("Tytuł jest wymagany i może mieć maksymalnie 200 znaków.");
             return;
         }
         if (
@@ -126,7 +133,7 @@ const EditEditionScreen = () => {
             Number.isNaN(registerClose.getTime()) ||
             registerClose <= registerOpen
         ) {
-            setModalError(
+            notifyModalError(
                 "Podaj prawidłowy okres rejestracji; data zakończenia musi być późniejsza od daty otwarcia."
             );
             return;
@@ -145,13 +152,15 @@ const EditEditionScreen = () => {
                 navigate
             );
             if (!created) {
-                setModalError("Nie udało się utworzyć edycji. Formularz nie został wyczyszczony.");
+                notifyModalError(
+                    "Nie udało się utworzyć edycji. Formularz nie został wyczyszczony."
+                );
                 setSaving(false);
                 return;
             }
             const adapted = adaptEdition(created);
             setEditions((current) => sortEditions([...current, adapted]));
-            setFeedback({ tone: "success", message: `Utworzono edycję „${adapted.title}”.` });
+            notifyFeedback({ tone: "success", message: `Utworzono edycję „${adapted.title}”.` });
             setSaving(false);
             resetModal();
             return;
@@ -162,7 +171,7 @@ const EditEditionScreen = () => {
             registerOpen.getTime() === new Date(editingEdition.startDate).getTime() &&
             registerClose.getTime() === new Date(editingEdition.endDate).getTime()
         ) {
-            setModalError("Nie wprowadzono żadnych zmian.");
+            notifyModalError("Nie wprowadzono żadnych zmian.");
             setSaving(false);
             return;
         }
@@ -179,7 +188,7 @@ const EditEditionScreen = () => {
             navigate
         );
         if (!data) {
-            setModalError("Nie udało się zmienić nazwy edycji.");
+            notifyModalError("Nie udało się zmienić nazwy edycji.");
             setSaving(false);
             return;
         }
@@ -187,7 +196,7 @@ const EditEditionScreen = () => {
         setEditions((current) =>
             sortEditions(current.map((edition) => (edition.id === latest.id ? latest : edition)))
         );
-        setFeedback({ tone: "success", message: `Zapisano edycję „${latest.title}”.` });
+        notifyFeedback({ tone: "success", message: `Zapisano edycję „${latest.title}”.` });
         setSaving(false);
         resetModal();
     };
@@ -201,7 +210,7 @@ const EditEditionScreen = () => {
             return;
 
         setActionId(edition.id);
-        setFeedback(null);
+        notifyFeedback(null);
         const { data } = await apiRequestResult<ApiEdition>(
             `${EDITIONS_ENDPOINT}/${edition.id}/close`,
             null,
@@ -209,7 +218,7 @@ const EditEditionScreen = () => {
             navigate
         );
         if (data === null) {
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
                 message: "Nie udało się zakończyć edycji.",
             });
@@ -218,14 +227,14 @@ const EditEditionScreen = () => {
             setEditions((current) =>
                 sortEditions(current.map((item) => (item.id === edition.id ? ended : item)))
             );
-            setFeedback({ tone: "success", message: `Zakończono edycję „${edition.title}”.` });
+            notifyFeedback({ tone: "success", message: `Zakończono edycję „${edition.title}”.` });
         }
         setActionId(null);
     };
 
     const activateEdition = async (edition: Edition) => {
         setActionId(edition.id);
-        setFeedback(null);
+        notifyFeedback(null);
         const { data } = await apiRequestResult<ApiEdition>(
             `${EDITIONS_ENDPOINT}/${edition.id}/activate`,
             null,
@@ -233,13 +242,13 @@ const EditEditionScreen = () => {
             navigate
         );
         if (!data) {
-            setFeedback({ tone: "error", message: "Nie udało się aktywować edycji." });
+            notifyFeedback({ tone: "error", message: "Nie udało się aktywować edycji." });
         } else {
             const activated = adaptEdition(data);
             setEditions((current) =>
                 sortEditions(current.map((item) => (item.id === edition.id ? activated : item)))
             );
-            setFeedback({ tone: "success", message: `Aktywowano edycję „${edition.title}”.` });
+            notifyFeedback({ tone: "success", message: `Aktywowano edycję „${edition.title}”.` });
         }
         setActionId(null);
     };
@@ -407,11 +416,7 @@ const EditEditionScreen = () => {
             >
                 <form onSubmit={save} className="space-y-4">
                     <p className="text-xs text-ink-secondary">{localTimeHint}</p>
-                    {modalError && (
-                        <p role="alert" className="rounded-xl border p-3 text-sm app-status-danger">
-                            {modalError}
-                        </p>
-                    )}
+
                     <label className="block text-sm font-medium text-ink">
                         Tytuł edycji
                         <input
@@ -426,38 +431,24 @@ const EditEditionScreen = () => {
                             required
                         />
                     </label>
-                    <label className="block text-sm font-medium text-ink">
-                        Otwarcie rejestracji drużyn
-                        <input
-                            type="datetime-local"
-                            value={form.teamRegisterOpen}
-                            disabled={saving}
-                            onChange={(event) =>
-                                setForm((current) => ({
-                                    ...current,
-                                    teamRegisterOpen: event.target.value,
-                                }))
-                            }
-                            className={inputClass}
-                            required
-                        />
-                    </label>
-                    <label className="block text-sm font-medium text-ink">
-                        Zamknięcie rejestracji drużyn
-                        <input
-                            type="datetime-local"
-                            value={form.teamRegisterClose}
-                            disabled={saving}
-                            onChange={(event) =>
-                                setForm((current) => ({
-                                    ...current,
-                                    teamRegisterClose: event.target.value,
-                                }))
-                            }
-                            className={inputClass}
-                            required
-                        />
-                    </label>
+                    <DateTimeInput
+                        label="Otwarcie rejestracji drużyn"
+                        value={form.teamRegisterOpen}
+                        onChange={(value) =>
+                            setForm((current) => ({ ...current, teamRegisterOpen: value }))
+                        }
+                        disabled={saving}
+                        required
+                    />
+                    <DateTimeInput
+                        label="Zamknięcie rejestracji drużyn"
+                        value={form.teamRegisterClose}
+                        onChange={(value) =>
+                            setForm((current) => ({ ...current, teamRegisterClose: value }))
+                        }
+                        disabled={saving}
+                        required
+                    />
                     <div className="flex justify-end gap-3 pt-2">
                         <button
                             type="button"

@@ -5,6 +5,7 @@ import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
+import { useFeedbackNotifier, useFeedbackState } from "../../hooks/useFeedbackState";
 import type {
     ApiEdition,
     ApiSubedition,
@@ -31,8 +32,8 @@ export default function ReviewerTasksScreen() {
     const [score, setScore] = useState<"correct" | "incorrect" | "">("");
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState("");
-    const [notice, setNotice] = useState("");
+    const [error, setError, notifyError] = useFeedbackState<string>("", "error");
+    const notifyNotice = useFeedbackNotifier<string>("success");
     const [revision, setRevision] = useState(0);
     const selectedStageRef = useRef("");
     useEffect(() => {
@@ -134,7 +135,7 @@ export default function ReviewerTasksScreen() {
         return () => {
             active = false;
         };
-    }, [navigate, revision]);
+    }, [navigate, revision, setError]);
     const ownScore = (item: ApiTaskPartSubmission) =>
         item.reviewer1Id === userId
             ? item.review1Score
@@ -170,22 +171,22 @@ export default function ReviewerTasksScreen() {
         const current = ownScore(item);
         setSelected(item);
         setScore(current === null ? "" : current ? "correct" : "incorrect");
-        setError("");
-        setNotice("");
+        notifyError("");
+        notifyNotice("");
     };
     const save = async () => {
         if (busy) return;
         if (!selected || !score) {
-            setError("Wybierz ocenę odpowiedzi.");
+            notifyError("Wybierz ocenę odpowiedzi.");
             return;
         }
         const context = taskMap[selected.taskItemId];
         if (!context) {
-            setError("Nie udało się odnaleźć zadania. Odśwież stronę.");
+            notifyError("Nie udało się odnaleźć zadania. Odśwież stronę.");
             return;
         }
         setBusy(true);
-        setError("");
+        notifyError("");
         const result = await apiRequestResult<ApiTaskPartSubmission>(
             apiEndpoints.reviewerScore(selected.taskPartId, selected.teamId, context.subedition.id),
             { score: score === "correct" },
@@ -201,9 +202,9 @@ export default function ReviewerTasksScreen() {
                 )
             );
             setSelected(null);
-            setNotice("Zapisano ocenę odpowiedzi.");
+            notifyNotice("Zapisano ocenę odpowiedzi.");
         } else
-            setError(
+            notifyError(
                 result.status === 409
                     ? "Odpowiedź została zmieniona. Odśwież stronę i spróbuj ponownie."
                     : "Nie udało się zapisać oceny."
@@ -229,17 +230,13 @@ export default function ReviewerTasksScreen() {
                         disabled={loading || busy}
                         onClick={() => {
                             setLoading(true);
-                            setError("");
-                            setNotice("");
+                            notifyError("");
+                            notifyNotice("");
                             setRevision((current) => current + 1);
                         }}
                     />
                 </div>
-                {notice && (
-                    <p role="status" className="app-status-success mt-6 rounded-xl border p-3">
-                        {notice}
-                    </p>
-                )}
+
                 {error && !selected && (
                     <p role="alert" className="app-status-danger mt-6 rounded-xl border p-3">
                         {error}
@@ -368,7 +365,7 @@ export default function ReviewerTasksScreen() {
                 onClose={() => {
                     if (!busy) {
                         setSelected(null);
-                        setError("");
+                        notifyError("");
                     }
                 }}
                 title="Ocena odpowiedzi"

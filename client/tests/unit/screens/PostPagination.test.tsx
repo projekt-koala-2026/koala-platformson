@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { expect, it, vi } from "vitest";
 import EditPostScreen from "../../../src/screens/admin/EditPostScreen";
@@ -53,13 +53,20 @@ it("wymaga osobnej nazwy roboczej i zapisuje niezależny tytuł publiczny", asyn
     );
     const { user } = renderWithRouter(<EditPostScreen />);
     const title = "Ważny komunikat 2026/2027: termin przesyłania zgłoszeń — przypomnienie!";
-    await user.type(await screen.findByPlaceholderText("Tytuł wpisu"), title);
-    await user.type(screen.getByRole("textbox", { name: "Treść Markdown" }), "Treść wpisu");
-    await user.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Podaj nazwę roboczą");
+    await user.click(await screen.findByRole("button", { name: "Dodaj wpis" }));
+    fireEvent.change(await screen.findByPlaceholderText("Tytuł wpisu"), {
+        target: { value: title },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Treść Markdown" }), {
+        target: { value: "Treść wpisu" },
+    });
+    await user.click(screen.getByRole("button", { name: "Zapisz jako ukryty" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Podaj nazwę roboczą");
     expect(payload).toBeUndefined();
-    await user.type(screen.getByRole("textbox", { name: /Nazwa robocza/ }), "Termin zgłoszeń");
-    await user.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /Nazwa robocza/ }), {
+        target: { value: "Termin zgłoszeń" },
+    });
+    await user.click(screen.getByRole("button", { name: "Zapisz jako ukryty" }));
     await waitFor(() => expect(payload).toBeDefined());
     expect(payload!.name).toBe("Termin zgłoszeń");
     expect(JSON.parse(payload!.contentJson).title_pl).toBe(title);
@@ -89,17 +96,19 @@ it("wyszukuje przez API na wszystkich stronach i wraca do pierwszej strony wynik
         })
     );
     const { user } = renderWithRouter(<EditPostScreen />);
-    await user.click(await screen.findByRole("button", { name: "Wpisy (21)" }));
+    await screen.findByRole("heading", { name: "Tytuł 0" });
     await user.click(screen.getByRole("button", { name: "Następna" }));
     await screen.findByRole("heading", { name: "Tytuł 1" });
-    await user.type(screen.getByRole("searchbox", { name: "Wyszukaj wpis" }), "Spotkanie");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Wyszukaj wpis" }), {
+        target: { value: "Spotkanie" },
+    });
     await screen.findByRole("heading", { name: "Tytuł 42" });
     expect(requests[requests.length - 1]?.get("Search")).toBe("Spotkanie");
     expect(requests[requests.length - 1]?.get("PageNumber")).toBe("0");
     expect(screen.getByRole("button", { name: "Następna" })).toBeDisabled();
 });
 
-it("pobiera tylko wybraną stronę wpisów i zachowuje formularz przy zmianie strony", async () => {
+it("pobiera tylko wybraną stronę wpisów", async () => {
     const requests: number[] = [];
     server.use(
         http.get(`${apiUrl}${apiEndpoints.editions}`, ({ request }) =>
@@ -121,16 +130,12 @@ it("pobiera tylko wybraną stronę wpisów i zachowuje formularz przy zmianie st
         })
     );
     const { user } = renderWithRouter(<EditPostScreen />);
-    const title = await screen.findByPlaceholderText("Tytuł wpisu");
-    await user.type(title, "Niezapisany szkic");
-    await user.click(await screen.findByRole("button", { name: "Wpisy (11)" }));
     await screen.findByRole("heading", { name: "Tytuł 0" });
     expect(requests).toEqual([0]);
     expect(screen.queryByRole("heading", { name: "Tytuł 10" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Następna" }));
     await screen.findByRole("heading", { name: "Tytuł 10" });
     expect(screen.queryByRole("heading", { name: "Tytuł 0" })).not.toBeInTheDocument();
-    expect(title).toHaveValue("Niezapisany szkic");
     expect(screen.getByRole("button", { name: "Następna" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Poprzednia" }));
     await screen.findByRole("heading", { name: "Tytuł 0" });
@@ -151,7 +156,6 @@ it("po błędzie pobrania pozwala ponowić wybraną stronę", async () => {
         )
     );
     const { user } = renderWithRouter(<EditPostScreen />);
-    await user.click(await screen.findByRole("button", { name: "Wpisy (0)" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Nie udało się pobrać wpisów");
     fail = false;
     await user.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));

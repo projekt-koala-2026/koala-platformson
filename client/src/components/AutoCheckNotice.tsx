@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FaCheckDouble } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
+import { useFeedbackNotifier, useFeedbackState } from "../hooks/useFeedbackState";
 import { apiEndpoints } from "../utils/apiEndpoints";
 import { apiRequestResult } from "../utils/apiFetcher";
 import Button from "./Button";
@@ -15,8 +16,8 @@ type Progress = {
 export default function AutoCheckNotice({ id, name }: { id: string; name: string }) {
     const navigate = useNavigate();
     const [progress, setProgress] = useState<Progress | null>(null);
-    const [error, setError] = useState("");
-    const [message, setMessage] = useState("");
+    const [error, setError, notifyError] = useFeedbackState<string>("", "error");
+    const notifyMessage = useFeedbackNotifier<string>("success");
     const [busy, setBusy] = useState(false);
     const [revision, setRevision] = useState(0);
     useEffect(() => {
@@ -34,19 +35,19 @@ export default function AutoCheckNotice({ id, name }: { id: string; name: string
         return () => {
             active = false;
         };
-    }, [id, navigate, revision]);
+    }, [id, navigate, revision, setError]);
 
     const run = async () => {
         setBusy(true);
-        setError("");
-        setMessage("");
+        notifyError("");
+        notifyMessage("");
         const result = await apiRequestResult(apiEndpoints.autoCheck(id), null, "PUT", navigate);
         if (result.status && result.status >= 200 && result.status < 300) {
             setProgress(null);
-            setMessage("Uruchomiono sprawdzanie. Zaktualizowano dostępne wyniki.");
+            notifyMessage("Uruchomiono sprawdzanie. Zaktualizowano dostępne wyniki.");
             setRevision((value) => value + 1);
         } else
-            setError(
+            notifyError(
                 "Nie udało się uruchomić sprawdzarki. Sprawdź termin oraz klucze odpowiedzi i spróbuj ponownie."
             );
         setBusy(false);
@@ -54,7 +55,6 @@ export default function AutoCheckNotice({ id, name }: { id: string; name: string
 
     if (
         !error &&
-        !message &&
         (!progress ||
             (!progress.readyToCheck &&
                 !progress.missingKey &&
@@ -72,11 +72,7 @@ export default function AutoCheckNotice({ id, name }: { id: string; name: string
                     {error}
                 </p>
             )}
-            {message && (
-                <p role="status" className="app-status-success mt-3 rounded-xl border p-3">
-                    {message}
-                </p>
-            )}
+
             {progress && (
                 <div className="mt-3 space-y-2 text-sm text-ink-secondary">
                     {progress.readyToCheck > 0 && (

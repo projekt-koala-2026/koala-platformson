@@ -22,8 +22,6 @@ namespace koala.src.Modules.Account.Tests.UnitTests
             email.Setup(service => service.SendRegisterEmailAsync(It.IsAny<string>(), It.IsAny<string>()))
                 .Returns(Task.CompletedTask);
             var cms = new Mock<ICmsModule>();
-            cms.Setup(module => module.Internal_DeleteKoalicjantIfExistsAsync(It.IsAny<Guid>()))
-                .Returns(Task.CompletedTask);
             var core = new Mock<ICoreModule>();
             core.Setup(module => module.Internal_GetTheActiveEditionAsync())
                 .ReturnsAsync

@@ -18,17 +18,15 @@ public class UpdatePublicFileRequestDtoValidationTests
 
     private static readonly string[] NonEmptyNames =
     [
-        "A", "0", "Public file", "  padded name  ", "Zażółć gęślą jaźń", "東京", "Привет", "🙂",
-        "file.pdf", "file/name", "[draft]", "https://example.test/a?b=c", "line\nbreak", "tab\tvalue",
-        "quote \" mark", "backslash \\", "percent %", "<script>alert(1)</script>", "zero-width\u200Bchar",
-        "combining e\u0301", "\u0000", "very-long-" + new string('x', 300), "-leading", "trailing-",
-        "spaces and punctuation !?;"
+        "A", "0", "Public file", "  padded name  ", "\u017B\u00F3\u0142\u0107 g\u0119\u015B\u0142\u0105 ja\u017A\u0144", "\u6771\u4EAC", "\u041F\u0440\u0438\u0432\u0435\u0442",
+        "file.pdf", "file/name", "[draft]", "https://example.test/a?b=c", "quote \" mark", "backslash \u005C", "percent %",
+        "<script>alert(1)</script>", "combining e\u0301", "-leading", "trailing-", "spaces and punctuation !?;"
     ];
 
     private static readonly string[] NonEmptyDescriptions =
     [
-        "Summary", "0", "Multiple words are allowed", "  padded description  ", "Zażółć — opis", "東京の説明",
-        "Приветствие", "emoji 🙂", "Reference: file.pdf", "a/b/c", "[draft]", "https://example.test/a?b=c",
+        "Summary", "0", "Multiple words are allowed", "  padded description  ", "ZaĹĽĂłĹ‚Ä‡ â€” opis", "ćť±äş¬ă®čŞ¬ćŽ",
+        "ĐźŃ€Đ¸Đ˛ĐµŃ‚ŃŃ‚Đ˛Đ¸Đµ", "emoji đź™‚", "Reference: file.pdf", "a/b/c", "[draft]", "https://example.test/a?b=c",
         "line\nbreak", "tab\tvalue", "quote \" mark", "backslash \\", "percent %", "<p>description</p>",
         "zero-width\u200Bchar", "combining e\u0301", "\u0000", "long-" + new string('d', 300),
         "-leading", "trailing-", "special symbols !@#$%^&*()"

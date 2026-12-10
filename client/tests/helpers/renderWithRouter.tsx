@@ -2,6 +2,7 @@ import { render, type RenderOptions } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement, ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
+import NotificationProvider from "../../src/components/NotificationProvider";
 import { LoadingProvider } from "../../src/contexts/LoadingContext";
 
 interface RenderWithRouterOptions extends Omit<RenderOptions, "wrapper"> {
@@ -14,7 +15,9 @@ export const renderWithRouter = (
 ) => {
     const Wrapper = ({ children }: { children: ReactNode }) => (
         <LoadingProvider>
-            <MemoryRouter initialEntries={initialEntries}>{children}</MemoryRouter>
+            <NotificationProvider>
+                <MemoryRouter initialEntries={initialEntries}>{children}</MemoryRouter>
+            </NotificationProvider>
         </LoadingProvider>
     );
 

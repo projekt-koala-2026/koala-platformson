@@ -2,6 +2,7 @@ import { FaEdit, FaTrash } from "react-icons/fa";
 import { rankingPageSize } from "../hooks/useRankingBrowser";
 import type { ApiRankingData } from "../types/models";
 import Button from "./Button";
+import Pagination from "./Pagination";
 
 export default function RankingResults({
     rows,
@@ -82,25 +83,16 @@ export default function RankingResults({
                     </table>
                 </div>
             )}
-            <nav
-                aria-label="Strony wyników"
-                className="mt-4 flex flex-wrap items-center justify-between gap-3"
-            >
-                <Button
-                    text="Poprzednia"
-                    disabled={disabled || page === 0}
-                    onClick={() => onPage(page - 1)}
-                />
-                <p className="text-sm text-ink-secondary" aria-live="polite">
-                    Strona {page + 1} z {Math.max(1, Math.ceil(total / rankingPageSize))} · Drużyny:{" "}
-                    {total}
-                </p>
-                <Button
-                    text="Następna"
-                    disabled={disabled || (page + 1) * rankingPageSize >= total}
-                    onClick={() => onPage(page + 1)}
-                />
-            </nav>
+            <Pagination
+                label="Strony wyników"
+                page={page}
+                pageSize={rankingPageSize}
+                total={total}
+                onPage={onPage}
+                disabled={disabled}
+                summary={<>Drużyny: {total}</>}
+                className="mt-4"
+            />
         </>
     );
 }

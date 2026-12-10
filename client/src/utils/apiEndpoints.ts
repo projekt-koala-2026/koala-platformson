@@ -12,6 +12,7 @@ export const apiEndpoints = {
         `${API_ROOT}/account/emails/${group}`,
     teams: `${API_ROOT}/account/teams`,
     adminTeams: `${API_ROOT}/account/teams/as-admin`,
+    teamState: (id: string) => `${API_ROOT}/account/teams/${id}/state`,
     teamRodos: (teamId: string) => `${API_ROOT}/account/teams/${teamId}/rodos`,
     editions: `${API_ROOT}/core/editions`,
     activeEdition: `${API_ROOT}/core/editions/active-edition`,

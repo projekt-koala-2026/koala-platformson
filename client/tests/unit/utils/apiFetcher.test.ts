@@ -1,7 +1,14 @@
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { apiEndpoints } from "../../../src/utils/apiEndpoints";
-import { apiListRequestResult, apiRequestResult, apiUrl } from "../../../src/utils/apiFetcher";
+import {
+    apiFormRequest,
+    apiListRequestResult,
+    apiRequest,
+    apiRequestResult,
+    apiUrl,
+    uploadFile,
+} from "../../../src/utils/apiFetcher";
 import { server } from "../../mocks/server";
 
 const editionsUrl = `${apiUrl}${apiEndpoints.editions}`;
@@ -138,5 +145,174 @@ describe("apiRequestResult", () => {
             "GET"
         );
         expect(result).toMatchObject({ data: null, status: 500 });
+    });
+
+    it("retains custom filters while collecting all pages of a larger list", async () => {
+        const requestedPages: number[] = [];
+        server.use(
+            http.get(editionsUrl, ({ request }) => {
+                const url = new URL(request.url);
+                requestedPages.push(Number(url.searchParams.get("PageNumber")));
+                expect(url.searchParams.get("PageSize")).toBe("2");
+                expect(url.searchParams.get("Search")).toBe("mock edition");
+                expect(url.searchParams.getAll("States")).toEqual(["ACTIVE", "CLOSED"]);
+                const page = Number(url.searchParams.get("PageNumber"));
+                const data = page === 0 ? [{ id: "ed-1" }, { id: "ed-2" }] : [{ id: "ed-3" }];
+                return HttpResponse.json({
+                    data,
+                    pagination: { pageNumber: page, pageSize: 2, totalNumber: 3 },
+                });
+            })
+        );
+
+        const result = await apiListRequestResult<{ id: string }>(
+            `${apiEndpoints.editions}?PageSize=2&Search=mock+edition&States=ACTIVE&States=CLOSED`,
+            null,
+            "GET"
+        );
+
+        expect(result.data?.map(({ id }) => id)).toEqual(["ed-1", "ed-2", "ed-3"]);
+        expect(requestedPages).toEqual([0, 1]);
+    });
+
+    it("returns true for a successful no-content write response", async () => {
+        server.use(http.delete(editionsUrl, () => new HttpResponse(null, { status: 204 })));
+
+        const result = await apiRequestResult<boolean>(apiEndpoints.editions, null, "DELETE");
+
+        expect(result).toEqual({ data: true, status: 204 });
+    });
+
+    it("falls back to the HTTP status when an error response is not JSON", async () => {
+        server.use(
+            http.get(
+                editionsUrl,
+                () =>
+                    new HttpResponse("upstream failure", {
+                        status: 502,
+                        headers: { "content-type": "text/plain" },
+                    })
+            )
+        );
+
+        const result = await apiRequestResult(apiEndpoints.editions, null, "GET");
+
+        expect(result).toMatchObject({ data: null, status: 502, error: { message: "HTTP 502" } });
+    });
+
+    it("unwraps successful payloads through the convenience apiRequest helper", async () => {
+        server.use(http.get(editionsUrl, () => HttpResponse.json({ data: [{ id: "ed-1" }] })));
+
+        await expect(
+            apiRequest<{ id: string }[]>(apiEndpoints.editions, null, "GET")
+        ).resolves.toEqual([{ id: "ed-1" }]);
+    });
+
+    it("sends FormData through apiFormRequest without converting it to JSON", async () => {
+        const formData = new FormData();
+        formData.append("description", "Mock attachment");
+        server.use(
+            http.post(`${apiUrl}${apiEndpoints.publicFiles}`, async ({ request }) => {
+                const received = await request.formData();
+                expect(received.get("description")).toBe("Mock attachment");
+                expect(request.headers.get("content-type")).toContain("multipart/form-data");
+                return HttpResponse.json({ data: { id: "file-1" } });
+            })
+        );
+
+        await expect(
+            apiFormRequest<{ id: string }>(apiEndpoints.publicFiles, formData)
+        ).resolves.toEqual({
+            id: "file-1",
+        });
+    });
+
+    it("uploads a file and adapts the returned asset metadata", async () => {
+        const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+            HttpResponse.json({
+                data: {
+                    id: "uploaded-1",
+                    name: "Mock upload",
+                    path: "uploads/mock.pdf",
+                    type: ".pdf",
+                    description: "Mock description",
+                    createdAt: "2026-01-01T00:00:00Z",
+                    version: 1,
+                },
+            })
+        );
+        const file = new File(["mock pdf"], "mock.pdf", { type: "application/pdf" });
+
+        const result = await uploadFile(
+            file,
+            "Mock upload",
+            "ignored",
+            undefined,
+            " Mock description "
+        );
+        expect(result).toMatchObject({
+            id: "uploaded-1",
+            title: "Mock upload",
+            filePath: "/api/koala/content/uploads/mock.pdf",
+            description: "Mock description",
+        });
+        expect(fetchSpy).toHaveBeenCalledWith(
+            `${apiUrl}${apiEndpoints.publicFiles}`,
+            expect.objectContaining({ method: "POST", credentials: "include" })
+        );
+        const formData = fetchSpy.mock.calls[0]?.[1]?.body as FormData;
+        expect(formData.get("Name")).toBe("Mock upload");
+        expect(formData.get("Description")).toBe("Mock description");
+        expect((formData.get("File") as File | null)?.name).toBe("mock.pdf");
+    });
+
+    it("clears a stale session and redirects when a file upload is unauthorized", async () => {
+        localStorage.setItem("userId", "stale-user");
+        localStorage.setItem("userRoles", JSON.stringify({ isAdmin: true }));
+        window.history.replaceState({}, "", "/admin/files");
+        const navigate = vi.fn();
+        server.use(
+            http.post(
+                `${apiUrl}${apiEndpoints.publicFiles}`,
+                () => new HttpResponse(null, { status: 401 })
+            )
+        );
+
+        const result = await uploadFile(
+            new File(["data"], "mock.png", { type: "image/png" }),
+            "Mock image",
+            "ignored",
+            navigate
+        );
+
+        expect(result).toBeNull();
+        expect(localStorage.getItem("userId")).toBeNull();
+        expect(navigate).toHaveBeenCalledWith("/admin/login");
+    });
+
+    it("returns null when the multipart request fails at the network layer", async () => {
+        server.use(http.post(`${apiUrl}${apiEndpoints.publicFiles}`, () => HttpResponse.error()));
+        const formData = new FormData();
+
+        await expect(apiFormRequest(apiEndpoints.publicFiles, formData)).resolves.toBeNull();
+    });
+
+    it("parses successful non-JSON responses without losing their text body", async () => {
+        server.use(
+            http.get(
+                editionsUrl,
+                () =>
+                    new HttpResponse("mock health response", {
+                        headers: { "content-type": "text/plain" },
+                    })
+            )
+        );
+
+        await expect(
+            apiRequestResult(editionsUrl.replace(apiUrl, ""), null, "GET")
+        ).resolves.toEqual({
+            data: "mock health response",
+            status: 200,
+        });
     });
 });

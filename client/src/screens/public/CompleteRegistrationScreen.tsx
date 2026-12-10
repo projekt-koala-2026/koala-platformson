@@ -4,8 +4,10 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import Button from "../../components/Button";
 import PublicHeader from "../../components/PublicHeader";
 import { useLoading } from "../../contexts/LoadingContext";
+import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
 import { apiEndpoints } from "../../utils/apiEndpoints";
 import { apiRequestResult } from "../../utils/apiFetcher";
+import { containsEmoji, EMOJI_NAME_ERROR, isValidPersonName } from "../../utils/textValidation";
 
 const inputClass =
     "mt-2 w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink-heading shadow-sm outline-none transition focus:border-brand-focus focus:ring-2 focus:ring-brand-muted disabled:bg-surface-muted";
@@ -31,26 +33,36 @@ const CompleteRegistrationScreen = () => {
     const [acceptedRodo, setAcceptedRodo] = useState(false);
     const [acceptedRules, setAcceptedRules] = useState(false);
     const [submitting, setSubmitting] = useState(false);
-    const [error, setError] = useState("");
+    const notifyError = useFeedbackNotifier<string>("error");
     const [onboardingOpen, setOnboardingOpen] = useState(true);
     const [onboardingStep, setOnboardingStep] = useState(0);
 
     const submit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (!token || submitting) return;
-        setError("");
+        notifyError("");
+        if (containsEmoji(nameFirst) || containsEmoji(nameLast)) {
+            notifyError(EMOJI_NAME_ERROR);
+            return;
+        }
+        if (!isValidPersonName(nameFirst.trim()) || !isValidPersonName(nameLast.trim())) {
+            notifyError(
+                "Imię i nazwisko mogą zawierać tylko litery, spacje, łączniki i apostrofy."
+            );
+            return;
+        }
         if (!isStrongPassword(password)) {
-            setError(
+            notifyError(
                 "Hasło musi mieć co najmniej 8 znaków oraz zawierać małą i wielką literę, cyfrę i znak specjalny."
             );
             return;
         }
         if (!acceptedRodo || !acceptedRules) {
-            setError("Zaakceptuj regulamin oraz zgodę na przetwarzanie danych.");
+            notifyError("Zaakceptuj regulamin oraz zgodę na przetwarzanie danych.");
             return;
         }
         if (!ageDeclaration) {
-            setError("Wybierz przedział wiekowy wymagany do utworzenia konta.");
+            notifyError("Wybierz przedział wiekowy wymagany do utworzenia konta.");
             return;
         }
 
@@ -76,7 +88,7 @@ const CompleteRegistrationScreen = () => {
             navigate("/login", { replace: true });
             return;
         }
-        setError(
+        notifyError(
             status === 404
                 ? "Link rejestracyjny jest nieprawidłowy lub wygasł."
                 : "Nie udało się dokończyć rejestracji. Spróbuj ponownie."
@@ -269,14 +281,6 @@ const CompleteRegistrationScreen = () => {
                         </p>
                     ) : (
                         <form onSubmit={submit} className="mt-6 space-y-4">
-                            {error && (
-                                <p
-                                    role="alert"
-                                    className="rounded-xl border p-3 text-sm app-status-danger"
-                                >
-                                    {error}
-                                </p>
-                            )}
                             <label className="block text-sm font-medium text-ink">
                                 Imię
                                 <input
@@ -353,21 +357,40 @@ const CompleteRegistrationScreen = () => {
                                     className="mt-1"
                                     type="checkbox"
                                     checked={acceptedRules}
+                                    required
                                     onChange={(event) => setAcceptedRules(event.target.checked)}
                                     disabled={submitting}
                                 />
-                                Akceptuję regulamin konkursu.
+                                <span>
+                                    Akceptuję{" "}
+                                    <a
+                                        href="/rules"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="font-medium text-brand-text underline underline-offset-4 hover:text-brand-text-strong"
+                                    >
+                                        regulamin konkursu
+                                    </a>
+                                    .<span aria-hidden="true"> *</span>
+                                </span>
                             </label>
                             <label className="flex items-start gap-3 text-sm text-ink">
                                 <input
                                     className="mt-1"
                                     type="checkbox"
                                     checked={acceptedRodo}
+                                    required
                                     onChange={(event) => setAcceptedRodo(event.target.checked)}
                                     disabled={submitting}
                                 />
-                                Wyrażam zgodę na przetwarzanie danych osobowych.
+                                <span>
+                                    Wyrażam zgodę na przetwarzanie danych osobowych.
+                                    <span aria-hidden="true"> *</span>
+                                </span>
                             </label>
+                            <p className="text-xs text-ink-secondary">
+                                Zgody oznaczone * są wymagane.
+                            </p>
                             <Button
                                 type="submit"
                                 text={submitting ? "Zapisywanie…" : "Utwórz konto"}

@@ -7,10 +7,12 @@ import Button from "../../components/Button";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
 import SchoolsTable from "../../components/SchoolsTable";
+import { useFeedbackState } from "../../hooks/useFeedbackState";
 import type { ApiSchool, School } from "../../types/models";
 import { adaptSchool } from "../../utils/apiAdapters";
 import { apiEndpoints } from "../../utils/apiEndpoints";
 import { apiFormRequest, apiRequestResult } from "../../utils/apiFetcher";
+import { containsEmoji, EMOJI_NAME_ERROR } from "../../utils/textValidation";
 
 const SCHOOLS_PAGE_SIZE = 500;
 const MAX_SCHOOL_PAGES = 200;
@@ -238,6 +240,18 @@ const isValidSchool = (form: SchoolForm) => {
     );
 };
 
+const schoolHasEmoji = (form: SchoolForm) =>
+    [
+        form.name,
+        form.nameShort,
+        form.state,
+        form.city,
+        form.type,
+        form.road,
+        form.building,
+        form.email,
+    ].some(containsEmoji);
+
 const AdminSchoolsScreen = () => {
     const navigate = useNavigate();
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -245,7 +259,10 @@ const AdminSchoolsScreen = () => {
     const [rawSchools, setRawSchools] = useState<Record<string, ApiSchool>>({});
     const [isLoading, setIsLoading] = useState(true);
     const [action, setAction] = useState<string | null>(null);
-    const [feedback, setFeedback] = useState<Feedback | null>(null);
+    const [feedback, setFeedback, notifyFeedback] = useFeedbackState<Feedback | null>(
+        null,
+        "error"
+    );
     const [csvFile, setCsvFile] = useState<File | null>(null);
     const [newSchool, setNewSchool] = useState<SchoolForm>(emptySchool);
     const [selectedSchool, setSelectedSchool] = useState<School | null>(null);
@@ -279,14 +296,14 @@ const AdminSchoolsScreen = () => {
     const loadSchools = useCallback(async () => {
         const data = await fetchAllSchools();
         if (data === null) {
-            setFeedback({
+            notifyFeedback({
                 tone: "error",
                 message: "Operacja zakończyła się, ale nie udało się odświeżyć rejestru szkół.",
             });
             return null;
         }
         return applySchools(data);
-    }, [applySchools, fetchAllSchools]);
+    }, [applySchools, fetchAllSchools, notifyFeedback]);
 
     useEffect(() => {
         let active = true;
@@ -302,10 +319,10 @@ const AdminSchoolsScreen = () => {
         return () => {
             active = false;
         };
-    }, [applySchools, fetchAllSchools]);
+    }, [applySchools, fetchAllSchools, setFeedback]);
 
-    const setError = (message: string) => setFeedback({ message, tone: "error" });
-    const setSuccess = (message: string) => setFeedback({ message, tone: "success" });
+    const setError = (message: string) => notifyFeedback({ message, tone: "error" });
+    const setSuccess = (message: string) => notifyFeedback({ message, tone: "success" });
     const isBusy = action !== null;
 
     const updateNewSchool = (field: keyof SchoolForm, value: string) =>
@@ -314,13 +331,13 @@ const AdminSchoolsScreen = () => {
         setEditSchool((previous) => ({ ...previous, [field]: value }));
 
     const openCreateModal = () => {
-        setFeedback(null);
+        notifyFeedback(null);
         setNewSchool(emptySchool);
         setIsCreateOpen(true);
     };
 
     const openImportModal = () => {
-        setFeedback(null);
+        notifyFeedback(null);
         setCsvFile(null);
         if (fileInputRef.current) fileInputRef.current.value = "";
         setIsImportOpen(true);
@@ -347,7 +364,7 @@ const AdminSchoolsScreen = () => {
         const formData = new FormData();
         formData.append("File", csvFile);
         setAction("import");
-        setFeedback(null);
+        notifyFeedback(null);
         const importedCount = await apiFormRequest<number>(
             `${apiEndpoints.schools}/import`,
             formData,
@@ -371,7 +388,11 @@ const AdminSchoolsScreen = () => {
 
     const handleCreateSchool = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        setFeedback(null);
+        notifyFeedback(null);
+        if (schoolHasEmoji(newSchool)) {
+            setError(EMOJI_NAME_ERROR);
+            return;
+        }
         if (!isValidSchool(newSchool)) {
             setError("Uzupełnij wymagane dane. RSPO musi być dodatnią liczbą całkowitą.");
             return;
@@ -402,13 +423,17 @@ const AdminSchoolsScreen = () => {
             setError("Nie udało się odczytać pełnych danych wybranej szkoły.");
             return;
         }
-        setFeedback(null);
+        notifyFeedback(null);
         setSelectedSchool(school);
         setEditSchool(formFromApiSchool(source));
     };
 
     const handleUpdateSchool = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
+        if (schoolHasEmoji(editSchool)) {
+            setError(EMOJI_NAME_ERROR);
+            return;
+        }
         if (!selectedSchool?.id || !isValidSchool(editSchool)) {
             setError("Uzupełnij wymagane dane. RSPO musi być dodatnią liczbą całkowitą.");
             return;
@@ -425,7 +450,7 @@ const AdminSchoolsScreen = () => {
             return;
         }
         setAction("update");
-        setFeedback(null);
+        notifyFeedback(null);
         const { data: updated } = await apiRequestResult<ApiSchool>(
             `${apiEndpoints.schools}/${source.id}`,
             { ...payload, version: source.version },
@@ -450,7 +475,7 @@ const AdminSchoolsScreen = () => {
         if (!selectedSchool?.id || !window.confirm(`Usunąć szkołę „${selectedSchool.name}”?`))
             return;
         setAction("delete-one");
-        setFeedback(null);
+        notifyFeedback(null);
         const { status } = await apiRequestResult<null>(
             `${apiEndpoints.schools}/${selectedSchool.id}`,
             null,
@@ -471,7 +496,7 @@ const AdminSchoolsScreen = () => {
         if (!window.confirm("KRYTYCZNA AKCJA: usunąć wszystkie szkoły z rejestru?")) return;
         if (!window.confirm("Potwierdź ponownie. Tej operacji nie można cofnąć.")) return;
         setAction("delete-all");
-        setFeedback(null);
+        notifyFeedback(null);
         const { status } = await apiRequestResult<null>(
             apiEndpoints.schools,
             schools.flatMap((school) => (school.id ? [school.id] : [])),

@@ -40,10 +40,23 @@ namespace koala.src.Modules.Account.Dtos
                 .WithMessage("GuardianId field must be a valid Guid7 ID if provided!");
 
             RuleFor(x => x.Name)
-                .MaximumLength(50)
+                .Cascade(CascadeMode.Stop)
+                .NotEmpty()
+                .When(x => x.Name != null)
+                .WithErrorCode(KoalaValidationErrorCodes.TeamNameEmpty)
+                .WithMessage("Name field cannot be empty when provided!");
+
+            RuleFor(x => x.Name)
+                .MaximumLength(100)
                 .When(x => !string.IsNullOrEmpty(x.Name))
                 .WithErrorCode(KoalaValidationErrorCodes.TeamNameTooLong)
-                .WithMessage("Name field cannot be larger than 50 characters if provided!");
+                .WithMessage("Name field cannot be larger than 100 characters if provided!");
+
+            RuleFor(x => x.Name)
+                .Matches(@"\A(?![\s\S]*[\uFE0E\uFE0F\u20E3\u203C\u2049\u3030\u303D])[\p{L}\p{M}\p{N}\p{P}\p{Zs}\x21-\x2F\x3A-\x40\x5B-\x60\x7B-\x7E]+\z")
+                .When(x => !string.IsNullOrEmpty(x.Name))
+                .WithErrorCode(KoalaValidationErrorCodes.TeamNameInvalidCharacter)
+                .WithMessage("Name field can contain letters, numbers, spaces, and punctuation, but no emoji!");
         }
     }
 }

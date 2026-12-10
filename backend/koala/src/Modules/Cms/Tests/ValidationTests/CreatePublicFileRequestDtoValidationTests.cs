@@ -22,10 +22,19 @@ public class CreatePublicFileRequestDtoValidationTests
         };
     }
 
-    private static CreatePublicFileRequestDto Model(IFormFile? file = null, string? description = null) => new("Public resource", description, file ?? FormFile());
+    private static CreatePublicFileRequestDto Model(IFormFile? file = null, string? description = null, string name = "Public resource") => new(name, description, file ?? FormFile());
 
     [Fact]
     public void AcceptsValidTextFile() => ValidationAssertions.IsValid(Validator, Model());
+
+    [Theory]
+    [InlineData(1)] [InlineData(99)] [InlineData(100)]
+    public void AcceptsNameAtOrBelowTheHundredCharacterLimit(int length) =>
+        ValidationAssertions.IsValid(Validator, Model(name: new string('N', length)));
+
+    [Fact]
+    public void RejectsNameAboveTheHundredCharacterLimit() =>
+        ValidationAssertions.HasError(Validator, Model(name: new string('N', 101)), KoalaValidationErrorCodes.PublicFileNameTooLong, "Name field cannot be larger than 100 characters!");
 
     [Theory]
     [InlineData("notes.txt", "text/plain")]

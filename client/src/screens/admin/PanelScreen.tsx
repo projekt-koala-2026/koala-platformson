@@ -260,11 +260,11 @@ const PanelScreen = () => {
                         <div className="mt-5 grid gap-5 lg:grid-cols-2">
                             <div className="rounded-xl bg-canvas p-4">
                                 <h2 className="font-semibold">
-                                    Etapy ({editionOverview.subeditions.length})
+                                    Serie I etapu ({editionOverview.subeditions.length})
                                 </h2>
                                 {editionOverview.subeditions.length ? (
                                     <ul
-                                        aria-label="Etapy aktywnej edycji"
+                                        aria-label="Serie I etapu aktywnej edycji"
                                         tabIndex={0}
                                         className="mt-2 flex max-h-48 flex-wrap gap-2 overflow-y-auto overscroll-contain pr-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus"
                                     >
@@ -279,7 +279,9 @@ const PanelScreen = () => {
                                         ))}
                                     </ul>
                                 ) : (
-                                    <p className="mt-2 text-sm text-ink-secondary">Brak etapów.</p>
+                                    <p className="mt-2 text-sm text-ink-secondary">
+                                        Brak serii I etapu.
+                                    </p>
                                 )}
                             </div>
                             <div className="rounded-xl bg-canvas p-4">
@@ -341,14 +343,15 @@ const PanelScreen = () => {
                                         Termin odsyłania zadań już się rozpoczął
                                     </h2>
                                     <ul
-                                        aria-label="Etapy wymagające aktywacji"
+                                        aria-label="Serie I etapu wymagające aktywacji"
                                         tabIndex={0}
                                         className="mt-2 max-h-40 list-inside list-disc overflow-y-auto overscroll-contain pr-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus"
                                     >
                                         {editionOverview.inactiveSubeditionsPastStart.map(
                                             (item) => (
                                                 <li key={item.id}>
-                                                    {item.name} — etap nie został aktywowany.
+                                                    {item.name} — seria I etapu nie została
+                                                    aktywowana.
                                                 </li>
                                             )
                                         )}

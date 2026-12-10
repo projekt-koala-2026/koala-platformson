@@ -80,11 +80,12 @@ const HistoryScreen = () => {
                             O konkursie
                         </p>
                         <h1 className="mt-2 text-3xl font-bold text-ink-heading">Historia</h1>
-                        <p className="mt-3 max-w-2xl text-ink-secondary">
-                            Poznaj początki konkursu i najważniejsze wydarzenia z poprzednich
-                            edycji.
-                        </p>
-                        <RecordDates updatedAt={historyUpdatedAt} className="mb-4" dateOnly />
+                        <RecordDates
+                            updatedAt={historyUpdatedAt}
+                            className="mt-4"
+                            dateOnly
+                            variant="badge"
+                        />
                     </div>
                     <KoalaIllustration
                         src={`${import.meta.env.BASE_URL}images/koala/koala_mis2d.png`}

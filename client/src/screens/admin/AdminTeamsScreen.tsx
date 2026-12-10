@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
+import { FaBan, FaCheck } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
+import StatusBadge from "../../components/StatusBadge";
+import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
 import type { ApiAdminTeam, ApiEdition, ApiSchool, ApiTeam } from "../../types/models";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
-import { apiListRequestResult } from "../../utils/apiFetcher";
-import { isRodoModerator } from "../../utils/authService";
+import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
+import { isAdmin, isRodoModerator } from "../../utils/authService";
+import { teamNameStatus } from "../../utils/teamStatus";
 
 const emailPreviewLimit = 48;
 const teamPreviewLimit = 3;
@@ -15,6 +19,12 @@ const teamPreviewLimit = 3;
 const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) => {
     const navigate = useNavigate();
     const canViewMembers = useMemo(() => isRodoModerator(), []);
+    const canManageNames = useMemo(() => isRodoModerator() || isAdmin(), []);
+    const notify = useFeedbackNotifier<{
+        tone: "success" | "error" | "warning";
+        message: string;
+    }>();
+    const [pendingTeamId, setPendingTeamId] = useState<string | null>(null);
     const [teams, setTeams] = useState<(ApiAdminTeam | ApiTeam)[]>([]);
     const [schoolNames, setSchoolNames] = useState<Record<string, string>>({});
     const [editionNames, setEditionNames] = useState<Record<string, string>>({});
@@ -117,6 +127,81 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
         );
     }, [visibleTeams]);
 
+    const changeNameState = async (team: ApiAdminTeam | ApiTeam) => {
+        if (!canManageNames || pendingTeamId || loading) return;
+        const isCensored = !team.isCensored;
+        if (
+            isCensored &&
+            !window.confirm(
+                `Cofnąć akceptację nazwy „${team.name}”? Nazwa ponownie będzie wymagać weryfikacji.`
+            )
+        )
+            return;
+        setPendingTeamId(team.id);
+        const result = await apiRequestResult<{ id: string; name: string; isCensored: boolean }>(
+            apiEndpoints.teamState(team.id),
+            { isCensored },
+            "PUT",
+            navigate
+        );
+        if (!result.data) {
+            notify({
+                tone: "error",
+                message: result.error?.message ?? "Nie udało się zmienić stanu nazwy drużyny.",
+            });
+            setPendingTeamId(null);
+            return;
+        }
+        const updated = result.data;
+        const mergeState = <T extends ApiAdminTeam | ApiTeam>(entry: T): T =>
+            entry.id === updated.id
+                ? { ...entry, name: updated.name, isCensored: updated.isCensored }
+                : entry;
+        setTeams((current) => current.map(mergeState));
+        setSelected((current) => (current ? mergeState(current) : null));
+        notify({
+            tone: "success",
+            message: updated.isCensored
+                ? `Cofnięto akceptację nazwy „${updated.name}”.`
+                : `Zaakceptowano nazwę „${updated.name}”.`,
+        });
+        const fresh = await apiListRequestResult<ApiAdminTeam | ApiTeam>(
+            `${canViewMembers ? apiEndpoints.teams : apiEndpoints.adminTeams}?${firstPage}`,
+            null,
+            "GET",
+            navigate
+        );
+        if (fresh.data) {
+            setTeams(fresh.data);
+            const selectedTeam = fresh.data.find((entry) => entry.id === updated.id);
+            if (selectedTeam && "teamMembers" in selectedTeam)
+                setSelected((current) => (current?.id === updated.id ? selectedTeam : current));
+        } else
+            notify({
+                tone: "warning",
+                message:
+                    "Stan nazwy zapisano, ale nie udało się odświeżyć listy. Odśwież ją przed kolejną zmianą.",
+            });
+        setPendingTeamId(null);
+    };
+
+    const nameAction = (team: ApiAdminTeam | ApiTeam) =>
+        canManageNames && (
+            <Button
+                text={
+                    pendingTeamId === team.id
+                        ? "Zapisywanie…"
+                        : team.isCensored
+                          ? "Zaakceptuj nazwę"
+                          : "Cenzuruj nazwę"
+                }
+                icon={team.isCensored ? <FaCheck /> : <FaBan />}
+                disabled={pendingTeamId !== null || loading}
+                onClick={() => void changeNameState(team)}
+                className={team.isCensored ? "" : "bg-warning hover:bg-warning-hover"}
+            />
+        );
+
     return (
         <div className="min-h-screen bg-canvas">
             <AdminHeader navigate={navigate} />
@@ -151,7 +236,7 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
                 <div className="mt-4">
                     <Button
                         text="Odśwież listę"
-                        disabled={loading}
+                        disabled={loading || pendingTeamId !== null}
                         onClick={() => setRevision((value) => value + 1)}
                     />
                 </div>
@@ -269,9 +354,7 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
                                     <tr>
                                         <th className="px-4 py-3">Nazwa</th>
                                         <th className="px-4 py-3">Poziom</th>
-                                        {canViewMembers && (
-                                            <th className="px-4 py-3">Stan nazwy</th>
-                                        )}
+                                        <th className="px-4 py-3">Stan nazwy</th>
                                         {canViewMembers && (
                                             <th className="px-4 py-3">Członkowie</th>
                                         )}
@@ -279,6 +362,9 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
                                         <th className="px-4 py-3">Edycja</th>
                                         <th className="px-4 py-3">Daty</th>
                                         {canViewMembers && <th className="px-4 py-3">Szczegóły</th>}
+                                        {canManageNames && (
+                                            <th className="px-4 py-3">Weryfikacja nazwy</th>
+                                        )}
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-line-subtle">
@@ -290,17 +376,11 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
                                             <td className="px-4 py-4 text-ink-secondary">
                                                 {team.tier === "TIER_2" ? "Średnia" : "Podstawowa"}
                                             </td>
-                                            {canViewMembers && (
-                                                <td className="px-4 py-4">
-                                                    <span
-                                                        className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${team.isCensored ? "bg-warning-muted text-warning-text" : "bg-brand-muted text-brand-text-strong"}`}
-                                                    >
-                                                        {team.isCensored
-                                                            ? "do weryfikacji"
-                                                            : "zaakceptowana"}
-                                                    </span>
-                                                </td>
-                                            )}
+                                            <td className="px-4 py-4">
+                                                <StatusBadge
+                                                    status={teamNameStatus(team.isCensored)}
+                                                />
+                                            </td>
                                             {canViewMembers && (
                                                 <td className="px-4 py-4 text-ink-secondary">
                                                     {"teamMembers" in team
@@ -326,10 +406,14 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
                                                     {"teamMembers" in team && (
                                                         <Button
                                                             text="Szczegóły"
+                                                            disabled={pendingTeamId !== null}
                                                             onClick={() => setSelected(team)}
                                                         />
                                                     )}
                                                 </td>
+                                            )}
+                                            {canManageNames && (
+                                                <td className="px-4 py-4">{nameAction(team)}</td>
                                             )}
                                         </tr>
                                     ))}
@@ -341,7 +425,9 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
             </main>
             <Modal
                 isOpen={selected !== null}
-                onClose={() => setSelected(null)}
+                onClose={() => {
+                    if (!pendingTeamId) setSelected(null);
+                }}
                 title="Szczegóły drużyny"
                 maxWidth="lg"
             >
@@ -353,6 +439,10 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
                                 {schoolNames[selected.schoolId] ?? "Nieznana szkoła"} ·{" "}
                                 {editionNames[selected.editionId] ?? "Nieznana edycja"}
                             </p>
+                            <div className="mt-3 flex flex-wrap items-center gap-3">
+                                <StatusBadge status={teamNameStatus(selected.isCensored)} />
+                                {nameAction(selected)}
+                            </div>
                         </div>
                         <div className="grid gap-4 sm:grid-cols-2">
                             {[
@@ -401,13 +491,18 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
                         <div className="flex flex-wrap justify-end gap-3">
                             <Button
                                 text="Przejdź do zgód tej drużyny"
+                                disabled={pendingTeamId !== null}
                                 onClick={() =>
                                     navigate(
                                         `/admin/rodos?team=${encodeURIComponent(selected.name)}`
                                     )
                                 }
                             />
-                            <Button text="Zamknij" onClick={() => setSelected(null)} />
+                            <Button
+                                text="Zamknij"
+                                disabled={pendingTeamId !== null}
+                                onClick={() => setSelected(null)}
+                            />
                         </div>
                     </div>
                 )}

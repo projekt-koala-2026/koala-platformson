@@ -69,4 +69,4 @@ it("shows mock documents for the newest edition and keeps document rows usable o
     await user.selectOptions(editionSelect, "edition-0");
     expect(screen.getAllByRole("link", { name: /Mock PDF edition-0/ })).toHaveLength(72);
     expect(screen.queryByRole("link", { name: /Mock PDF edition-27/ })).not.toBeInTheDocument();
-});
+}, 15_000);

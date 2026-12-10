@@ -1,21 +1,22 @@
 import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
-import { FaEdit, FaImage } from "react-icons/fa";
+import { FaEdit, FaImage, FaPlus, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import ImagePicker from "../../components/ImagePicker";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
+import { useFeedbackState } from "../../hooks/useFeedbackState";
 import type { ApiKoalicjant, Koalicjant, ManagedFile } from "../../types/models";
 import { adaptKoalicjant } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult, resolveApiAssetUrl } from "../../utils/apiFetcher";
+import { containsEmoji, EMOJI_NAME_ERROR, isValidPersonName } from "../../utils/textValidation";
 
 interface KoalicjantForm {
     nameFirst: string;
     nameLast: string;
-    email: string;
     profilePicture: string;
     description: string;
     isVisible: boolean;
@@ -23,7 +24,6 @@ interface KoalicjantForm {
 const emptyForm: KoalicjantForm = {
     nameFirst: "",
     nameLast: "",
-    email: "",
     profilePicture: "",
     description: "",
     isVisible: true,
@@ -37,12 +37,15 @@ const EditKoalicjantInfo = () => {
     const [rawKoalicjants, setRawKoalicjants] = useState<Record<string, ApiKoalicjant>>({});
     const [loading, setLoading] = useState(true);
     const [modal, setModal] = useState<Koalicjant | null>(null);
+    const [creating, setCreating] = useState(false);
+    const [deleting, setDeleting] = useState<Koalicjant | null>(null);
     const [form, setForm] = useState<KoalicjantForm>(emptyForm);
     const [showImages, setShowImages] = useState(false);
     const [saving, setSaving] = useState(false);
-    const [feedback, setFeedback] = useState<{ tone: "success" | "error"; message: string } | null>(
-        null
-    );
+    const [feedback, setFeedback, notifyFeedback] = useFeedbackState<{
+        tone: "success" | "error";
+        message: string;
+    } | null>(null, "error");
 
     useEffect(() => {
         let active = true;
@@ -68,28 +71,59 @@ const EditKoalicjantInfo = () => {
         return () => {
             active = false;
         };
-    }, [navigate]);
+    }, [navigate, setFeedback]);
 
     const openEdit = (person: Koalicjant) => {
+        if (saving) return;
+        setCreating(false);
         const source = rawKoalicjants[person.id];
         setForm({
             nameFirst: source?.nameFirst ?? "",
             nameLast: source?.nameLast ?? "",
-            email: source?.email ?? "",
             profilePicture: person.profilePicture,
             description: person.description ?? "",
             isVisible: source?.isVisible ?? true,
         });
         setShowImages(false);
         setModal(person);
-        setFeedback(null);
+        notifyFeedback(null);
     };
     const closeModal = () => {
         if (!saving) {
             setModal(null);
+            setCreating(false);
+            setDeleting(null);
             setForm(emptyForm);
             setShowImages(false);
         }
+    };
+    const openCreate = () => {
+        setModal(null);
+        setCreating(true);
+        setForm(emptyForm);
+        setShowImages(false);
+        notifyFeedback(null);
+    };
+    const remove = async () => {
+        if (!deleting || saving) return;
+        setSaving(true);
+        const result = await apiRequestResult(
+            `${apiEndpoints.koalicjants}/${deleting.id}`,
+            null,
+            "DELETE",
+            navigate
+        );
+        if (result.status !== null && result.status >= 200 && result.status < 300) {
+            setKoalicjants((items) => items.filter((item) => item.id !== deleting.id));
+            setDeleting(null);
+            notifyFeedback({ tone: "success", message: "Profil koalicjanta został usunięty." });
+        } else {
+            notifyFeedback({
+                tone: "error",
+                message: result.error?.message ?? "Nie udało się usunąć profilu.",
+            });
+        }
+        setSaving(false);
     };
     const chooseImage = (file: ManagedFile) => {
         setForm((value) => ({ ...value, profilePicture: file.filePath }));
@@ -98,65 +132,76 @@ const EditKoalicjantInfo = () => {
 
     const submit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        if (saving) return;
-        setFeedback(null);
+        if (saving || (!modal && !creating)) return;
+        notifyFeedback(null);
         const normalized: KoalicjantForm = {
             nameFirst: form.nameFirst.trim(),
             nameLast: form.nameLast.trim(),
-            email: form.email.trim(),
             profilePicture: form.profilePicture.trim(),
             description: form.description.trim(),
             isVisible: form.isVisible,
         };
         if (!normalized.nameFirst || !normalized.nameLast) {
-            setFeedback({ tone: "error", message: "Imię i nazwisko są wymagane." });
+            notifyFeedback({ tone: "error", message: "Imię i nazwisko są wymagane." });
             return;
         }
-        if (!normalized.email) {
-            setFeedback({ tone: "error", message: "Adres e-mail jest wymagany." });
+        if (containsEmoji(normalized.nameFirst) || containsEmoji(normalized.nameLast)) {
+            notifyFeedback({ tone: "error", message: EMOJI_NAME_ERROR });
+            return;
+        }
+        if (
+            ![normalized.nameFirst, normalized.nameLast].every(
+                (name) => name.length <= 100 && isValidPersonName(name)
+            )
+        ) {
+            notifyFeedback({
+                tone: "error",
+                message:
+                    "Imię i nazwisko mogą mieć do 100 znaków: litery, spacje, łączniki i apostrofy.",
+            });
             return;
         }
         if (!normalized.profilePicture) {
-            setFeedback({ tone: "error", message: "Wybierz zdjęcie lub podaj jego adres." });
+            notifyFeedback({ tone: "error", message: "Wybierz zdjęcie lub podaj jego adres." });
             return;
         }
         if (!normalized.description) {
-            setFeedback({ tone: "error", message: "Opis koalicjanta jest wymagany." });
+            notifyFeedback({ tone: "error", message: "Opis koalicjanta jest wymagany." });
             return;
         }
         setSaving(true);
-        if (modal) {
-            const source = rawKoalicjants[modal.id];
-            const { data: updated } = await apiRequestResult<ApiKoalicjant>(
-                `${apiEndpoints.koalicjants}/${modal.id}`,
+        {
+            const { data: updated, error } = await apiRequestResult<ApiKoalicjant>(
+                modal ? `${apiEndpoints.koalicjants}/${modal.id}` : apiEndpoints.koalicjants,
                 {
                     nameFirst: normalized.nameFirst,
                     nameLast: normalized.nameLast,
-                    email: normalized.email,
                     contentJson: JSON.stringify({
                         koalicjant_profile_image_url: normalized.profilePicture,
                         body_pl: normalized.description,
                         version: "1",
                     }),
                     isVisible: normalized.isVisible,
-                    version: source?.version ?? 0,
                 },
-                "PUT",
+                modal ? "PUT" : "POST",
                 navigate
             );
             if (updated) {
                 const adapted = adaptKoalicjant(updated);
                 setKoalicjants((items) =>
-                    items.map((item) => (item.id === modal.id ? adapted : item))
+                    modal
+                        ? items.map((item) => (item.id === modal.id ? adapted : item))
+                        : [...items, adapted]
                 );
                 setRawKoalicjants((items) => ({ ...items, [updated.id]: updated }));
                 setModal(null);
+                setCreating(false);
                 setForm(emptyForm);
-                setFeedback({ tone: "success", message: "Dane koalicjanta zostały zapisane." });
+                notifyFeedback({ tone: "success", message: "Dane koalicjanta zostały zapisane." });
             } else
-                setFeedback({
+                notifyFeedback({
                     tone: "error",
-                    message: "Nie udało się zapisać danych koalicjanta.",
+                    message: error?.message ?? "Nie udało się zapisać danych koalicjanta.",
                 });
         }
         setSaving(false);
@@ -173,12 +218,18 @@ const EditKoalicjantInfo = () => {
                         </p>
                         <h1 className="mt-1 text-3xl font-bold tracking-tight">Koalicjanci</h1>
                         <p className="mt-3 max-w-2xl text-ink-secondary">
-                            Edytuj publiczne profile osób z administracji konkursu oraz ich
+                            Dodawaj i edytuj profile osób współtworzących konkurs oraz ich
                             widoczność na stronie KOALicjA.
                         </p>
                     </div>
+                    <Button
+                        text="Dodaj koalicjanta"
+                        icon={<FaPlus />}
+                        onClick={openCreate}
+                        disabled={loading || saving}
+                    />
                 </header>
-                {feedback && !modal && (
+                {feedback && !modal && !creating && !deleting && (
                     <div
                         role={feedback.tone === "error" ? "alert" : "status"}
                         className={`rounded-xl border p-4 text-sm ${feedback.tone === "success" ? "app-status-success" : "app-status-danger"}`}
@@ -194,8 +245,7 @@ const EditKoalicjantInfo = () => {
                     <div className="rounded-2xl border border-dashed border-line bg-surface p-12 text-center">
                         <h2 className="font-semibold text-ink-strong">Brak koalicjantów</h2>
                         <p className="mt-2 text-sm text-ink-muted">
-                            Lista prezentuje profile osób z administracji konkursu. Kontami i ich
-                            rolami zarządza administrator w zakładce „Użytkownicy”.
+                            Użyj przycisku „Dodaj koalicjanta”, aby utworzyć pierwszy profil.
                         </p>
                     </div>
                 ) : (
@@ -247,7 +297,17 @@ const EditKoalicjantInfo = () => {
                                             </>
                                         }
                                         onClick={() => openEdit(person)}
+                                        disabled={saving}
                                         className="px-3"
+                                    />
+                                    <Button
+                                        text="Usuń"
+                                        icon={<FaTrash />}
+                                        disabled={saving}
+                                        onClick={() => {
+                                            notifyFeedback(null);
+                                            setDeleting(person);
+                                        }}
                                     />
                                 </div>
                             </article>
@@ -256,161 +316,169 @@ const EditKoalicjantInfo = () => {
                 )}
             </main>
             <Modal
-                isOpen={modal !== null}
+                isOpen={modal !== null || creating}
                 onClose={closeModal}
-                title="Edytuj koalicjanta"
+                title={creating ? "Dodaj koalicjanta" : "Edytuj koalicjanta"}
                 maxWidth="xl"
             >
                 <form onSubmit={submit} className="space-y-4">
-                    {feedback?.tone === "error" && (
-                        <p role="alert" className="app-status-danger rounded-xl border p-3 text-sm">
-                            {feedback.message}
-                        </p>
-                    )}
-                    <div className="grid gap-5 md:grid-cols-[1fr_12rem]">
-                        <div className="space-y-4">
-                            <label className="block text-sm font-medium text-ink">
-                                Imię *
-                                <input
-                                    value={form.nameFirst}
-                                    onChange={(event) =>
-                                        setForm((value) => ({
-                                            ...value,
-                                            nameFirst: event.target.value,
-                                        }))
+                    <fieldset disabled={saving} className="space-y-4">
+                        {feedback?.tone === "error" && (
+                            <p
+                                role="alert"
+                                className="app-status-danger rounded-xl border p-3 text-sm"
+                            >
+                                {feedback.message}
+                            </p>
+                        )}
+                        <div className="grid gap-5 md:grid-cols-[1fr_12rem]">
+                            <div className="space-y-4">
+                                <label className="block text-sm font-medium text-ink">
+                                    Imię *
+                                    <input
+                                        value={form.nameFirst}
+                                        onChange={(event) =>
+                                            setForm((value) => ({
+                                                ...value,
+                                                nameFirst: event.target.value,
+                                            }))
+                                        }
+                                        className={inputClass}
+                                        maxLength={100}
+                                        required
+                                    />
+                                </label>
+                                <label className="block text-sm font-medium text-ink">
+                                    Nazwisko *
+                                    <input
+                                        value={form.nameLast}
+                                        onChange={(event) =>
+                                            setForm((value) => ({
+                                                ...value,
+                                                nameLast: event.target.value,
+                                            }))
+                                        }
+                                        className={inputClass}
+                                        maxLength={100}
+                                        required
+                                    />
+                                </label>
+                                <label className="block text-sm font-medium text-ink">
+                                    Adres zdjęcia *
+                                    <input
+                                        value={form.profilePicture}
+                                        onChange={(event) =>
+                                            setForm((value) => ({
+                                                ...value,
+                                                profilePicture: event.target.value,
+                                            }))
+                                        }
+                                        className={inputClass}
+                                        placeholder="https://… lub ścieżka z biblioteki"
+                                        required
+                                    />
+                                </label>
+                                <Button
+                                    text={
+                                        <>
+                                            <FaImage />
+                                            <span className="ml-2">
+                                                {showImages
+                                                    ? "Ukryj bibliotekę"
+                                                    : "Wybierz z biblioteki"}
+                                            </span>
+                                        </>
                                     }
-                                    className={inputClass}
-                                    required
+                                    onClick={() => setShowImages((visible) => !visible)}
+                                    className="bg-ink hover:bg-ink-strong focus:ring-ink-muted"
                                 />
-                            </label>
-                            <label className="block text-sm font-medium text-ink">
-                                Nazwisko *
-                                <input
-                                    value={form.nameLast}
-                                    onChange={(event) =>
-                                        setForm((value) => ({
-                                            ...value,
-                                            nameLast: event.target.value,
-                                        }))
-                                    }
-                                    className={inputClass}
-                                    required
-                                />
-                            </label>
-                            <label className="block text-sm font-medium text-ink">
-                                E-mail *
-                                <input
-                                    type="email"
-                                    value={form.email}
-                                    onChange={(event) =>
-                                        setForm((value) => ({
-                                            ...value,
-                                            email: event.target.value,
-                                        }))
-                                    }
-                                    className={inputClass}
-                                    required
-                                />
-                            </label>
-                            <label className="block text-sm font-medium text-ink">
-                                Adres zdjęcia *
-                                <input
-                                    value={form.profilePicture}
-                                    onChange={(event) =>
-                                        setForm((value) => ({
-                                            ...value,
-                                            profilePicture: event.target.value,
-                                        }))
-                                    }
-                                    className={inputClass}
-                                    placeholder="https://… lub ścieżka z biblioteki"
-                                    required
-                                />
-                            </label>
-                            <Button
-                                text={
-                                    <>
-                                        <FaImage />
-                                        <span className="ml-2">
-                                            {showImages
-                                                ? "Ukryj bibliotekę"
-                                                : "Wybierz z biblioteki"}
+                                <label className="block text-sm font-medium text-ink">
+                                    Opis *
+                                    <textarea
+                                        value={form.description}
+                                        onChange={(event) =>
+                                            setForm((value) => ({
+                                                ...value,
+                                                description: event.target.value,
+                                            }))
+                                        }
+                                        className={`${inputClass} min-h-28 resize-y`}
+                                        required
+                                    />
+                                </label>
+                                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-canvas p-4">
+                                    <input
+                                        type="checkbox"
+                                        checked={form.isVisible}
+                                        onChange={(event) =>
+                                            setForm((value) => ({
+                                                ...value,
+                                                isVisible: event.target.checked,
+                                            }))
+                                        }
+                                        className="mt-0.5 h-4 w-4 rounded border-line-strong text-brand-text focus:ring-brand-focus"
+                                    />
+                                    <span>
+                                        <span className="block text-sm font-medium text-ink">
+                                            Widoczny na stronie publicznej
                                         </span>
-                                    </>
-                                }
-                                onClick={() => setShowImages((visible) => !visible)}
-                                className="bg-ink hover:bg-ink-strong focus:ring-ink-muted"
+                                        <span className="mt-1 block text-xs leading-5 text-ink-muted">
+                                            Wyłącz, aby ukryć koalicjanta bez usuwania danych.
+                                        </span>
+                                    </span>
+                                </label>
+                            </div>
+                            <div className="grid min-h-48 place-items-center overflow-hidden rounded-2xl border border-line bg-canvas">
+                                {form.profilePicture ? (
+                                    <img
+                                        src={resolveApiAssetUrl(form.profilePicture)}
+                                        alt="Podgląd zdjęcia"
+                                        className="h-48 w-full object-cover"
+                                    />
+                                ) : (
+                                    <span className="px-4 text-center text-sm text-ink-subtle">
+                                        Podgląd zdjęcia
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                        {showImages && (
+                            <div className="rounded-2xl border border-line bg-canvas p-4">
+                                <ImagePicker navigate={navigate} onSelect={chooseImage} />
+                            </div>
+                        )}
+                        <div className="flex justify-end gap-3 border-t border-line-subtle pt-4">
+                            <button
+                                type="button"
+                                onClick={closeModal}
+                                disabled={saving}
+                                className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink hover:bg-surface-muted disabled:opacity-50"
+                            >
+                                Anuluj
+                            </button>
+                            <Button
+                                type="submit"
+                                text={saving ? "Zapisywanie…" : "Zapisz"}
+                                disabled={saving}
                             />
-                            <label className="block text-sm font-medium text-ink">
-                                Opis
-                                <textarea
-                                    value={form.description}
-                                    onChange={(event) =>
-                                        setForm((value) => ({
-                                            ...value,
-                                            description: event.target.value,
-                                        }))
-                                    }
-                                    className={`${inputClass} min-h-28 resize-y`}
-                                />
-                            </label>
-                            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-canvas p-4">
-                                <input
-                                    type="checkbox"
-                                    checked={form.isVisible}
-                                    onChange={(event) =>
-                                        setForm((value) => ({
-                                            ...value,
-                                            isVisible: event.target.checked,
-                                        }))
-                                    }
-                                    className="mt-0.5 h-4 w-4 rounded border-line-strong text-brand-text focus:ring-brand-focus"
-                                />
-                                <span>
-                                    <span className="block text-sm font-medium text-ink">
-                                        Widoczny na stronie publicznej
-                                    </span>
-                                    <span className="mt-1 block text-xs leading-5 text-ink-muted">
-                                        Wyłącz, aby ukryć koalicjanta bez usuwania danych.
-                                    </span>
-                                </span>
-                            </label>
                         </div>
-                        <div className="grid min-h-48 place-items-center overflow-hidden rounded-2xl border border-line bg-canvas">
-                            {form.profilePicture ? (
-                                <img
-                                    src={resolveApiAssetUrl(form.profilePicture)}
-                                    alt="Podgląd zdjęcia"
-                                    className="h-48 w-full object-cover"
-                                />
-                            ) : (
-                                <span className="px-4 text-center text-sm text-ink-subtle">
-                                    Podgląd zdjęcia
-                                </span>
-                            )}
-                        </div>
-                    </div>
-                    {showImages && (
-                        <div className="rounded-2xl border border-line bg-canvas p-4">
-                            <ImagePicker navigate={navigate} onSelect={chooseImage} />
-                        </div>
-                    )}
-                    <div className="flex justify-end gap-3 border-t border-line-subtle pt-4">
-                        <button
-                            type="button"
-                            onClick={closeModal}
-                            disabled={saving}
-                            className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink hover:bg-surface-muted disabled:opacity-50"
-                        >
-                            Anuluj
-                        </button>
-                        <Button
-                            type="submit"
-                            text={saving ? "Zapisywanie…" : "Zapisz"}
-                            disabled={saving}
-                        />
-                    </div>
+                    </fieldset>
                 </form>
+            </Modal>
+            <Modal isOpen={deleting !== null} onClose={closeModal} title="Usuń koalicjanta">
+                <p>
+                    Czy usunąć profil „{deleting?.name}”? Konto użytkownika oraz zdjęcie w
+                    bibliotece pozostaną bez zmian.
+                </p>
+                <div className="mt-5 flex justify-end gap-3">
+                    <Button text="Anuluj" onClick={closeModal} disabled={saving} />
+                    <Button
+                        text={saving ? "Usuwanie…" : "Usuń profil"}
+                        icon={<FaTrash />}
+                        onClick={() => void remove()}
+                        disabled={saving}
+                    />
+                </div>
             </Modal>
         </>
     );

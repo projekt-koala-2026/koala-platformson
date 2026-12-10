@@ -85,7 +85,10 @@ const FooterLogoStrip = ({ title, children }: { title: string; children: ReactNo
                 tabIndex={0}
                 className="app-footer-logos min-w-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-focus"
             >
-                <div ref={contentRef} className="flex w-max min-w-full items-center gap-3">
+                <div
+                    ref={contentRef}
+                    className="flex w-max min-w-full items-center justify-center gap-3"
+                >
                     {children}
                 </div>
             </div>

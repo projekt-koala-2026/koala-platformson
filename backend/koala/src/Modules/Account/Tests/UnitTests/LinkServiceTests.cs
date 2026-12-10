@@ -23,9 +23,6 @@ namespace koala.src.Modules.Account.Tests.UnitTests
                     It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
                 .Returns(Task.CompletedTask);
             var cms = new Mock<ICmsModule>();
-            cms.Setup(module => module.Internal_CreateKoalicjantIfNotExistsAsync(
-                    It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
-                .Returns(Task.CompletedTask);
             return (new LinkService(db, email.Object, cms.Object), db, email);
         }
 
@@ -294,6 +291,24 @@ namespace koala.src.Modules.Account.Tests.UnitTests
             Assert.True(user!.Verified);
             Assert.False(user.DeclaredAtLeast13);
             Assert.True(user.DeclaredAtLeast18);
+        }
+
+        [Fact]
+        public async Task ConsumeRegistrationLink_PersistsUnicodePersonNamesWithNamePunctuation()
+        {
+            var (service, db, _) = await Setup();
+            var link = ActiveLink(TestDataSeeder.ID_USER_14, LinkTypes.TYPE_REGISTRATION);
+            await db.Links.AddAsync(link);
+            await db.SaveChangesAsync();
+            var request = new LinkConsumeRegisterRequestDto(
+                "Zoë-Marie", "D’Arcy", "StrongPass1!", true, true, true, false);
+
+            await service.ConsumeRegisterLinkAsync(link.Token, request);
+
+            var user = await db.Users.FindAsync(TestDataSeeder.ID_USER_14);
+            Assert.Equal("Zoë-Marie", user!.NameFirst);
+            Assert.Equal("D’Arcy", user.NameLast);
+            Assert.True(user.Verified);
         }
 
         [Fact]

@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using System;
 using System.Security.Cryptography;
 using System.Text;
+using System.Data;
 
 namespace koala.src.Modules.Account.Services
 {
@@ -27,6 +28,7 @@ namespace koala.src.Modules.Account.Services
         public Task<TeamDto> GetTeamAsync(ClaimsPrincipal? claimsPrincipal, Guid teamId);
         public Task<(List<TeamDto>, ApiPagination)> GetTeamsAsync(ClaimsPrincipal? claimsPrincipal, PageQueryDto pageQueryDto, TeamQueryDto teamQueryDto, TeamMemberQueryDto teamMemberQueryDto);
         public Task<(List<AdminTeamDto>, ApiPagination)> AdminGetTeamNamesAsync(ClaimsPrincipal? claimsPrincipal, PageQueryDto pageQueryDto, AdminTeamQueryDto teamQueryDto);
+        public Task<TeamStateDto> UpdateTeamState(ClaimsPrincipal? claimsPrincipal, Guid team_id, TeamStateUpdateDto teamStateUpdateDto);
     }
     public class TeamService : ITeamService
     {
@@ -196,15 +198,17 @@ namespace koala.src.Modules.Account.Services
                 throw new KoalaException(KoalaErrorCodes.UserNotPartOfThisTeam, "User is not a captain of this team");
             }
 
-            var teamMembers = await _db.TeamMembers.Include(tm=> tm.Rodo).Where(tm => tm.TeamId == captain.CaptainTeam.Id).ToListAsync();
+            var teamMembers = await _db.TeamMembers.Include(tm => tm.Rodo).Where(tm => tm.TeamId == captain.CaptainTeam.Id).ToListAsync();
 
-            foreach(var tm in teamMembers)
+            foreach (var tm in teamMembers)
             {
-                if(tm.RodoId != null && tm.Rodo!=null)
+                if (tm.RodoId != null && tm.Rodo != null)
                 {
-                    try{
+                    try
+                    {
                         await _rodoService.INTERNAL_DeleteRodoPhysicalFile(tm.TeamId, tm.Id);
-                    }catch{}
+                    }
+                    catch { }
                     _db.Rodos.Remove(tm.Rodo);
                 }
             }
@@ -257,15 +261,17 @@ namespace koala.src.Modules.Account.Services
                 throw new KoalaException(KoalaErrorCodes.UserNotPartOfThisTeam, "User is not a captain of this team");
             }
 
-            var teamMembers = await _db.TeamMembers.Include(tm=> tm.Rodo).Where(tm => tm.TeamId == teamId).ToListAsync();
+            var teamMembers = await _db.TeamMembers.Include(tm => tm.Rodo).Where(tm => tm.TeamId == teamId).ToListAsync();
 
-            foreach(var tm in teamMembers)
+            foreach (var tm in teamMembers)
             {
-                if(tm.RodoId != null && tm.Rodo!=null)
+                if (tm.RodoId != null && tm.Rodo != null)
                 {
-                    try{
+                    try
+                    {
                         await _rodoService.INTERNAL_DeleteRodoPhysicalFile(tm.TeamId, tm.Id);
-                    }catch{}
+                    }
+                    catch { }
                     _db.Rodos.Remove(tm.Rodo);
                 }
             }
@@ -566,11 +572,13 @@ namespace koala.src.Modules.Account.Services
             }
 
 
-            if (teamMemberToDelete.RodoId != null && teamMemberToDelete.Rodo!=null)
+            if (teamMemberToDelete.RodoId != null && teamMemberToDelete.Rodo != null)
             {
-                try{
+                try
+                {
                     await _rodoService.INTERNAL_DeleteRodoPhysicalFile(teamMemberToDelete.TeamId, teamMemberToDelete.Id);
-                }catch{}
+                }
+                catch { }
                 _db.Rodos.Remove(teamMemberToDelete.Rodo);
             }
 
@@ -1124,7 +1132,6 @@ namespace koala.src.Modules.Account.Services
                 throw new KoalaException(KoalaErrorCodes.Unauthenticated, "User is not logged in.");
             }
             bool isOrganizationRodoModerator = ClaimsHelper.IsRoleOrganizationRodoModerator(claimsPrincipal);
-            Guid userId = ClaimsHelper.GetUserGuid(claimsPrincipal);
 
             if (!isOrganizationRodoModerator)
             {
@@ -1244,7 +1251,6 @@ namespace koala.src.Modules.Account.Services
                 throw new KoalaException(KoalaErrorCodes.Unauthenticated, "User is not logged in.");
             }
             bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
-            Guid userId = ClaimsHelper.GetUserGuid(claimsPrincipal);
 
             if (!isOrganizationAdmin)
             {
@@ -1275,10 +1281,52 @@ namespace koala.src.Modules.Account.Services
             .OrderBy(t => t.Name)
             .Skip(pageQueryDto.PageSize * pageQueryDto.PageNumber)
             .Take(pageQueryDto.PageSize)
-            .Select(t => new AdminTeamDto(t.Id, t.EditionId, t.SchoolId, t.Name, t.Tier, t.NameAccepted, t.CreatedAt, t.UpdatedAt, t.Version))
+            .Select(t => new AdminTeamDto(t.Id, t.EditionId, t.SchoolId, t.Name, t.Tier, !t.NameAccepted, t.CreatedAt, t.UpdatedAt, t.Version))
             .ToListAsync();
 
             return (teams, new ApiPagination(pageQueryDto.PageNumber, pageQueryDto.PageSize, teamCount));
+        }
+
+        public async Task<TeamStateDto> UpdateTeamState(ClaimsPrincipal? claimsPrincipal, Guid team_id, TeamStateUpdateDto teamStateUpdateDto)
+        {
+            bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
+
+            if (!isAuthenticated)
+            {
+                throw new KoalaException(KoalaErrorCodes.Unauthenticated, "User is not logged in.");
+            }
+            bool isOrganizationRodoModerator = ClaimsHelper.IsRoleOrganizationRodoModerator(claimsPrincipal);
+            bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
+
+            if (!isOrganizationRodoModerator && !isOrganizationAdmin)
+            {
+                throw new KoalaException(KoalaErrorCodes.Forbidden, "Only an organization RODO moderator or ADMIN can update team state");
+            }
+
+            var team = await _db.Teams.FirstOrDefaultAsync(t => t.Id == team_id);
+            if (team == null)
+            {
+                throw new KoalaException(KoalaErrorCodes.TeamNotFound, "Team does not exist");
+            }
+
+            team.NameAccepted = !teamStateUpdateDto.IsCensored;
+            team.Version++;
+
+            try
+            {
+                await _db.SaveChangesAsync();
+            }
+            catch (DBConcurrencyException)
+            {
+                throw new KoalaException(KoalaErrorCodes.Conflict, "This resource was updated refresh your data then try agein");
+            }
+
+            return new TeamStateDto
+            (
+                team.Id,
+                team.Name,
+                !team.NameAccepted
+            );
         }
 
     }

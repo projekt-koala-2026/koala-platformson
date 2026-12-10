@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import KoalaIllustration from "../../components/KoalaIllustration";
+import MarkdownPdfButton from "../../components/MarkdownPdfButton";
 import MarkdownRenderer from "../../components/MarkdownRenderer";
 import PublicFooter from "../../components/PublicFooter";
 import PublicHeader from "../../components/PublicHeader";
@@ -45,10 +46,17 @@ const RuleScreen = () => {
                             Dokumentacja konkursu
                         </p>
                         <h1 className="mt-2 text-3xl font-bold text-ink-heading">Regulamin</h1>
-                        <p className="mt-3 max-w-2xl text-ink-secondary">
-                            Zasady uczestnictwa, przebieg konkursu i sposób oceniania drużyn.
-                        </p>
-                        <RecordDates updatedAt={updatedAt} className="mb-5" dateOnly />
+                        <RecordDates
+                            updatedAt={updatedAt}
+                            className="mt-4"
+                            dateOnly
+                            variant="badge"
+                        />
+                        {!loading && !hasError && rules.trim() && (
+                            <div className="mt-4">
+                                <MarkdownPdfButton markdown={rules} updatedAt={updatedAt} />
+                            </div>
+                        )}
                     </div>
                     <KoalaIllustration
                         src={`${import.meta.env.BASE_URL}images/koala/koala_mis2a.png`}

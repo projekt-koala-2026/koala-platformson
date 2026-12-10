@@ -1,0 +1,42 @@
+import { screen, within } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import RankingResults from "../../../src/components/RankingResults";
+import type { ApiRankingData } from "../../../src/types/models";
+import { renderWithRouter } from "../../helpers/renderWithRouter";
+
+const mockRows = (count: number): ApiRankingData[] =>
+    Array.from({ length: count }, (_, index) => ({
+        id: `row-${index}`,
+        rankingId: "ranking-1",
+        teamName: `Mock team ${String(index + 1).padStart(3, "0")} ${"very-long-team-name-".repeat(3)}`,
+        pointsAchived: count - index,
+        pointsMax: 500,
+        hasQualifiedToNextEtap: index < 3,
+        createdAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
+        version: 1,
+    }));
+
+it("keeps wide ranking columns scrollable and wraps long mocked team names", () => {
+    renderWithRouter(<RankingResults rows={mockRows(20)} total={90} page={2} onPage={vi.fn()} />);
+
+    const table = screen.getByRole("table");
+    expect(table.parentElement).toHaveClass("overflow-x-auto");
+    const team = within(table).getByText(/Mock team 001/);
+    expect(team).toHaveClass("break-words");
+    expect(within(table).getByText("41")).toBeInTheDocument();
+    expect(screen.getByText(/Strona 3 z 5/)).toBeInTheDocument();
+});
+
+it("supports paging and disabled states with a large mocked result set", async () => {
+    const onPage = vi.fn();
+    const { user } = renderWithRouter(
+        <RankingResults rows={mockRows(20)} total={500} page={4} onPage={onPage} disabled />
+    );
+
+    expect(screen.getByRole("button", { name: "Poprzednia" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Następna" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Następna" }));
+    expect(onPage).not.toHaveBeenCalled();
+    expect(screen.getByRole("table").querySelectorAll("tbody tr")).toHaveLength(20);
+});
