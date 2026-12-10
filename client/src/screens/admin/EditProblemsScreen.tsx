@@ -128,7 +128,10 @@ const EditProblemsScreen = () => {
     const addEntry = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         const subpoint = titleInputValue.trim();
-        if (containsEmoji(subpoint)) { setFeedback({ tone: "error", message: EMOJI_NAME_ERROR }); return; }
+        if (containsEmoji(subpoint)) {
+            setFeedback({ tone: "error", message: EMOJI_NAME_ERROR });
+            return;
+        }
         if (!selectedEditionId) {
             notifyFeedback({ tone: "error", message: "Wybierz edycję konkursu." });
             return;

@@ -1,4 +1,5 @@
-const emojiPattern = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u{1F1E6}-\u{1F1FF}\u{20E3}]/u;
+const emojiPattern =
+    /[\p{Extended_Pictographic}\p{Regional_Indicator}\u{1F1E6}-\u{1F1FF}\u{20E3}]/u;
 
 export const containsEmoji = (value: string): boolean => emojiPattern.test(value);
 

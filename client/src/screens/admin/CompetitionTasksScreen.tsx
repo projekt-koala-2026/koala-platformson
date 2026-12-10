@@ -221,8 +221,11 @@ export default function CompetitionTasksScreen() {
     const submit = async (event: FormEvent) => {
         event.preventDefault();
         if (busy || !mode || !seriesId || confirmSingle) return;
-        if (mode.type !== "delete-task" && mode.type !== "delete-part" &&
-            (containsEmoji(name) || parts.some((part) => containsEmoji(part.name)))) {
+        if (
+            mode.type !== "delete-task" &&
+            mode.type !== "delete-part" &&
+            (containsEmoji(name) || parts.some((part) => containsEmoji(part.name)))
+        ) {
             setError(EMOJI_NAME_ERROR);
             return;
         }

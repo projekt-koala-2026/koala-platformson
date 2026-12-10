@@ -68,7 +68,10 @@ const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
         const id = getStoredUserId();
         const first = nameFirst.trim();
         const last = nameLast.trim();
-        if (containsEmoji(first) || containsEmoji(last)) { setError(EMOJI_NAME_ERROR); return; }
+        if (containsEmoji(first) || containsEmoji(last)) {
+            setError(EMOJI_NAME_ERROR);
+            return;
+        }
         if (!isValidPersonName(first) || !isValidPersonName(last)) {
             setError("Imię i nazwisko mogą zawierać tylko litery, spacje i łączniki.");
             return;

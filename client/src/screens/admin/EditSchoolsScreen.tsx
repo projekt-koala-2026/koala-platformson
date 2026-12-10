@@ -241,8 +241,16 @@ const isValidSchool = (form: SchoolForm) => {
 };
 
 const schoolHasEmoji = (form: SchoolForm) =>
-    [form.name, form.nameShort, form.state, form.city, form.type, form.road, form.building, form.email]
-        .some(containsEmoji);
+    [
+        form.name,
+        form.nameShort,
+        form.state,
+        form.city,
+        form.type,
+        form.road,
+        form.building,
+        form.email,
+    ].some(containsEmoji);
 
 const AdminSchoolsScreen = () => {
     const navigate = useNavigate();
