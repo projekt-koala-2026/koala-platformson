@@ -1,5 +1,5 @@
 import type { FormEvent } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { FaFileImport, FaPlus, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
@@ -253,6 +253,12 @@ const schoolHasEmoji = (form: SchoolForm) =>
     ].some(containsEmoji);
 
 const AdminSchoolsScreen = () => {
+    const editFormId = useId();
+
+    const importFormId = useId();
+
+    const createFormId = useId();
+
     const navigate = useNavigate();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [schools, setSchools] = useState<School[]>([]);
@@ -601,11 +607,12 @@ const AdminSchoolsScreen = () => {
                             </p>
                         </div>
                         <Button
+                            variant="danger"
                             text={action === "delete-all" ? "Usuwanie…" : "Wyczyść całą bazę"}
                             icon={<FaTrash />}
                             onClick={() => void handleDeleteAll()}
                             disabled={isBusy || schools.length === 0}
-                            className="mt-4 bg-danger hover:bg-danger-hover active:bg-danger-active focus-visible:ring-danger-focus sm:mt-0 sm:shrink-0"
+                            className="mt-4 sm:mt-0 sm:shrink-0"
                         />
                     </div>
                 </section>
@@ -616,26 +623,27 @@ const AdminSchoolsScreen = () => {
                 onClose={closeCreateModal}
                 title="Dodaj szkołę"
                 maxWidth="lg"
-            >
-                {modalError}
-                <form onSubmit={handleCreateSchool}>
-                    <SchoolFields value={newSchool} disabled={isBusy} onChange={updateNewSchool} />
-                    <div className="mt-6 flex flex-wrap justify-end gap-3">
-                        <button
-                            type="button"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
                             onClick={closeCreateModal}
                             disabled={isBusy}
-                            className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink-secondary transition hover:bg-surface-muted disabled:opacity-50"
-                        >
-                            Anuluj
-                        </button>
+                        />
                         <Button
                             type="submit"
+                            form={createFormId}
                             text={action === "create" ? "Dodawanie…" : "Dodaj szkołę"}
                             icon={<FaPlus />}
                             disabled={isBusy}
                         />
                     </div>
+                }
+            >
+                {modalError}
+                <form id={createFormId} onSubmit={handleCreateSchool}>
+                    <SchoolFields value={newSchool} disabled={isBusy} onChange={updateNewSchool} />
                 </form>
             </Modal>
 
@@ -644,9 +652,26 @@ const AdminSchoolsScreen = () => {
                 onClose={closeImportModal}
                 title="Importuj szkoły z CSV"
                 maxWidth="md"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            onClick={closeImportModal}
+                            disabled={isBusy}
+                        />
+                        <Button
+                            type="submit"
+                            form={importFormId}
+                            text={action === "import" ? "Importowanie…" : "Importuj"}
+                            icon={<FaFileImport />}
+                            disabled={isBusy || !csvFile}
+                        />
+                    </div>
+                }
             >
                 {modalError}
-                <form onSubmit={handleImportCsv}>
+                <form id={importFormId} onSubmit={handleImportCsv}>
                     <p className="text-sm leading-6 text-ink-secondary">
                         Wybierz aktualny wykaz szkół w formacie CSV obsługiwanym przez serwer.
                     </p>
@@ -658,22 +683,6 @@ const AdminSchoolsScreen = () => {
                         onChange={(event) => setCsvFile(event.target.files?.[0] ?? null)}
                         className="mt-5 w-full min-w-0 rounded-xl border border-line bg-surface text-sm text-ink-secondary file:mr-4 file:border-0 file:bg-brand-soft file:px-4 file:py-3 file:font-medium file:text-brand-text-strong hover:file:bg-brand-muted disabled:opacity-50"
                     />
-                    <div className="mt-6 flex flex-wrap justify-end gap-3">
-                        <button
-                            type="button"
-                            onClick={closeImportModal}
-                            disabled={isBusy}
-                            className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink-secondary transition hover:bg-surface-muted disabled:opacity-50"
-                        >
-                            Anuluj
-                        </button>
-                        <Button
-                            type="submit"
-                            text={action === "import" ? "Importowanie…" : "Importuj"}
-                            icon={<FaFileImport />}
-                            disabled={isBusy || !csvFile}
-                        />
-                    </div>
                 </form>
             </Modal>
 
@@ -682,10 +691,35 @@ const AdminSchoolsScreen = () => {
                 onClose={closeEditModal}
                 title="Edytuj szkołę"
                 maxWidth="lg"
+                footer={
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <Button
+                            variant="danger"
+                            text={action === "delete-one" ? "Usuwanie…" : "Usuń szkołę"}
+                            icon={<FaTrash />}
+                            onClick={() => void handleDeleteSingle()}
+                            disabled={isBusy}
+                        />
+                        <div className="flex flex-wrap gap-3">
+                            <Button
+                                variant="secondary"
+                                text="Anuluj"
+                                onClick={closeEditModal}
+                                disabled={isBusy}
+                            />
+                            <Button
+                                type="submit"
+                                form={editFormId}
+                                text={action === "update" ? "Zapisywanie…" : "Zapisz zmiany"}
+                                disabled={isBusy}
+                            />
+                        </div>
+                    </div>
+                }
             >
                 {modalError}
                 {selectedSchool && (
-                    <form onSubmit={handleUpdateSchool}>
+                    <form id={editFormId} onSubmit={handleUpdateSchool}>
                         <RecordDates
                             createdAt={selectedSchool.createdAt}
                             updatedAt={selectedSchool.updatedAt}
@@ -696,30 +730,6 @@ const AdminSchoolsScreen = () => {
                             disabled={isBusy}
                             onChange={updateEditedSchool}
                         />
-                        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-                            <Button
-                                text={action === "delete-one" ? "Usuwanie…" : "Usuń szkołę"}
-                                icon={<FaTrash />}
-                                onClick={() => void handleDeleteSingle()}
-                                disabled={isBusy}
-                                className="bg-danger hover:bg-danger-hover active:bg-danger-active focus-visible:ring-danger-focus"
-                            />
-                            <div className="flex flex-wrap gap-3">
-                                <button
-                                    type="button"
-                                    onClick={closeEditModal}
-                                    disabled={isBusy}
-                                    className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink-secondary transition hover:bg-surface-muted disabled:opacity-50"
-                                >
-                                    Anuluj
-                                </button>
-                                <Button
-                                    type="submit"
-                                    text={action === "update" ? "Zapisywanie…" : "Zapisz zmiany"}
-                                    disabled={isBusy}
-                                />
-                            </div>
-                        </div>
                     </form>
                 )}
             </Modal>

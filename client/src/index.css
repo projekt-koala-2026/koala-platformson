@@ -206,6 +206,50 @@
     background-color: rgb(var(--color-koala-background));
 }
 
+@keyframes notification-fade-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+@keyframes notification-fade-out {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: 0;
+    }
+}
+.notification-fade-in {
+    animation: notification-fade-in 150ms ease-out;
+}
+.notification-fade-out {
+    animation: notification-fade-out 150ms ease-in forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+    .notification-fade-in,
+    .notification-fade-out {
+        animation: none;
+    }
+}
+
+/* A separate, contrasting keyboard outline stays visible on filled controls too. */
+:root
+    :is(
+        button,
+        a[href],
+        summary,
+        [role="button"],
+        [role="tab"],
+        [role="combobox"],
+        [tabindex]:not([tabindex="-1"])
+    ):focus-visible:not(:disabled) {
+    outline: 3px solid rgb(var(--color-ink-heading));
+    outline-offset: 3px;
+}
+
 @layer base {
     * {
         scrollbar-color: rgb(var(--color-scrollbar-thumb)) transparent;
@@ -394,6 +438,15 @@
 :root .EasyMDEContainer .CodeMirror-placeholder,
 :root .EasyMDEContainer .editor-statusbar {
     @apply text-ink-muted;
+}
+:root .EasyMDEContainer .editor-statusbar .lines::before {
+    content: "Wiersze: ";
+}
+:root .EasyMDEContainer .editor-statusbar .words::before {
+    content: "Słowa: ";
+}
+:root .EasyMDEContainer .editor-statusbar .cursor::before {
+    content: "Pozycja: ";
 }
 :root .EasyMDEContainer .cm-s-easymde .cm-header,
 :root .EasyMDEContainer .cm-s-easymde .cm-link,

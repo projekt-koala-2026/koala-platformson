@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { FaEye, FaEyeSlash, FaPlus, FaRedo } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
@@ -25,6 +25,8 @@ const inputClass =
     "mt-1.5 w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink-heading outline-none focus:border-brand-focus focus:ring-2 focus:ring-brand-muted";
 
 export default function RankingsScreen() {
+    const modalFormId = useId();
+
     const notifyError = useFeedbackNotifier<string>("error");
     const browser = useRankingBrowser();
     const navigate = useNavigate();
@@ -314,8 +316,38 @@ export default function RankingsScreen() {
                 }}
                 title={mode ? titles[mode] : "Ranking"}
                 maxWidth="lg"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            disabled={busy}
+                            onClick={() => {
+                                setMode(null);
+                                browser.setError("");
+                            }}
+                        />
+                        <Button
+                            variant={mode === "delete" ? "danger" : "primary"}
+                            text={
+                                busy
+                                    ? "Zapisywanie…"
+                                    : mode === "delete"
+                                      ? "Usuń wynik"
+                                      : "Potwierdź"
+                            }
+                            type="submit"
+                            form={modalFormId}
+                            disabled={
+                                busy ||
+                                ((mode === "generate-series" || mode === "generate-total") &&
+                                    !confirmed)
+                            }
+                        />
+                    </div>
+                }
             >
-                <form onSubmit={submit} className="space-y-4">
+                <form id={modalFormId} onSubmit={submit} className="space-y-4">
                     {browser.error && (
                         <p role="alert" className="app-status-danger rounded-xl border p-3">
                             {browser.error}
@@ -426,30 +458,6 @@ export default function RankingsScreen() {
                                     : "Przed publikacją sprawdź wyniki obu kategorii."}
                             </p>
                         )}
-                        <div className="flex flex-wrap justify-end gap-3">
-                            <Button
-                                text="Anuluj"
-                                onClick={() => {
-                                    setMode(null);
-                                    browser.setError("");
-                                }}
-                            />
-                            <Button
-                                text={
-                                    busy
-                                        ? "Zapisywanie…"
-                                        : mode === "delete"
-                                          ? "Usuń wynik"
-                                          : "Potwierdź"
-                                }
-                                type="submit"
-                                disabled={
-                                    busy ||
-                                    ((mode === "generate-series" || mode === "generate-total") &&
-                                        !confirmed)
-                                }
-                            />
-                        </div>
                     </fieldset>
                 </form>
             </Modal>

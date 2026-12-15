@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useFeedbackNotifier, useFeedbackState } from "../hooks/useFeedbackState";
 import type { User } from "../types/models";
@@ -15,6 +15,8 @@ interface ChangeNameModalProps {
 }
 
 const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
+    const modalFormId = useId();
+
     const navigate = useNavigate();
     const notifySuccess = useFeedbackNotifier<string>("success");
     const [sending, setSending] = useState(false);
@@ -109,8 +111,25 @@ const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
     };
 
     return (
-        <Modal isOpen={isOpen} onClose={close} title="Zmień imię i nazwisko" maxWidth="md">
+        <Modal
+            isOpen={isOpen}
+            onClose={close}
+            title="Zmień imię i nazwisko"
+            maxWidth="md"
+            footer={
+                <div className="flex flex-wrap items-center justify-end gap-3">
+                    <Button variant="secondary" text="Anuluj" disabled={sending} onClick={close} />
+                    <Button
+                        text={sending ? "Zapisywanie…" : "Zapisz zmiany"}
+                        type="submit"
+                        form={modalFormId}
+                        disabled={loading || sending || version === null}
+                    />
+                </div>
+            }
+        >
             <form
+                id={modalFormId}
                 className="space-y-5"
                 onSubmit={(event) => {
                     event.preventDefault();
@@ -147,21 +166,6 @@ const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
                             className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-ink outline-none focus:border-brand-focus focus:ring-2 focus:ring-brand-focus/20 disabled:opacity-60"
                         />
                     </label>
-                </div>
-                <div className="flex justify-end gap-3">
-                    <button
-                        type="button"
-                        disabled={sending}
-                        onClick={close}
-                        className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink hover:bg-surface-muted disabled:opacity-50"
-                    >
-                        Anuluj
-                    </button>
-                    <Button
-                        text={sending ? "Zapisywanie…" : "Zapisz zmiany"}
-                        type="submit"
-                        disabled={loading || sending || version === null}
-                    />
                 </div>
             </form>
         </Modal>

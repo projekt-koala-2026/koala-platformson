@@ -1,5 +1,5 @@
 import type { FormEvent } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { FaEdit, FaExternalLinkAlt, FaPlus, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
@@ -43,6 +43,8 @@ const isHttpUrl = (value: string) => {
 };
 
 const EditSponsorInfo = () => {
+    const modalFormId = useId();
+
     const navigate = useNavigate();
     const [sponsors, setSponsors] = useState<Sponsor[]>([]);
     const [versions, setVersions] = useState<Record<string, number>>({});
@@ -302,15 +304,6 @@ const EditSponsorInfo = () => {
                                             updatedAt={sponsor.updatedAt}
                                             className="mt-2"
                                         />
-                                        <a
-                                            href={sponsor.websiteUrl}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="mt-1 inline-flex max-w-full items-center gap-1 truncate text-sm font-medium text-brand-text hover:underline"
-                                        >
-                                            <span className="truncate">{sponsor.websiteUrl}</span>
-                                            <FaExternalLinkAlt className="shrink-0 text-xs" />
-                                        </a>
                                         {sponsor.websiteUrl && (
                                             <a
                                                 href={sponsor.websiteUrl}
@@ -341,6 +334,7 @@ const EditSponsorInfo = () => {
                                         className="px-3"
                                     />
                                     <Button
+                                        variant="danger"
                                         text={
                                             <>
                                                 <FaTrash />
@@ -349,7 +343,7 @@ const EditSponsorInfo = () => {
                                         }
                                         onClick={() => void remove(sponsor)}
                                         disabled={pendingId === sponsor.id}
-                                        className="bg-danger px-3 hover:bg-danger-hover focus:ring-danger-emphasis"
+                                        className="px-3"
                                     />
                                 </div>
                             </article>
@@ -362,8 +356,24 @@ const EditSponsorInfo = () => {
                 onClose={closeModal}
                 title={modal === "create" ? "Dodaj sponsora" : "Edytuj sponsora"}
                 maxWidth="lg"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            onClick={closeModal}
+                            disabled={saving}
+                        />
+                        <Button
+                            type="submit"
+                            form={modalFormId}
+                            text={saving ? "Zapisywanie…" : "Zapisz"}
+                            disabled={saving}
+                        />
+                    </div>
+                }
             >
-                <form onSubmit={submit} className="space-y-4">
+                <form id={modalFormId} onSubmit={submit} className="space-y-4">
                     {feedback?.tone === "error" && (
                         <p role="alert" className="app-status-danger rounded-xl border p-3 text-sm">
                             {feedback.message}
@@ -467,21 +477,6 @@ const EditSponsorInfo = () => {
                             </span>
                         </span>
                     </label>
-                    <div className="flex justify-end gap-3 pt-2">
-                        <button
-                            type="button"
-                            onClick={closeModal}
-                            disabled={saving}
-                            className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink hover:bg-surface-muted disabled:opacity-50"
-                        >
-                            Anuluj
-                        </button>
-                        <Button
-                            type="submit"
-                            text={saving ? "Zapisywanie…" : "Zapisz"}
-                            disabled={saving}
-                        />
-                    </div>
                 </form>
             </Modal>
             <Modal

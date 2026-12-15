@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { FaEdit, FaFlagCheckered, FaPlay, FaPlus } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
@@ -35,6 +35,8 @@ const sortEditions = (editions: Edition[]) =>
     );
 
 const EditEditionScreen = () => {
+    const modalFormId = useId();
+
     const navigate = useNavigate();
     const [editions, setEditions] = useState<Edition[]>([]);
     const [loading, setLoading] = useState(true);
@@ -396,7 +398,8 @@ const EditEditionScreen = () => {
                                                     }
                                                     disabled={actionId === edition.id}
                                                     onClick={() => void endEdition(edition)}
-                                                    className="bg-warning px-3 hover:bg-warning-hover focus:ring-warning"
+                                                    variant="warning"
+                                                    className="px-3"
                                                 />
                                             )}
                                         </div>
@@ -413,8 +416,24 @@ const EditEditionScreen = () => {
                 onClose={closeModal}
                 title={editingEdition ? "Edytuj edycję" : "Dodaj nową edycję"}
                 maxWidth="md"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            disabled={saving}
+                            onClick={closeModal}
+                        />
+                        <Button
+                            type="submit"
+                            form={modalFormId}
+                            text={saving ? "Zapisywanie…" : "Zapisz"}
+                            disabled={saving}
+                        />
+                    </div>
+                }
             >
-                <form onSubmit={save} className="space-y-4">
+                <form id={modalFormId} onSubmit={save} className="space-y-4">
                     <p className="text-xs text-ink-secondary">{localTimeHint}</p>
 
                     <label className="block text-sm font-medium text-ink">
@@ -449,21 +468,6 @@ const EditEditionScreen = () => {
                         disabled={saving}
                         required
                     />
-                    <div className="flex justify-end gap-3 pt-2">
-                        <button
-                            type="button"
-                            disabled={saving}
-                            onClick={closeModal}
-                            className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            Anuluj
-                        </button>
-                        <Button
-                            type="submit"
-                            text={saving ? "Zapisywanie…" : "Zapisz"}
-                            disabled={saving}
-                        />
-                    </div>
                 </form>
             </Modal>
         </div>

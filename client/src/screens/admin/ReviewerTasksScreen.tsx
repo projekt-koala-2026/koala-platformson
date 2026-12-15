@@ -370,6 +370,21 @@ export default function ReviewerTasksScreen() {
                 }}
                 title="Ocena odpowiedzi"
                 maxWidth="lg"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            disabled={busy}
+                            onClick={() => setSelected(null)}
+                        />
+                        <Button
+                            text={busy ? "Zapisywanie…" : "Zapisz ocenę"}
+                            disabled={busy || !score}
+                            onClick={() => void save()}
+                        />
+                    </div>
+                }
             >
                 {selected && (
                     <div className="space-y-5">
@@ -447,19 +462,6 @@ export default function ReviewerTasksScreen() {
                                 </label>
                             </div>
                         </fieldset>
-                        <div className="flex justify-end gap-2">
-                            <Button
-                                text="Anuluj"
-                                className="bg-surface-subtle text-ink hover:bg-surface-disabled"
-                                disabled={busy}
-                                onClick={() => setSelected(null)}
-                            />
-                            <Button
-                                text={busy ? "Zapisywanie…" : "Zapisz ocenę"}
-                                disabled={busy || !score}
-                                onClick={() => void save()}
-                            />
-                        </div>
                     </div>
                 )}
             </Modal>

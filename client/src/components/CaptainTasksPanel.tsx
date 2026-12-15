@@ -385,19 +385,25 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                 onClose={() => setPendingSelection(null)}
                 title="Niezapisane odpowiedzi"
                 maxWidth="md"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Wróć do odpowiedzi"
+                            onClick={() => setPendingSelection(null)}
+                        />
+                        <Button
+                            variant="danger"
+                            text="Odrzuć zmiany i przejdź"
+                            onClick={() => pendingSelection && applySelection(pendingSelection)}
+                        />
+                    </div>
+                }
             >
                 <p className="text-ink-secondary">
                     Nie wszystkie zmiany odpowiedzi zostały zapisane. Wróć do formularza i zapisz
                     zmienione pola albo odrzuć zmiany, aby przejść dalej.
                 </p>
-                <div className="mt-6 flex flex-wrap justify-end gap-3">
-                    <Button text="Wróć do odpowiedzi" onClick={() => setPendingSelection(null)} />
-                    <Button
-                        text="Odrzuć zmiany i przejdź"
-                        className="border border-danger-border bg-danger-soft text-danger-text hover:bg-danger-muted"
-                        onClick={() => pendingSelection && applySelection(pendingSelection)}
-                    />
-                </div>
             </Modal>
         </div>
     );

@@ -60,7 +60,29 @@ const ChangePasswordModal = ({ isOpen, onClose }: ChangePasswordModalProps) => {
     };
 
     return (
-        <Modal isOpen={isOpen} onClose={close} title="Zmień hasło" maxWidth="md">
+        <Modal
+            isOpen={isOpen}
+            onClose={close}
+            title="Zmień hasło"
+            maxWidth="md"
+            footer={
+                <div className="flex flex-wrap items-center justify-end gap-3">
+                    <Button
+                        variant="secondary"
+                        text={sent ? "Zamknij" : "Anuluj"}
+                        disabled={sending}
+                        onClick={close}
+                    />
+                    {!sent && (
+                        <Button
+                            text={sending ? "Wysyłanie…" : "Wyślij link"}
+                            onClick={() => void requestReset()}
+                            disabled={sending}
+                        />
+                    )}
+                </div>
+            }
+        >
             <div className="space-y-5">
                 {sent ? (
                     <p className="text-sm leading-6 text-ink-secondary">
@@ -72,23 +94,6 @@ const ChangePasswordModal = ({ isOpen, onClose }: ChangePasswordModalProps) => {
                         wysłany na adres e-mail przypisany do konta.
                     </p>
                 )}
-                <div className="flex justify-end gap-3">
-                    <button
-                        type="button"
-                        disabled={sending}
-                        onClick={close}
-                        className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink hover:bg-surface-muted disabled:opacity-50"
-                    >
-                        {sent ? "Zamknij" : "Anuluj"}
-                    </button>
-                    {!sent && (
-                        <Button
-                            text={sending ? "Wysyłanie…" : "Wyślij link"}
-                            onClick={() => void requestReset()}
-                            disabled={sending}
-                        />
-                    )}
-                </div>
             </div>
         </Modal>
     );

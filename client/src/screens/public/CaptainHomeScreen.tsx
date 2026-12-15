@@ -43,6 +43,8 @@ const inputClass =
 type Feedback = { tone: "success" | "error"; message: string } | null;
 
 const CaptainHomeScreen = () => {
+    const addMembersFormId = useId();
+
     const navigate = useNavigate();
     const createTeamFormId = useId();
     const teamSelectorLabelId = useId();
@@ -792,16 +794,14 @@ const CaptainHomeScreen = () => {
                                             text={saving ? "Zapisywanie…" : "Zapisz nazwę"}
                                             disabled={saving || !teamRegistrationOpen}
                                         />
-                                        <button
-                                            type="button"
-                                            className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink hover:bg-surface-muted"
+                                        <Button
+                                            variant="secondary"
+                                            text="Anuluj"
                                             onClick={() => {
                                                 setTeamName(team.name);
                                                 setEditingName(false);
                                             }}
-                                        >
-                                            Anuluj
-                                        </button>
+                                        />
                                     </div>
                                 </form>
                             ) : (
@@ -1215,11 +1215,12 @@ const CaptainHomeScreen = () => {
                             </ul>
                             {isCaptain && (
                                 <Button
+                                    variant="danger"
                                     text={saving ? "Usuwanie…" : "Usuń drużynę"}
                                     icon={<FaTrash />}
                                     onClick={() => void deleteTeam()}
                                     disabled={saving}
-                                    className="mt-6 bg-danger hover:bg-danger-hover focus:ring-danger-emphasis"
+                                    className="mt-6"
                                 />
                             )}
                         </section>
@@ -1271,14 +1272,12 @@ const CaptainHomeScreen = () => {
                 maxWidth="xl"
                 footer={
                     <div className="flex flex-wrap justify-end gap-3">
-                        <button
-                            type="button"
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
                             onClick={closeCreateTeam}
                             disabled={saving}
-                            className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink hover:bg-surface-muted disabled:opacity-50"
-                        >
-                            Anuluj
-                        </button>
+                        />
                         <Button
                             type="submit"
                             form={createTeamFormId}
@@ -1336,8 +1335,25 @@ const CaptainHomeScreen = () => {
                 onClose={closeAddMember}
                 title="Dodaj członków drużyny"
                 maxWidth="lg"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            onClick={closeAddMember}
+                            disabled={saving}
+                        />
+                        <Button
+                            type="submit"
+                            form={addMembersFormId}
+                            text={saving ? "Dodawanie…" : "Dodaj osoby"}
+                            icon={<FaPlus />}
+                            disabled={saving || !teamRegistrationOpen}
+                        />
+                    </div>
+                }
             >
-                <form onSubmit={addMember} className="space-y-5">
+                <form id={addMembersFormId} onSubmit={addMember} className="space-y-5">
                     <p className="text-sm text-ink-muted">
                         Podaj imię i nazwisko osób, które chcesz dodać do drużyny.
                     </p>
@@ -1386,23 +1402,6 @@ const CaptainHomeScreen = () => {
                             </label>
                         </fieldset>
                     ))}
-
-                    <div className="flex flex-col-reverse gap-3 border-t border-line-subtle pt-5 sm:flex-row sm:justify-end">
-                        <button
-                            type="button"
-                            onClick={closeAddMember}
-                            disabled={saving}
-                            className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink hover:bg-surface-muted disabled:opacity-50"
-                        >
-                            Anuluj
-                        </button>
-                        <Button
-                            type="submit"
-                            text={saving ? "Dodawanie…" : "Dodaj osoby"}
-                            icon={<FaPlus />}
-                            disabled={saving || !teamRegistrationOpen}
-                        />
-                    </div>
                 </form>
             </Modal>
             <PublicFooter />

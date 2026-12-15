@@ -198,7 +198,7 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
                 icon={team.isCensored ? <FaCheck /> : <FaBan />}
                 disabled={pendingTeamId !== null || loading}
                 onClick={() => void changeNameState(team)}
-                className={team.isCensored ? "" : "bg-warning hover:bg-warning-hover"}
+                variant={team.isCensored ? "primary" : "warning"}
             />
         );
 
@@ -430,6 +430,27 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
                 }}
                 title="Szczegóły drużyny"
                 maxWidth="lg"
+                footer={
+                    selected && (
+                        <div className="flex flex-wrap items-center justify-end gap-3">
+                            <Button
+                                variant="secondary"
+                                text="Zamknij"
+                                disabled={pendingTeamId !== null}
+                                onClick={() => setSelected(null)}
+                            />
+                            <Button
+                                text="Przejdź do zgód tej drużyny"
+                                disabled={pendingTeamId !== null}
+                                onClick={() =>
+                                    navigate(
+                                        `/admin/rodos?team=${encodeURIComponent(selected.name)}`
+                                    )
+                                }
+                            />
+                        </div>
+                    )
+                }
             >
                 {selected && (
                     <div className="space-y-5 text-ink-heading">
@@ -488,22 +509,6 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
                                 </p>
                             )}
                         </section>
-                        <div className="flex flex-wrap justify-end gap-3">
-                            <Button
-                                text="Przejdź do zgód tej drużyny"
-                                disabled={pendingTeamId !== null}
-                                onClick={() =>
-                                    navigate(
-                                        `/admin/rodos?team=${encodeURIComponent(selected.name)}`
-                                    )
-                                }
-                            />
-                            <Button
-                                text="Zamknij"
-                                disabled={pendingTeamId !== null}
-                                onClick={() => setSelected(null)}
-                            />
-                        </div>
                     </div>
                 )}
             </Modal>

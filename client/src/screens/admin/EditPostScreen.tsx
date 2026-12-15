@@ -626,11 +626,12 @@ const EditPostScreen = () => {
                                         />
                                         {isAdminUser && (
                                             <Button
+                                                variant="danger"
                                                 text="Usuń"
                                                 icon={<FaTrash />}
                                                 disabled={busy}
                                                 onClick={() => void deletePost(post)}
-                                                className="bg-danger px-3 hover:bg-danger-hover"
+                                                className="px-3"
                                             />
                                         )}
                                     </div>
@@ -727,15 +728,14 @@ const EditPostScreen = () => {
                 maxWidth="xl"
                 footer={
                     <div className="flex flex-wrap justify-end gap-3">
-                        <button
-                            type="button"
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
                             disabled={busy}
                             onClick={closeEditing}
-                            className="rounded-xl px-4 py-2 text-ink-secondary hover:bg-surface-muted disabled:opacity-50"
-                        >
-                            Anuluj
-                        </button>
+                        />
                         <Button
+                            variant="secondary"
                             text={preview ? "Wróć do edytora" : "Podgląd"}
                             icon={<FaEye />}
                             onClick={() => setPreview((value) => !value)}
