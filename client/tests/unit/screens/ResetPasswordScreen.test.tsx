@@ -46,14 +46,17 @@ it("rejects weak and mismatched new passwords without calling the reset endpoint
     await user.type(confirmation, "different");
     await user.click(screen.getByRole("button", { name: "Zapisz nowe hasło" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/co najmniej 8/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Nowe hasło.*wielką literę/);
+    expect(password).toHaveAttribute("aria-invalid", "true");
+    expect(confirmation).toHaveAttribute("aria-invalid", "true");
     await user.clear(password);
     await user.type(password, "StrongPass1!");
     await user.clear(confirmation);
     await user.type(confirmation, "DifferentPass1!");
     await user.click(screen.getByRole("button", { name: "Zapisz nowe hasło" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/nie jest zgodne/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Powtórz nowe hasło.*identyczne/);
+    expect(password).not.toHaveAttribute("aria-invalid");
     expect(request).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Wróć do logowania" })).toBeInTheDocument();
 });

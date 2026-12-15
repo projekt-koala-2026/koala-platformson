@@ -135,14 +135,19 @@ const UsersScreen = () => {
         }
 
         setCreating(true);
-        const { status } = await apiRequestResult<null>(
+        const { status, error } = await apiRequestResult<null>(
             USERS_ENDPOINT,
             { email: normalizedEmail, userRoles: newRoles },
             "POST",
-            navigate
+            navigate,
+            document.getElementById(inviteFormId)
         );
         if (status !== 201) {
-            notifyCreateError("Nie udało się wysłać zaproszenia. Adres może być już zajęty.");
+            notifyCreateError(
+                error?.validationErrors?.length
+                    ? error.message
+                    : "Nie udało się wysłać zaproszenia. Adres może być już zajęty."
+            );
             setCreating(false);
             return;
         }
@@ -205,7 +210,8 @@ const UsersScreen = () => {
             `${USERS_ENDPOINT}/${editingUser.id}/roles`,
             { userRoles: editedRoles, version: editingUser.version },
             "PUT",
-            navigate
+            navigate,
+            document.getElementById(rolesFormId)
         );
         if (!data) {
             notifyEditError(error?.message ?? "Nie udało się zapisać ról użytkownika.");
@@ -407,6 +413,8 @@ const UsersScreen = () => {
                     <label className="block text-sm font-semibold text-ink">
                         E-mail
                         <input
+                            data-field="Email"
+                            maxLength={320}
                             className={inputClass}
                             type="email"
                             autoComplete="email"
@@ -416,7 +424,13 @@ const UsersScreen = () => {
                             required
                         />
                     </label>
-                    <div>
+                    <div
+                        data-field="UserRoles"
+                        data-validation="required"
+                        data-validation-label="Role"
+                        data-validation-value={newRoles.join(",")}
+                        tabIndex={-1}
+                    >
                         <p className="mb-2 text-sm font-semibold text-ink">Role</p>
                         <div className="flex flex-wrap gap-3">
                             {editableRoles.map((role) => (
@@ -472,7 +486,13 @@ const UsersScreen = () => {
                         Konto: <span className="font-semibold text-ink">{editingUser?.email}</span>
                     </p>
 
-                    <div>
+                    <div
+                        data-field="UserRoles"
+                        data-validation="required"
+                        data-validation-label="Role"
+                        data-validation-value={editedRoles.join(",")}
+                        tabIndex={-1}
+                    >
                         <p className="mb-2 text-sm font-semibold text-ink">Role</p>
                         <div className="flex flex-wrap gap-3">
                             {editableRoles.map((role) => (

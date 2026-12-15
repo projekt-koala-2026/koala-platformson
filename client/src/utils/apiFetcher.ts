@@ -2,6 +2,12 @@ import type { NavigateFunction } from "react-router-dom";
 import type { ApiPublicFile, ManagedFile } from "../types/models";
 import { adaptPublicFile } from "./apiAdapters";
 import { apiEndpoints } from "./apiEndpoints";
+import {
+    apiValidationIssues,
+    formatFieldIssues,
+    markFieldError,
+    type ApiValidationError,
+} from "./formValidation";
 
 export const apiUrl =
     (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
@@ -13,16 +19,41 @@ type HttpMethod = "GET" | "POST" | "PUT" | "DELETE" | "HEAD";
 export interface ApiResult<T> {
     data: T | null;
     status: number | null;
-    error?: { code?: string; message: string };
+    error?: { code?: string; message: string; validationErrors?: ApiValidationError[] };
     pagination?: { pageNumber: number; pageSize: number; totalNumber: number };
 }
 
-const parseError = async (response: Response): Promise<ApiResult<never>["error"]> => {
+const parseError = async (
+    response: Response,
+    scope?: ParentNode | null
+): Promise<ApiResult<never>["error"]> => {
     try {
         const body = await response.json();
+        const validationErrors: ApiValidationError[] =
+            body.errors && typeof body.errors === "object"
+                ? Object.entries(body.errors).flatMap(([field, codes]) =>
+                      Array.isArray(codes)
+                          ? [
+                                {
+                                    field,
+                                    codes: codes.filter(
+                                        (code): code is string => typeof code === "string"
+                                    ),
+                                },
+                            ]
+                          : []
+                  )
+                : [];
+        const issues = apiValidationIssues(validationErrors, scope);
+        issues.forEach((issue) => {
+            if (issue.element) markFieldError(issue.element, issue.message);
+        });
         return {
             code: body.errorCode ?? body.error?.code,
-            message: body.detail ?? body.error?.message ?? body.title ?? `HTTP ${response.status}`,
+            message: issues.length
+                ? formatFieldIssues(issues)
+                : (body.detail ?? body.error?.message ?? body.title ?? `HTTP ${response.status}`),
+            ...(validationErrors.length ? { validationErrors } : {}),
         };
     } catch {
         return { message: `HTTP ${response.status}` };
@@ -55,7 +86,8 @@ export const apiRequestResult = async <T = unknown>(
     url: string,
     options: unknown,
     method: HttpMethod,
-    navigate?: NavigateFunction
+    navigate?: NavigateFunction,
+    validationScope?: ParentNode | null
 ): Promise<ApiResult<T>> => {
     try {
         const isMultipart = options instanceof FormData;
@@ -74,7 +106,11 @@ export const apiRequestResult = async <T = unknown>(
 
         if (!response.ok) {
             handleAuthFailure(response, navigate);
-            return { data: null, status: response.status, error: await parseError(response) };
+            return {
+                data: null,
+                status: response.status,
+                error: await parseError(response, validationScope),
+            };
         }
         if (
             method === "GET" &&
@@ -149,46 +185,34 @@ export const uploadFile = async (
     title: string,
     _folder: string,
     navigate?: NavigateFunction,
-    description?: string
+    description?: string,
+    onValidationError?: (message: string) => void,
+    validationScope?: ParentNode | null
 ): Promise<ManagedFile | null> => {
     const formData = new FormData();
     formData.append("File", file);
     formData.append("Name", title);
     if (description?.trim()) formData.append("Description", description.trim());
 
-    try {
-        const response = await fetch(apiUrl + apiEndpoints.publicFiles, {
-            method: "POST",
-            body: formData,
-            credentials: "include",
-        });
-        if (!response.ok) {
-            handleAuthFailure(response, navigate);
-            return null;
-        }
-        return adaptPublicFile(await parseResponse<ApiPublicFile>(response));
-    } catch {
-        return null;
-    }
+    const result = await apiRequestResult<ApiPublicFile>(
+        apiEndpoints.publicFiles,
+        formData,
+        "POST",
+        navigate,
+        validationScope
+    );
+    if (result.error?.validationErrors?.length) onValidationError?.(result.error.message);
+    return result.data ? adaptPublicFile(result.data) : null;
 };
 
 export const apiFormRequest = async <T = unknown>(
     url: string,
     formData: FormData,
-    navigate?: NavigateFunction
+    navigate?: NavigateFunction,
+    onValidationError?: (message: string) => void,
+    validationScope?: ParentNode | null
 ): Promise<T | null> => {
-    try {
-        const response = await fetch(apiUrl + url, {
-            method: "POST",
-            body: formData,
-            credentials: "include",
-        });
-        if (!response.ok) {
-            handleAuthFailure(response, navigate);
-            return null;
-        }
-        return await parseResponse<T>(response);
-    } catch {
-        return null;
-    }
+    const result = await apiRequestResult<T>(url, formData, "POST", navigate, validationScope);
+    if (result.error?.validationErrors?.length) onValidationError?.(result.error.message);
+    return result.data;
 };

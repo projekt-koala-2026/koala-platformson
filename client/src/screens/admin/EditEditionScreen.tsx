@@ -11,8 +11,16 @@ import type { ApiEdition, Edition } from "../../types/models";
 import { adaptEdition } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
+import { formatDateTime } from "../../utils/dateFormat";
+import { reportDateIssues } from "../../utils/formValidation";
 import { localTimeHint, parseLocalDateTime, toDateTimeLocal } from "../../utils/localDateTime";
-import { containsEmoji, EMOJI_NAME_ERROR } from "../../utils/textValidation";
+import {
+    containsEmoji,
+    EMOJI_NAME_ERROR,
+    isValidEntityName,
+    NAME_MAX_LENGTH,
+    NAME_RULE_HINT,
+} from "../../utils/textValidation";
 
 const EDITIONS_ENDPOINT = apiEndpoints.editions;
 
@@ -111,6 +119,8 @@ const EditEditionScreen = () => {
     };
 
     const save = async (event: FormEvent<HTMLFormElement>) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         const title = form.title.trim();
         notifyModalError("");
@@ -119,15 +129,15 @@ const EditEditionScreen = () => {
             registerOpen = parseLocalDateTime(form.teamRegisterOpen, editingEdition?.startDate);
             registerClose = parseLocalDateTime(form.teamRegisterClose, editingEdition?.endDate);
         } catch (error) {
-            notifyModalError((error as Error).message);
+            reportDateIssues(event.currentTarget, (error as Error).message);
             return;
         }
         if (containsEmoji(title)) {
             notifyModalError(EMOJI_NAME_ERROR);
             return;
         }
-        if (!title || title.length > 200) {
-            notifyModalError("Tytuł jest wymagany i może mieć maksymalnie 200 znaków.");
+        if (!isValidEntityName(title)) {
+            notifyModalError(`Nazwa edycji: ${NAME_RULE_HINT}`);
             return;
         }
         if (
@@ -135,7 +145,8 @@ const EditEditionScreen = () => {
             Number.isNaN(registerClose.getTime()) ||
             registerClose <= registerOpen
         ) {
-            notifyModalError(
+            reportDateIssues(
+                event.currentTarget,
                 "Podaj prawidłowy okres rejestracji; data zakończenia musi być późniejsza od daty otwarcia."
             );
             return;
@@ -151,7 +162,8 @@ const EditEditionScreen = () => {
                 EDITIONS_ENDPOINT,
                 { name: title, ...datesPayload },
                 "POST",
-                navigate
+                navigate,
+                validationScope
             );
             if (!created) {
                 notifyModalError(
@@ -187,7 +199,8 @@ const EditEditionScreen = () => {
                 version: editingEdition.version,
             },
             "PUT",
-            navigate
+            navigate,
+            validationScope
         );
         if (!data) {
             notifyModalError("Nie udało się zmienić nazwy edycji.");
@@ -328,17 +341,13 @@ const EditEditionScreen = () => {
                                             </div>
                                             <p className="mt-2 text-sm text-ink-muted">
                                                 <time dateTime={edition.startDate}>
-                                                    {new Date(edition.startDate).toLocaleString(
-                                                        "pl-PL"
-                                                    )}
+                                                    {formatDateTime(edition.startDate)}
                                                 </time>
                                                 {status.label === "Zakończona" && (
                                                     <>
                                                         {" — "}
                                                         <time dateTime={edition.endDate}>
-                                                            {new Date(
-                                                                edition.endDate
-                                                            ).toLocaleString("pl-PL")}
+                                                            {formatDateTime(edition.endDate)}
                                                         </time>
                                                     </>
                                                 )}
@@ -439,8 +448,10 @@ const EditEditionScreen = () => {
                     <label className="block text-sm font-medium text-ink">
                         Tytuł edycji
                         <input
+                            data-field="Name"
+                            data-validation="entity-name"
                             value={form.title}
-                            maxLength={200}
+                            maxLength={NAME_MAX_LENGTH}
                             disabled={saving}
                             onChange={(event) =>
                                 setForm((current) => ({ ...current, title: event.target.value }))

@@ -20,6 +20,7 @@ type TaskWithContext = { task: ApiTaskItem; subedition: ApiSubedition; edition: 
 const scoreLabel = (score: boolean | null) =>
     score === null ? "Brak" : score ? "Poprawna" : "Niepoprawna";
 export default function ReviewerTasksScreen() {
+    const fieldsRef = useRef<HTMLFieldSetElement>(null);
     const navigate = useNavigate();
     const userId = getStoredUserId();
     const [submissions, setSubmissions] = useState<ApiTaskPartSubmission[]>([]);
@@ -191,7 +192,8 @@ export default function ReviewerTasksScreen() {
             apiEndpoints.reviewerScore(selected.taskPartId, selected.teamId, context.subedition.id),
             { score: score === "correct" },
             "PUT",
-            navigate
+            navigate,
+            fieldsRef.current
         );
         if (result.data) {
             setSubmissions((current) =>
@@ -205,9 +207,11 @@ export default function ReviewerTasksScreen() {
             notifyNotice("Zapisano ocenę odpowiedzi.");
         } else
             notifyError(
-                result.status === 409
-                    ? "Odpowiedź została zmieniona. Odśwież stronę i spróbuj ponownie."
-                    : "Nie udało się zapisać oceny."
+                result.error?.validationErrors?.length
+                    ? result.error.message
+                    : result.status === 409
+                      ? "Odpowiedź została zmieniona. Odśwież stronę i spróbuj ponownie."
+                      : "Nie udało się zapisać oceny."
             );
         setBusy(false);
     };
@@ -439,7 +443,12 @@ export default function ReviewerTasksScreen() {
                                 {error}
                             </p>
                         )}
-                        <fieldset disabled={busy}>
+                        <fieldset
+                            ref={fieldsRef}
+                            data-field="Score"
+                            data-validation-label="Twoja ocena"
+                            disabled={busy}
+                        >
                             <legend className="font-semibold text-ink-heading">Twoja ocena</legend>
                             <div className="mt-3 flex flex-wrap gap-6 text-ink">
                                 <label className="flex items-center gap-2">

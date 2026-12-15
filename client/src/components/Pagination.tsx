@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { FaAngleDoubleLeft, FaAngleDoubleRight, FaAngleLeft, FaAngleRight } from "react-icons/fa";
+import NumberInput from "./NumberInput";
 
 interface PaginationProps {
     page: number;
@@ -70,9 +71,9 @@ const Pagination = ({
                 >
                     <FaAngleLeft aria-hidden="true" />
                 </button>
-                <input
+                <NumberInput
+                    containerClassName="w-20 shrink-0"
                     key={`${current}-${pages}`}
-                    type="number"
                     min={1}
                     max={pages}
                     step={1}
@@ -80,7 +81,7 @@ const Pagination = ({
                     disabled={blocked}
                     aria-label="Numer strony"
                     title="Wpisz numer strony i naciśnij Enter"
-                    className="h-9 w-16 rounded-lg border border-line bg-surface px-1 text-center text-sm text-ink outline-none focus:ring-2 focus:ring-brand-focus disabled:opacity-40"
+                    className="h-9 w-full rounded-lg border border-line bg-surface px-1 text-center text-sm text-ink outline-none focus:ring-2 focus:ring-brand-focus disabled:opacity-40"
                     onBlur={(event) => choose(event.currentTarget)}
                     onKeyDown={(event) => {
                         if (event.key === "Enter") {

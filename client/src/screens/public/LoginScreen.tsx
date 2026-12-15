@@ -49,6 +49,8 @@ const LoginScreen = () => {
     };
 
     const login = async (event: FormEvent<HTMLFormElement>) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         if (submitting) return;
         notifyError("");
@@ -59,7 +61,8 @@ const LoginScreen = () => {
                 LOGIN_ENDPOINT,
                 { email: email.trim(), password },
                 "POST",
-                navigate
+                navigate,
+                validationScope
             );
             if (!data) {
                 notifyError("Nie udało się zalogować. Sprawdź login i hasło.");
@@ -68,7 +71,13 @@ const LoginScreen = () => {
 
             const roles = rolesToFlags(data.roles);
             if (!roles.isCaptain && !roles.isGuardian) {
-                await apiRequestResult<boolean>(LOGIN_ENDPOINT, null, "DELETE", navigate);
+                await apiRequestResult<boolean>(
+                    LOGIN_ENDPOINT,
+                    null,
+                    "DELETE",
+                    navigate,
+                    validationScope
+                );
                 clearStoredSession();
                 notifyError("To konto nie ma dostępu do części przeznaczonej dla uczestników.");
                 return;
@@ -83,6 +92,8 @@ const LoginScreen = () => {
     };
 
     const createAccount = async (event: FormEvent<HTMLFormElement>) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         if (submitting) return;
         const normalizedEmail = registerEmail.trim().toLowerCase();
@@ -101,7 +112,8 @@ const LoginScreen = () => {
                     userRoles: [registrationRole],
                 },
                 "POST",
-                navigate
+                navigate,
+                validationScope
             );
             if (status !== 201) {
                 notifyError(
@@ -178,6 +190,8 @@ const LoginScreen = () => {
                             <label className="block text-sm font-medium text-ink">
                                 Login lub e-mail
                                 <input
+                                    data-field="Email"
+                                    maxLength={320}
                                     className={fieldClass}
                                     type="text"
                                     autoComplete="username"
@@ -190,6 +204,8 @@ const LoginScreen = () => {
                             <label className="block text-sm font-medium text-ink">
                                 Hasło
                                 <input
+                                    data-field="Password"
+                                    maxLength={50}
                                     className={fieldClass}
                                     type="password"
                                     autoComplete="current-password"
@@ -227,6 +243,8 @@ const LoginScreen = () => {
                             <label className="block text-sm font-medium text-ink">
                                 E-mail
                                 <input
+                                    data-field="Email"
+                                    maxLength={320}
                                     className={fieldClass}
                                     type="email"
                                     autoComplete="email"

@@ -47,6 +47,8 @@ export default function TaskPartAnswersModal({
         };
     }, [part.id, navigate, setError]);
     const submit = async (event: FormEvent) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         if (busy || !loaded) return;
         if (!deleting && (!value.trim() || value.trim().length > part.maxSubmissionLength)) {
@@ -71,7 +73,8 @@ export default function TaskPartAnswersModal({
                 ? null
                 : { answer: value.trim(), ...(editing ? { version: editing.version } : {}) },
             deleting ? "DELETE" : editing ? "PUT" : "POST",
-            navigate
+            navigate,
+            validationScope
         );
         if (result.status !== null && result.status >= 200 && result.status < 300) {
             notifySuccess(

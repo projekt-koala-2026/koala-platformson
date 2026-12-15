@@ -23,7 +23,13 @@ import {
     uploadFile,
 } from "../../utils/apiFetcher";
 import { isAdmin, isEditor } from "../../utils/authService";
-import { containsEmoji, EMOJI_NAME_ERROR } from "../../utils/textValidation";
+import {
+    containsEmoji,
+    EMOJI_NAME_ERROR,
+    isValidEntityName,
+    NAME_MAX_LENGTH,
+    NAME_RULE_HINT,
+} from "../../utils/textValidation";
 
 const MAX_PDF_SIZE = 10 * 1024 * 1024;
 
@@ -128,6 +134,8 @@ const EditProblemsScreen = () => {
     };
 
     const addEntry = async (event: FormEvent<HTMLFormElement>) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         const subpoint = titleInputValue.trim();
         if (containsEmoji(subpoint)) {
@@ -138,8 +146,8 @@ const EditProblemsScreen = () => {
             notifyFeedback({ tone: "error", message: "Wybierz edycję konkursu." });
             return;
         }
-        if (!subpoint) {
-            notifyFeedback({ tone: "error", message: "Wpisz nazwę dokumentu." });
+        if (!isValidEntityName(subpoint)) {
+            notifyFeedback({ tone: "error", message: `Nazwa dokumentu: ${NAME_RULE_HINT}` });
             return;
         }
         if (!selectedFile) {
@@ -155,15 +163,23 @@ const EditProblemsScreen = () => {
 
         setUploading(true);
         notifyFeedback(null);
+        let uploadError: string | undefined;
         const uploadedFile = await uploadFile(
             selectedFile,
             subpoint,
             "problems",
             navigate,
-            description || undefined
+            description || undefined,
+            (message) => {
+                uploadError = message;
+            },
+            validationScope
         );
         if (!uploadedFile) {
-            notifyFeedback({ tone: "error", message: "Nie udało się wysłać pliku na serwer." });
+            notifyFeedback({
+                tone: "error",
+                message: uploadError ?? "Nie udało się wysłać pliku na serwer.",
+            });
             setUploading(false);
             return;
         }
@@ -193,7 +209,8 @@ const EditProblemsScreen = () => {
                 `${apiEndpoints.publicFiles}/${uploadedFile.id}`,
                 null,
                 "DELETE",
-                navigate
+                navigate,
+                validationScope
             );
             notifyFeedback({
                 tone: "error",
@@ -441,6 +458,9 @@ const EditProblemsScreen = () => {
                     <label className="block text-sm font-medium text-ink">
                         Nazwa pliku
                         <input
+                            data-field="Name"
+                            data-validation="entity-name"
+                            maxLength={NAME_MAX_LENGTH}
                             type="text"
                             value={titleInputValue}
                             onChange={(event) => setTitleInputValue(event.target.value)}
@@ -465,6 +485,8 @@ const EditProblemsScreen = () => {
                     <div className="mt-5">
                         <p className="mb-2 text-sm font-medium text-ink">Plik PDF</p>
                         <FileUploader
+                            required
+                            hasFile={Boolean(selectedFile)}
                             accept="application/pdf,.pdf"
                             label={
                                 selectedFile

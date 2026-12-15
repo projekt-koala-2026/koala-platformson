@@ -13,13 +13,13 @@ import type { ApiSession } from "../types/models";
 import { apiEndpoints, firstPage } from "../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../utils/apiFetcher";
 import { clearStoredSession, getStoredUserId, type AuthArea } from "../utils/authService";
+import { formatDateTime } from "../utils/dateFormat";
 
 type Action = { type: "delete" | "deactivate"; session: ApiSession } | { type: "all" };
 const pageSize = 20;
 const isActive = (session: ApiSession) =>
     session.state === "ACTIVE" && Date.parse(session.expiresAt) > Date.now();
-const date = (value: string) =>
-    Number.isNaN(Date.parse(value)) ? "—" : new Date(value).toLocaleString("pl-PL");
+const date = (value: string) => (Number.isNaN(Date.parse(value)) ? "—" : formatDateTime(value));
 const stateLabel = (session: ApiSession) =>
     session.state === "ACTIVE"
         ? isActive(session)

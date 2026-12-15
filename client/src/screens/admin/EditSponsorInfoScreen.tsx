@@ -14,6 +14,7 @@ import { adaptSponsor } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult, resolveApiAssetUrl } from "../../utils/apiFetcher";
 import { sponsorTypeOptions } from "../../utils/sponsorTypes";
+import { isValidEntityName, NAME_MAX_LENGTH, NAME_RULE_HINT } from "../../utils/textValidation";
 
 interface SponsorForm {
     type: SponsorType;
@@ -108,6 +109,8 @@ const EditSponsorInfo = () => {
     };
 
     const submit = async (event: FormEvent<HTMLFormElement>) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         if (saving) return;
         notifyFeedback(null);
@@ -123,10 +126,10 @@ const EditSponsorInfo = () => {
             notifyFeedback({ tone: "error", message: "Nazwa sponsora jest wymagana." });
             return;
         }
-        if (normalized.name.length > 50 || !/^[\p{L}\s-]+$/u.test(normalized.name)) {
+        if (!isValidEntityName(normalized.name)) {
             notifyFeedback({
                 tone: "error",
-                message: "Nazwa sponsora: do 50 znaków, wyłącznie litery, spacje i myślniki.",
+                message: `Nazwa sponsora: ${NAME_RULE_HINT}`,
             });
             return;
         }
@@ -162,11 +165,12 @@ const EditSponsorInfo = () => {
         };
         setSaving(true);
         if (modal === "create") {
-            const { data: created } = await apiRequestResult<ApiSponsor>(
+            const { data: created, error } = await apiRequestResult<ApiSponsor>(
                 apiEndpoints.sponsors,
                 payload,
                 "POST",
-                navigate
+                navigate,
+                validationScope
             );
             if (created) {
                 const adapted = adaptSponsor(created);
@@ -175,13 +179,20 @@ const EditSponsorInfo = () => {
                 setModal(null);
                 setForm(emptyForm);
                 notifyFeedback({ tone: "success", message: `Dodano sponsora „${adapted.name}”.` });
-            } else notifyFeedback({ tone: "error", message: "Nie udało się dodać sponsora." });
+            } else
+                notifyFeedback({
+                    tone: "error",
+                    message: error?.validationErrors?.length
+                        ? error.message
+                        : "Nie udało się dodać sponsora.",
+                });
         } else if (modal) {
-            const { data: updated } = await apiRequestResult<ApiSponsor>(
+            const { data: updated, error } = await apiRequestResult<ApiSponsor>(
                 `${apiEndpoints.sponsors}/${modal.id}`,
                 payload,
                 "PUT",
-                navigate
+                navigate,
+                validationScope
             );
             if (updated) {
                 const adapted = adaptSponsor(updated);
@@ -195,7 +206,9 @@ const EditSponsorInfo = () => {
             } else
                 notifyFeedback({
                     tone: "error",
-                    message: "Nie udało się zapisać danych sponsora.",
+                    message: error?.validationErrors?.length
+                        ? error.message
+                        : "Nie udało się zapisać danych sponsora.",
                 });
         }
         setSaving(false);
@@ -384,6 +397,8 @@ const EditSponsorInfo = () => {
                             Typ wpisu
                         </p>
                         <SelectListbox
+                            required
+                            fieldName="Type"
                             value={form.type}
                             options={sponsorTypeOptions}
                             onChange={(type) => setForm((value) => ({ ...value, type }))}
@@ -393,8 +408,10 @@ const EditSponsorInfo = () => {
                     <label className="block text-sm font-medium text-ink">
                         Nazwa *
                         <input
+                            data-field="Name"
+                            data-validation="entity-name"
                             value={form.name}
-                            maxLength={50}
+                            maxLength={NAME_MAX_LENGTH}
                             onChange={(event) =>
                                 setForm((value) => ({ ...value, name: event.target.value }))
                             }
@@ -405,6 +422,8 @@ const EditSponsorInfo = () => {
                     <label className="block text-sm font-medium text-ink">
                         Adres strony (opcjonalnie)
                         <input
+                            data-validation="http-url"
+                            data-field="WebsiteUrl"
                             type="url"
                             value={form.websiteUrl}
                             onChange={(event) =>
@@ -417,6 +436,8 @@ const EditSponsorInfo = () => {
                     <label className="block text-sm font-medium text-ink">
                         Adres logo (opcjonalnie)
                         <input
+                            data-validation="http-url"
+                            data-field="LogoUrl"
                             type="url"
                             value={form.logoUrl}
                             onChange={(event) =>
@@ -449,6 +470,8 @@ const EditSponsorInfo = () => {
                     <label className="block text-sm font-medium text-ink">
                         Opis
                         <textarea
+                            required
+                            data-field="Description"
                             value={form.description}
                             onChange={(event) =>
                                 setForm((value) => ({ ...value, description: event.target.value }))

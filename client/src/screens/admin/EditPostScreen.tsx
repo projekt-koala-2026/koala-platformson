@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FaCopy, FaEdit, FaEye, FaEyeSlash, FaPlus, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
@@ -15,7 +15,14 @@ import { adaptEdition, adaptPost } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequest, apiRequestResult } from "../../utils/apiFetcher";
 import { isAdmin } from "../../utils/authService";
-import { containsEmoji, EMOJI_NAME_ERROR } from "../../utils/textValidation";
+import { validateFields } from "../../utils/formValidation";
+import {
+    containsEmoji,
+    EMOJI_NAME_ERROR,
+    isValidEntityName,
+    NAME_MAX_LENGTH,
+    NAME_RULE_HINT,
+} from "../../utils/textValidation";
 
 const POSTS_ENDPOINT = apiEndpoints.posts;
 const POSTS_PAGE_SIZE = 10;
@@ -33,6 +40,7 @@ const pickDefaultEdition = (editions: Edition[]) => {
 };
 
 const EditPostScreen = () => {
+    const fieldsRef = useRef<HTMLFieldSetElement>(null);
     const navigate = useNavigate();
     const isAdminUser = useMemo(() => isAdmin(), []);
     const [posts, setPosts] = useState<Post[]>([]);
@@ -212,6 +220,10 @@ const EditPostScreen = () => {
     };
 
     const savePost = async (markdownBody: string, publish?: boolean) => {
+        if (!validateFields(fieldsRef.current)) {
+            setPreview(false);
+            return;
+        }
         if (busy) return;
         const value = editForm;
         const postId = !creating && !copying ? editingPostId : null;
@@ -220,8 +232,8 @@ const EditPostScreen = () => {
             notifyFeedback({ tone: "error", message: EMOJI_NAME_ERROR });
             return;
         }
-        if (title.length < 3 || title.length > 200) {
-            notifyFeedback({ tone: "error", message: "Tytuł musi mieć od 3 do 200 znaków." });
+        if (!title) {
+            notifyFeedback({ tone: "error", message: "Tytuł nie może być pusty." });
             return;
         }
         if (!markdownBody.trim()) {
@@ -234,11 +246,10 @@ const EditPostScreen = () => {
         }
 
         const name = value.name.trim();
-        if (!name || name.length > 50 || !/^[\p{L}\s-]+$/u.test(name)) {
+        if (!isValidEntityName(name)) {
             notifyFeedback({
                 tone: "error",
-                message:
-                    "Podaj nazwę roboczą: maksymalnie 50 znaków, tylko litery, spacje lub łączniki.",
+                message: `Nazwa robocza: ${NAME_RULE_HINT}`,
             });
             return;
         }
@@ -273,7 +284,8 @@ const EditPostScreen = () => {
             endpoint,
             payload,
             method,
-            navigate
+            navigate,
+            fieldsRef.current
         );
 
         if (!data) {
@@ -392,15 +404,17 @@ const EditPostScreen = () => {
         onChange: React.Dispatch<React.SetStateAction<typeof emptyForm>>,
         sourceId: string | null
     ) => (
-        <fieldset disabled={busy} className="min-w-0">
+        <fieldset ref={fieldsRef} disabled={busy} className="min-w-0">
             <div className="space-y-5">
                 <label className="block text-sm font-medium text-ink">
                     Nazwa robocza *
                     <input
+                        data-field="Name"
+                        data-validation="entity-name"
                         type="text"
                         value={value.name}
                         required
-                        maxLength={50}
+                        maxLength={NAME_MAX_LENGTH}
                         onChange={(event) =>
                             onChange((current) => ({
                                 ...current,
@@ -410,16 +424,18 @@ const EditPostScreen = () => {
                         className="mt-2 w-full rounded-xl border border-line-strong px-3 py-2.5"
                     />
                     <span className="mt-1 block text-xs text-ink-muted">
-                        Wewnętrzna nazwa do wyszukiwania w panelu: do 50 znaków, tylko litery,
-                        spacje i łączniki. Tytuł publiczny wpisz poniżej.
+                        Wewnętrzna nazwa do wyszukiwania w panelu. {NAME_RULE_HINT} Tytuł publiczny
+                        wpisz poniżej.
                     </span>
                 </label>
                 <label className="block text-sm font-medium text-ink">
                     Tytuł *
                     <input
+                        data-field="Title"
+                        data-validation="no-emoji"
+                        required
                         type="text"
                         value={value.title}
-                        maxLength={200}
                         onChange={(event) =>
                             onChange((current) => ({
                                 ...current,
@@ -433,6 +449,8 @@ const EditPostScreen = () => {
                 <label className="block text-sm font-medium text-ink">
                     Edycja *
                     <select
+                        data-field="EditionId"
+                        required
                         value={value.editionId}
                         onChange={(event) =>
                             onChange((current) => ({
@@ -477,6 +495,7 @@ const EditPostScreen = () => {
                         Treść wpisu (wymagana)
                     </span>
                     <MarkdownEditor
+                        required
                         key={`${sourceId ?? "new"}-${editorRevision}`}
                         initialValue={value.markdownBody}
                         onChange={(markdownBody) =>

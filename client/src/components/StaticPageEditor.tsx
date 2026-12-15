@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FaSave } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import { useFeedbackState } from "../hooks/useFeedbackState";
@@ -6,6 +6,7 @@ import type { ApiStaticPage } from "../types/models";
 import { staticPageMarkdown } from "../utils/apiAdapters";
 import { apiEndpoints } from "../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../utils/apiFetcher";
+import { validateFields } from "../utils/formValidation";
 import AdminHeader from "./AdminHeader";
 import Button from "./Button";
 import MarkdownEditor from "./MarkdownEditor";
@@ -22,6 +23,7 @@ interface StaticPageEditorProps {
 type Feedback = { tone: "success" | "error"; message: string } | null;
 
 const StaticPageEditor = ({ title, description, pageName }: StaticPageEditorProps) => {
+    const fieldsRef = useRef<HTMLElement>(null);
     const navigate = useNavigate();
     const [markdownBody, setMarkdownBody] = useState("");
     const [page, setPage] = useState<ApiStaticPage | null>(null);
@@ -57,6 +59,7 @@ const StaticPageEditor = ({ title, description, pageName }: StaticPageEditorProp
     }, [navigate, pageName, setFeedback]);
 
     const save = async (content: string) => {
+        if (!validateFields(fieldsRef.current)) return;
         if (!content.trim()) {
             notifyFeedback({ tone: "error", message: "Treść strony nie może być pusta." });
             return;
@@ -73,14 +76,15 @@ const StaticPageEditor = ({ title, description, pageName }: StaticPageEditorProp
             setSaving(false);
             return;
         }
-        const { data } = await apiRequestResult<ApiStaticPage>(
+        const { data, error } = await apiRequestResult<ApiStaticPage>(
             `${apiEndpoints.staticPages}/${page.id}`,
             {
                 contentJson: JSON.stringify({ version: "1", body_pl: content }),
                 version: page.version,
             },
             "PUT",
-            navigate
+            navigate,
+            fieldsRef.current
         );
 
         if (data) setPage(data);
@@ -90,6 +94,7 @@ const StaticPageEditor = ({ title, description, pageName }: StaticPageEditorProp
                 ? {
                       tone: "error",
                       message:
+                          error?.message ??
                           "Nie udało się zapisać treści. Wprowadzone zmiany pozostały w edytorze.",
                   }
                 : { tone: "success", message: "Treść została zapisana." }
@@ -100,7 +105,7 @@ const StaticPageEditor = ({ title, description, pageName }: StaticPageEditorProp
     return (
         <div className="min-h-screen bg-canvas text-ink-heading">
             <AdminHeader navigate={navigate} />
-            <main className="app-admin-page">
+            <main ref={fieldsRef} className="app-admin-page">
                 <div className="mb-8">
                     <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
                         Strona statyczna
@@ -145,6 +150,7 @@ const StaticPageEditor = ({ title, description, pageName }: StaticPageEditorProp
                                 variant="badge"
                             />
                             <MarkdownEditor
+                                required
                                 initialValue={markdownBody}
                                 onChange={setMarkdownBody}
                                 disabled={saving}

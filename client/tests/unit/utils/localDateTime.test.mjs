@@ -46,3 +46,37 @@ it("preserves UTC instants and guards DST transitions in the browser's local zon
         })
     ).toBe("ok");
 });
+
+it("displays zero-padded dates and preserves local time across timezone boundaries", () => {
+    const sourcePath = resolve(process.cwd(), "src/utils/dateFormat.ts");
+    const script = `
+        const assert = require('node:assert/strict');
+        const fs = require('node:fs');
+        const ts = require('typescript');
+        const output = ts.transpileModule(fs.readFileSync(${JSON.stringify(sourcePath)}, 'utf8'), {
+            compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
+        }).outputText;
+        const api = {};
+        new Function('exports', output)(api);
+        const warsaw = process.env.TZ === 'Europe/Warsaw';
+        assert.equal(api.formatDate('2026-01-02T23:15:07Z'), warsaw ? '03.01.2026' : '02.01.2026');
+        assert.equal(api.formatDateTime('2026-01-02T23:15:07Z'), warsaw ? '03.01.2026, 00:15:07' : '02.01.2026, 23:15:07');
+        assert.equal(api.formatDateTime('2027-07-01T10:05:03Z'), warsaw ? '01.07.2027, 12:05:03' : '01.07.2027, 10:05:03');
+        for (const invalid of [null, undefined, '', 'not-a-date', new Date(NaN)]) {
+            assert.equal(api.formatDate(invalid), '\u2014');
+            assert.equal(api.formatDateTime(invalid), '\u2014');
+        }
+        const original = new Date('2026-01-02T23:15:07Z');
+        assert.equal(api.formatDateTime(original), api.formatDateTime(original.toISOString()));
+        assert.equal(original.toISOString(), '2026-01-02T23:15:07.000Z');
+        process.stdout.write('ok');
+    `;
+    for (const zone of ["Europe/Warsaw", "UTC"]) {
+        expect(
+            execFileSync(process.execPath, ["--input-type=commonjs", "-e", script], {
+                env: { ...process.env, TZ: zone },
+                encoding: "utf8",
+            })
+        ).toBe("ok");
+    }
+});

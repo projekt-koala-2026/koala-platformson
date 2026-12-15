@@ -12,6 +12,7 @@ const fieldClass =
     "mt-2 w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink-heading shadow-sm outline-none transition focus:border-brand-focus focus:ring-2 focus:ring-brand-muted disabled:bg-surface-muted";
 const isStrongPassword = (password: string) =>
     password.length >= 8 &&
+    password.length <= 50 &&
     /[a-z]/.test(password) &&
     /[A-Z]/.test(password) &&
     /\d/.test(password) &&
@@ -37,6 +38,8 @@ const ResetPasswordScreen = () => {
               : getLoginPath();
 
     const submit = async (event: FormEvent<HTMLFormElement>) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         notifyError("");
         setSuccess("");
@@ -57,18 +60,20 @@ const ResetPasswordScreen = () => {
         }
 
         setSubmitting(true);
-        const { status } = token
+        const { status, error } = token
             ? await apiRequestResult<null>(
                   `${apiEndpoints.links}/reset-password/${encodeURIComponent(token)}`,
                   { password },
                   "POST",
-                  navigate
+                  navigate,
+                  validationScope
               )
             : await apiRequestResult<null>(
                   `${apiEndpoints.links}/reset-password`,
                   { email: email.trim().toLowerCase() },
                   "POST",
-                  navigate
+                  navigate,
+                  validationScope
               );
         const expectedStatus = token ? 200 : 201;
         if (status === expectedStatus) {
@@ -88,9 +93,11 @@ const ResetPasswordScreen = () => {
             setConfirmation("");
         } else
             notifyError(
-                token
-                    ? "Link jest nieprawidłowy lub wygasł."
-                    : "Nie udało się wysłać wiadomości resetującej."
+                error?.validationErrors?.length
+                    ? error.message
+                    : token
+                      ? "Link jest nieprawidłowy lub wygasł."
+                      : "Nie udało się wysłać wiadomości resetującej."
             );
         setSubmitting(false);
     };
@@ -120,6 +127,9 @@ const ResetPasswordScreen = () => {
                                     <label className="block text-sm font-medium text-ink">
                                         Nowe hasło
                                         <input
+                                            data-field="Password"
+                                            data-validation="password"
+                                            maxLength={50}
                                             className={fieldClass}
                                             type="password"
                                             autoComplete="new-password"
@@ -132,6 +142,9 @@ const ResetPasswordScreen = () => {
                                     <label className="block text-sm font-medium text-ink">
                                         Powtórz nowe hasło
                                         <input
+                                            data-field="PasswordConfirmation"
+                                            data-match-field="Password"
+                                            maxLength={50}
                                             className={fieldClass}
                                             type="password"
                                             autoComplete="new-password"
@@ -148,6 +161,8 @@ const ResetPasswordScreen = () => {
                                 <label className="block text-sm font-medium text-ink">
                                     E-mail
                                     <input
+                                        data-field="Email"
+                                        maxLength={320}
                                         className={fieldClass}
                                         type="email"
                                         autoComplete="email"
