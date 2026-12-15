@@ -301,7 +301,10 @@
     }
 
     html {
-        @apply bg-canvas;
+        /* Reserve the native scrollbar space even while a modal locks the page.
+           Paint that strip like the header instead of exposing the canvas. */
+        scrollbar-gutter: stable;
+        @apply bg-surface;
     }
     body {
         @apply min-h-screen bg-canvas font-sans text-ink antialiased;
