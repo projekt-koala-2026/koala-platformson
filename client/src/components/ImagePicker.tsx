@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useState } from "react";
 import { FaCheck, FaFilePdf, FaTrash } from "react-icons/fa";
 import type { NavigateFunction } from "react-router-dom";
+import { usePaginationScroll } from "../hooks/usePaginationScroll";
 import type { ApiPublicFile, ManagedFile } from "../types/models";
 import { adaptPublicFile } from "../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../utils/apiEndpoints";
@@ -19,7 +20,6 @@ interface ImagePickerProps {
     allowDocuments?: boolean;
     disabled?: boolean;
 }
-const pageSize = 12;
 const imageTypes = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
 
 const ImagePicker = forwardRef<ImagePickerHandle, ImagePickerProps>(
@@ -42,6 +42,7 @@ const ImagePicker = forwardRef<ImagePickerHandle, ImagePickerProps>(
         const [search, setSearch] = useState("");
         const [type, setType] = useState("all");
         const [page, setPage] = useState(0);
+        const [pageSize, setPageSize] = useState(10);
         const filterId = useId();
         const refresh = () => {
             setIsLoading(true);
@@ -104,6 +105,24 @@ const ImagePicker = forwardRef<ImagePickerHandle, ImagePickerProps>(
             { value: "webp", label: "WebP" },
             { value: "gif", label: "GIF" },
         ];
+        const { paginationRef, requestScroll } = usePaginationScroll(isLoading);
+        const renderPagination = (position: "top" | "bottom") => (
+            <Pagination
+                anchorRef={paginationRef}
+                onNavigate={requestScroll}
+                position={position}
+                onPageSize={(size) => {
+                    setPageSize(size);
+                    setPage(0);
+                }}
+                label="Strony biblioteki"
+                page={currentPage}
+                pageSize={pageSize}
+                total={visibleFiles.length}
+                onPage={setPage}
+                disabled={isLoading || blocked}
+            />
+        );
         return (
             <div className="min-w-0 space-y-4">
                 <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
@@ -136,6 +155,7 @@ const ImagePicker = forwardRef<ImagePickerHandle, ImagePickerProps>(
                         />
                     </fieldset>
                 </div>
+                {!hasError && renderPagination("top")}
                 {isLoading ? (
                     <p role="status" className="py-10 text-center text-sm text-ink-muted">
                         {allowDocuments ? "Ładowanie plików…" : "Ładowanie obrazów…"}
@@ -254,17 +274,7 @@ const ImagePicker = forwardRef<ImagePickerHandle, ImagePickerProps>(
                             })}
                     </div>
                 )}
-                {!hasError && (
-                    <Pagination
-                        label="Strony biblioteki"
-                        page={currentPage}
-                        pageSize={pageSize}
-                        total={visibleFiles.length}
-                        onPage={setPage}
-                        disabled={isLoading || blocked}
-                        summary={<>{visibleFiles.length} plików</>}
-                    />
-                )}
+                {!hasError && renderPagination("bottom")}
             </div>
         );
     }

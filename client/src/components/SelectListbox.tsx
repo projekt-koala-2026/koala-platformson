@@ -16,6 +16,7 @@ interface SelectListboxProps<T extends string> {
     inline?: boolean;
     required?: boolean;
     fieldName?: string;
+    placement?: "top" | "bottom";
 }
 
 function SelectListbox<T extends string>({
@@ -27,6 +28,7 @@ function SelectListbox<T extends string>({
     inline = false,
     required = false,
     fieldName,
+    placement = "bottom",
 }: SelectListboxProps<T>) {
     const [isOpen, setIsOpen] = useState(false);
     const selectedIndex = Math.max(
@@ -119,7 +121,7 @@ function SelectListbox<T extends string>({
                     id={listboxId}
                     role="listbox"
                     aria-labelledby={ariaLabelledBy}
-                    className={`${inline ? "relative" : "absolute z-30"} mt-2 max-h-52 w-full overflow-auto rounded-xl border border-line bg-surface p-1.5 shadow-panel`}
+                    className={`${inline ? "relative mt-2" : placement === "top" ? "absolute bottom-full z-30 mb-2" : "absolute top-full z-30 mt-2"} max-h-52 w-full overflow-auto rounded-xl border border-line bg-surface p-1.5 shadow-panel`}
                 >
                     {options.map((option, index) => {
                         const isSelected = option.value === value;

@@ -1,10 +1,9 @@
 import type { KeyboardEvent } from "react";
 import { useMemo, useState } from "react";
+import { usePaginationScroll } from "../hooks/usePaginationScroll";
 import type { School } from "../types/models";
 import Pagination from "./Pagination";
 import RecordDates from "./RecordDates";
-
-const ITEMS_PER_PAGE = 50;
 
 const columns = [
     { key: "rspo", label: "RSPO", width: "w-28" },
@@ -45,6 +44,7 @@ const SchoolsTable = ({
     const [filters, setFilters] = useState<SchoolFilters>(emptyFilters);
     const [search, setSearch] = useState("");
     const [currentPage, setCurrentPage] = useState(1);
+    const [pageSize, setPageSize] = useState(10);
 
     const filteredSchools = useMemo(
         () =>
@@ -70,12 +70,12 @@ const SchoolsTable = ({
         [filters, schools, search]
     );
 
-    const totalPages = Math.max(1, Math.ceil(filteredSchools.length / ITEMS_PER_PAGE));
+    const totalPages = Math.max(1, Math.ceil(filteredSchools.length / pageSize));
     const visiblePage = Math.min(currentPage, totalPages);
     const paginatedSchools = useMemo(() => {
-        const start = (visiblePage - 1) * ITEMS_PER_PAGE;
-        return filteredSchools.slice(start, start + ITEMS_PER_PAGE);
-    }, [filteredSchools, visiblePage]);
+        const start = (visiblePage - 1) * pageSize;
+        return filteredSchools.slice(start, start + pageSize);
+    }, [filteredSchools, visiblePage, pageSize]);
 
     const setFilter = (column: SchoolColumn, value: string) => {
         setFilters((previous) => ({ ...previous, [column]: value }));
@@ -99,6 +99,25 @@ const SchoolsTable = ({
     const filterInput =
         "mt-2 w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-sm font-normal text-ink-strong outline-none placeholder:text-ink-subtle focus:border-brand-focus focus:ring-2 focus:ring-brand-muted";
 
+    const { paginationRef, requestScroll } = usePaginationScroll(false);
+    const renderPagination = (position: "top" | "bottom") => (
+        <Pagination
+            anchorRef={paginationRef}
+            onNavigate={requestScroll}
+            position={position}
+            onPageSize={(size) => {
+                setPageSize(size);
+                setCurrentPage(1);
+            }}
+            label="Strony szkół"
+            page={visiblePage - 1}
+            pageSize={pageSize}
+            total={filteredSchools.length}
+            onPage={(page) => setCurrentPage(page + 1)}
+            buttonSuffix=" strona"
+            className="flex-1"
+        />
+    );
     return (
         <div className="school-directory min-w-0 overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
             <div className="border-b border-line px-4 py-3">
@@ -122,16 +141,7 @@ const SchoolsTable = ({
                 )}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-canvas px-4 py-3">
-                <Pagination
-                    label="Strony szkół"
-                    page={visiblePage - 1}
-                    pageSize={ITEMS_PER_PAGE}
-                    total={filteredSchools.length}
-                    onPage={(page) => setCurrentPage(page + 1)}
-                    buttonSuffix=" strona"
-                    summary={<>{filteredSchools.length} wyników</>}
-                    className="flex-1"
-                />
+                {renderPagination("top")}
                 <button
                     type="button"
                     onClick={clearFilters}
@@ -236,6 +246,9 @@ const SchoolsTable = ({
                         )}
                     </tbody>
                 </table>
+            </div>
+            <div className="border-t border-line bg-canvas px-4 py-3">
+                {renderPagination("bottom")}
             </div>
         </div>
     );

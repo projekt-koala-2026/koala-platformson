@@ -17,6 +17,9 @@ const mockRows = (count: number): ApiRankingData[] =>
         version: 1,
     }));
 
+const bottomPagination = () =>
+    within(screen.getByRole("navigation", { name: "Strony wyników — pod wynikami" }));
+
 it("keeps wide ranking columns scrollable and wraps long mocked team names", () => {
     renderWithRouter(<RankingResults rows={mockRows(20)} total={90} page={2} onPage={vi.fn()} />);
 
@@ -25,7 +28,7 @@ it("keeps wide ranking columns scrollable and wraps long mocked team names", () 
     const team = within(table).getByText(/Mock team 001/);
     expect(team).toHaveClass("break-words");
     expect(within(table).getByText("41")).toBeInTheDocument();
-    expect(screen.getByText(/Strona 3 z 5/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Strona 3 z 5/)).toHaveLength(2);
 });
 
 it("supports paging and disabled states with a large mocked result set", async () => {
@@ -34,9 +37,9 @@ it("supports paging and disabled states with a large mocked result set", async (
         <RankingResults rows={mockRows(20)} total={500} page={4} onPage={onPage} disabled />
     );
 
-    expect(screen.getByRole("button", { name: "Poprzednia" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Następna" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Następna" }));
+    expect(bottomPagination().getByRole("button", { name: "Poprzednia" })).toBeDisabled();
+    expect(bottomPagination().getByRole("button", { name: "Następna" })).toBeDisabled();
+    await user.click(bottomPagination().getByRole("button", { name: "Następna" }));
     expect(onPage).not.toHaveBeenCalled();
     expect(screen.getByRole("table").querySelectorAll("tbody tr")).toHaveLength(20);
 });
