@@ -5,7 +5,12 @@ import type { User } from "../types/models";
 import { apiEndpoints } from "../utils/apiEndpoints";
 import { apiRequestResult } from "../utils/apiFetcher";
 import { getStoredUserId } from "../utils/authService";
-import { containsEmoji, EMOJI_NAME_ERROR, isValidPersonName } from "../utils/textValidation";
+import {
+    containsEmoji,
+    EMOJI_NAME_ERROR,
+    isValidPersonName,
+    NAME_MAX_LENGTH,
+} from "../utils/textValidation";
 import Button from "./Button";
 import Modal from "./Modal";
 
@@ -99,13 +104,17 @@ const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
             `${apiEndpoints.users}/${id}/name`,
             { nameFirst: first, nameLast: last, version },
             "PUT",
-            navigate
+            navigate,
+            document.getElementById(modalFormId)
         );
         if (result.status !== null && result.status >= 200 && result.status < 300) {
             notifySuccess("Imię i nazwisko zostały zapisane.");
             onClose();
         } else {
-            notifyError("Nie udało się zmienić imienia i nazwiska. Spróbuj ponownie.");
+            notifyError(
+                (result.error?.validationErrors?.length ? result.error.message : undefined) ??
+                    "Nie udało się zmienić imienia i nazwiska. Spróbuj ponownie."
+            );
         }
         setSending(false);
     };
@@ -145,6 +154,9 @@ const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
                     <label className="block space-y-1.5 text-sm font-medium text-ink">
                         <span>Imię</span>
                         <input
+                            data-field="NameFirst"
+                            data-validation="person-name"
+                            maxLength={NAME_MAX_LENGTH}
                             type="text"
                             autoComplete="given-name"
                             value={nameFirst}
@@ -157,6 +169,9 @@ const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
                     <label className="block space-y-1.5 text-sm font-medium text-ink">
                         <span>Nazwisko</span>
                         <input
+                            data-field="NameLast"
+                            data-validation="person-name"
+                            maxLength={NAME_MAX_LENGTH}
                             type="text"
                             autoComplete="family-name"
                             value={nameLast}

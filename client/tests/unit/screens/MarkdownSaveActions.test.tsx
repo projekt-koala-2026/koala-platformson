@@ -71,6 +71,7 @@ describe("zapisywanie treści Markdown", () => {
     it.each(["ACTIVE", "INACTIVE"])(
         "tworzy wpis z osobną nazwą roboczą i widocznością zgodną ze stanem edycji %s",
         async (state) => {
+            const internalName = "Komunikat 2026/27 (seria 1) — ".padEnd(100, "x");
             const edition = {
                 id: "edition-1",
                 name: "Test",
@@ -113,10 +114,7 @@ describe("zapisywanie treści Markdown", () => {
                 save.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_PRECEDING
             ).toBeTruthy();
             await user.type(screen.getByPlaceholderText("Tytuł wpisu"), "Przykładowy wpis");
-            await user.type(
-                screen.getByRole("textbox", { name: /Nazwa robocza/ }),
-                "Nazwa wewnętrzna"
-            );
+            await user.type(screen.getByRole("textbox", { name: /Nazwa robocza/ }), internalName);
             await user.type(input, "Treść testowa");
             expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
             if (state === "INACTIVE")
@@ -125,7 +123,7 @@ describe("zapisywanie treści Markdown", () => {
             await waitFor(() =>
                 expect(requests).toEqual([
                     {
-                        name: "Nazwa wewnętrzna",
+                        name: internalName,
                         contentJson: JSON.stringify({
                             version: "1",
                             title_pl: "Przykładowy wpis",

@@ -102,12 +102,18 @@ it("wczytuje i zapisuje zmianę typu w formularzu edycji", async () => {
     await user.click(await screen.findByRole("button", { name: /Edytuj/ }));
     const select = screen.getByRole("button", { name: "Typ wpisu" });
     expect(select).toHaveTextContent("Organizator");
+    const updatedName = "Sponsor nr 12 (2026) — ".padEnd(100, "x");
+    const nameInput = screen.getByRole("textbox", { name: /Nazwa/ });
+    expect(nameInput).toHaveAttribute("maxlength", "100");
+    await user.clear(nameInput);
+    await user.type(nameInput, updatedName);
     await user.click(select);
     await user.click(screen.getByRole("option", { name: "Patron" }));
     await user.click(screen.getByRole("button", { name: "Zapisz" }));
     await waitFor(() => expect(payload).toBeDefined());
     expect(JSON.parse(payload!.contentJson as string).sponsor_type).toBe("patron");
     expect(payload!.version).toBe(2);
+    expect(payload!.name).toBe(updatedName);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.getByText("Patron")).toBeInTheDocument();
 });

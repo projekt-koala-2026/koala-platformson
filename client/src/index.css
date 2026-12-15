@@ -408,6 +408,46 @@
     }
 }
 
+/* Validation is revealed after a failed submit, never on an untouched form. */
+[data-validation-error] {
+    border-color: rgb(var(--color-danger)) !important;
+    --tw-ring-color: rgb(var(--color-danger) / 0.25);
+}
+[data-validation-error] .editor-toolbar,
+[data-validation-error] > label,
+[data-validation-error] .CodeMirror {
+    border-color: rgb(var(--color-danger)) !important;
+}
+[data-validation-error][data-validation-group="date-time"] input {
+    border-color: rgb(var(--color-danger)) !important;
+}
+fieldset[data-validation-error]:not([data-validation-group="date-time"]),
+div[data-validation="required"][data-validation-error] {
+    outline: 2px solid rgb(var(--color-danger));
+    outline-offset: 3px;
+    border-radius: 0.5rem;
+}
+input[type="checkbox"][data-validation-error],
+input[type="radio"][data-validation-error] {
+    outline: 2px solid rgb(var(--color-danger));
+    outline-offset: 2px;
+}
+
+/* Reserve space for the shared stepper instead of the browser's native arrows. */
+.number-input-field {
+    appearance: textfield;
+    padding-right: 2.25rem;
+    min-height: 2.25rem;
+}
+.number-input-field::-webkit-inner-spin-button,
+.number-input-field::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+}
+.number-input-field.rounded-lg + .number-input-stepper {
+    border-radius: 5px;
+}
+
 /* EasyMDE ships unlayered CSS; keep these overrides unlayered and more specific. */
 :root .EasyMDEContainer .editor-toolbar {
     @apply flex flex-wrap gap-0.5 rounded-t-xl border-line-strong bg-canvas px-2 py-1;

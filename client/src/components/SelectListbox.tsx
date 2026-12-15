@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { FaCheck, FaChevronDown } from "react-icons/fa";
+import { refreshFieldError } from "../utils/formValidation";
 
 export interface SelectListboxOption<T extends string> {
     value: T;
@@ -13,6 +14,8 @@ interface SelectListboxProps<T extends string> {
     ariaLabelledBy: string;
     className?: string;
     inline?: boolean;
+    required?: boolean;
+    fieldName?: string;
 }
 
 function SelectListbox<T extends string>({
@@ -22,6 +25,8 @@ function SelectListbox<T extends string>({
     ariaLabelledBy,
     className = "",
     inline = false,
+    required = false,
+    fieldName,
 }: SelectListboxProps<T>) {
     const [isOpen, setIsOpen] = useState(false);
     const selectedIndex = Math.max(
@@ -34,6 +39,9 @@ function SelectListbox<T extends string>({
     const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
     const listboxId = useId();
     const selectedOption = options[selectedIndex];
+    useEffect(() => {
+        if (triggerRef.current) refreshFieldError(triggerRef.current);
+    }, [value]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -74,6 +82,10 @@ function SelectListbox<T extends string>({
             <button
                 ref={triggerRef}
                 type="button"
+                data-field={fieldName}
+                data-validation={required ? "required" : undefined}
+                data-validation-value={value}
+                aria-required={required || undefined}
                 disabled={!options.length}
                 aria-haspopup="listbox"
                 aria-expanded={isOpen}

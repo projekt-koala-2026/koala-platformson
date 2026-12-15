@@ -7,13 +7,19 @@ import { useLoading } from "../../contexts/LoadingContext";
 import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
 import { apiEndpoints } from "../../utils/apiEndpoints";
 import { apiRequestResult } from "../../utils/apiFetcher";
-import { containsEmoji, EMOJI_NAME_ERROR, isValidPersonName } from "../../utils/textValidation";
+import {
+    containsEmoji,
+    EMOJI_NAME_ERROR,
+    isValidPersonName,
+    NAME_MAX_LENGTH,
+} from "../../utils/textValidation";
 
 const inputClass =
     "mt-2 w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink-heading shadow-sm outline-none transition focus:border-brand-focus focus:ring-2 focus:ring-brand-muted disabled:bg-surface-muted";
 
 const isStrongPassword = (password: string) =>
     password.length >= 8 &&
+    password.length <= 50 &&
     /[a-z]/.test(password) &&
     /[A-Z]/.test(password) &&
     /\d/.test(password) &&
@@ -38,6 +44,8 @@ const CompleteRegistrationScreen = () => {
     const [onboardingStep, setOnboardingStep] = useState(0);
 
     const submit = async (event: FormEvent<HTMLFormElement>) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         if (!token || submitting) return;
         notifyError("");
@@ -68,7 +76,7 @@ const CompleteRegistrationScreen = () => {
 
         setSubmitting(true);
         startLoading();
-        const { status } = await apiRequestResult<null>(
+        const { status, error } = await apiRequestResult<null>(
             `${apiEndpoints.links}/register/${encodeURIComponent(token)}`,
             {
                 nameFirst: nameFirst.trim(),
@@ -80,7 +88,8 @@ const CompleteRegistrationScreen = () => {
                 declaredAtLeast18: ageDeclaration === "AT_LEAST_18",
             },
             "POST",
-            navigate
+            navigate,
+            validationScope
         );
         stopLoading();
         setSubmitting(false);
@@ -89,9 +98,11 @@ const CompleteRegistrationScreen = () => {
             return;
         }
         notifyError(
-            status === 404
-                ? "Link rejestracyjny jest nieprawidłowy lub wygasł."
-                : "Nie udało się dokończyć rejestracji. Spróbuj ponownie."
+            error?.validationErrors?.length
+                ? error.message
+                : status === 404
+                  ? "Link rejestracyjny jest nieprawidłowy lub wygasł."
+                  : "Nie udało się dokończyć rejestracji. Spróbuj ponownie."
         );
     };
 
@@ -284,6 +295,9 @@ const CompleteRegistrationScreen = () => {
                             <label className="block text-sm font-medium text-ink">
                                 Imię
                                 <input
+                                    data-field="NameFirst"
+                                    data-validation="person-name"
+                                    maxLength={NAME_MAX_LENGTH}
                                     className={inputClass}
                                     value={nameFirst}
                                     onChange={(event) => setNameFirst(event.target.value)}
@@ -294,6 +308,9 @@ const CompleteRegistrationScreen = () => {
                             <label className="block text-sm font-medium text-ink">
                                 Nazwisko
                                 <input
+                                    data-field="NameLast"
+                                    data-validation="person-name"
+                                    maxLength={NAME_MAX_LENGTH}
                                     className={inputClass}
                                     value={nameLast}
                                     onChange={(event) => setNameLast(event.target.value)}
@@ -304,6 +321,9 @@ const CompleteRegistrationScreen = () => {
                             <label className="block text-sm font-medium text-ink">
                                 Hasło
                                 <input
+                                    data-field="Password"
+                                    data-validation="password"
+                                    maxLength={50}
                                     className={inputClass}
                                     type="password"
                                     autoComplete="new-password"
@@ -354,6 +374,8 @@ const CompleteRegistrationScreen = () => {
                             </fieldset>
                             <label className="flex items-start gap-3 text-sm text-ink">
                                 <input
+                                    data-field="AcceptedRules"
+                                    data-validation-label="Akceptacja regulaminu"
                                     className="mt-1"
                                     type="checkbox"
                                     checked={acceptedRules}
@@ -376,6 +398,8 @@ const CompleteRegistrationScreen = () => {
                             </label>
                             <label className="flex items-start gap-3 text-sm text-ink">
                                 <input
+                                    data-field="AcceptedRodo"
+                                    data-validation-label="Zgoda na przetwarzanie danych"
                                     className="mt-1"
                                     type="checkbox"
                                     checked={acceptedRodo}

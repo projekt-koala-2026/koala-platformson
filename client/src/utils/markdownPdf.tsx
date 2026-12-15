@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { resolveApiAssetUrl } from "./apiFetcher";
+import { formatDate } from "./dateFormat";
 
 pdfMake.addVirtualFileSystem(pdfFonts);
 
@@ -86,7 +87,7 @@ export function markdownPdfDefinition({
     const subtitle = draft
         ? "Wersja robocza - niezapisane zmiany"
         : date && Number.isFinite(date.getTime())
-          ? `Ostatnia aktualizacja: ${date.toLocaleDateString("pl-PL")}`
+          ? `Ostatnia aktualizacja: ${formatDate(date)}`
           : "";
     return {
         pageSize: "A4",

@@ -10,6 +10,7 @@ import { useFeedbackState } from "../../hooks/useFeedbackState";
 import type { ApiTeamDetails, ApiTeamMember, RodoState } from "../../types/models";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult, apiUrl } from "../../utils/apiFetcher";
+import { formatDateTime } from "../../utils/dateFormat";
 import { rodoStatus as statusFor } from "../../utils/teamStatus";
 
 type StatusFilter = "ALL" | "RODO_UNVERIFIED" | "RODO_ACCEPTED" | "RODO_REJECTED";
@@ -366,10 +367,10 @@ const AdminRodoScreen = () => {
                                                         <StatusBadge status={status} />
                                                     </td>
                                                     <td className="px-4 py-4 text-ink-muted">
-                                                        {new Date(
+                                                        {formatDateTime(
                                                             application.rodo.rodoUpdatedAt ??
                                                                 application.rodo.updatedAt
-                                                        ).toLocaleString("pl-PL")}
+                                                        )}
                                                     </td>
                                                     <td className="px-4 py-4 text-right">
                                                         <Button
@@ -475,10 +476,10 @@ const AdminRodoScreen = () => {
                                     Przesłano
                                 </dt>
                                 <dd className="mt-1 text-sm text-ink-secondary">
-                                    {new Date(
+                                    {formatDateTime(
                                         selectedApplication.rodo.rodoCreatedAt ??
                                             selectedApplication.rodo.createdAt
-                                    ).toLocaleString("pl-PL")}
+                                    )}
                                 </dd>
                             </div>
                             <div>

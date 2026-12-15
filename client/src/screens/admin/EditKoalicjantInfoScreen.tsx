@@ -133,6 +133,8 @@ const EditKoalicjantInfo = () => {
     };
 
     const submit = async (event: FormEvent<HTMLFormElement>) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         if (saving || (!modal && !creating)) return;
         notifyFeedback(null);
@@ -186,7 +188,8 @@ const EditKoalicjantInfo = () => {
                     isVisible: normalized.isVisible,
                 },
                 modal ? "PUT" : "POST",
-                navigate
+                navigate,
+                validationScope
             );
             if (updated) {
                 const adapted = adaptKoalicjant(updated);
@@ -355,6 +358,8 @@ const EditKoalicjantInfo = () => {
                                 <label className="block text-sm font-medium text-ink">
                                     Imię *
                                     <input
+                                        data-field="NameFirst"
+                                        data-validation="person-name"
                                         value={form.nameFirst}
                                         onChange={(event) =>
                                             setForm((value) => ({
@@ -370,6 +375,8 @@ const EditKoalicjantInfo = () => {
                                 <label className="block text-sm font-medium text-ink">
                                     Nazwisko *
                                     <input
+                                        data-field="NameLast"
+                                        data-validation="person-name"
                                         value={form.nameLast}
                                         onChange={(event) =>
                                             setForm((value) => ({
@@ -386,6 +393,7 @@ const EditKoalicjantInfo = () => {
                                     Adres zdjęcia *
                                     <input
                                         value={form.profilePicture}
+                                        data-field="ProfilePicture"
                                         onChange={(event) =>
                                             setForm((value) => ({
                                                 ...value,
@@ -414,6 +422,7 @@ const EditKoalicjantInfo = () => {
                                 <label className="block text-sm font-medium text-ink">
                                     Opis *
                                     <textarea
+                                        data-field="Description"
                                         value={form.description}
                                         onChange={(event) =>
                                             setForm((value) => ({

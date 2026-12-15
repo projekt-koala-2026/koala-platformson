@@ -61,14 +61,25 @@ it("wymaga osobnej nazwy roboczej i zapisuje niezależny tytuł publiczny", asyn
         target: { value: "Treść wpisu" },
     });
     await user.click(screen.getByRole("button", { name: "Zapisz jako ukryty" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Podaj nazwę roboczą");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nazwa robocza");
+    expect(screen.getByRole("textbox", { name: /Nazwa robocza/ })).toHaveAttribute(
+        "aria-invalid",
+        "true"
+    );
     expect(payload).toBeUndefined();
-    fireEvent.change(screen.getByRole("textbox", { name: /Nazwa robocza/ }), {
-        target: { value: "Termin zgłoszeń" },
+    const nameInput = screen.getByRole("textbox", { name: /Nazwa robocza/ });
+    expect(nameInput).toHaveAttribute("maxlength", "100");
+    fireEvent.change(nameInput, { target: { value: "x".repeat(101) } });
+    await user.click(screen.getByRole("button", { name: "Zapisz jako ukryty" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("100 znaków");
+    expect(payload).toBeUndefined();
+    fireEvent.change(nameInput, {
+        target: { value: "Termin zgłoszeń 2026/27" },
     });
+    expect(nameInput).not.toHaveAttribute("aria-invalid");
     await user.click(screen.getByRole("button", { name: "Zapisz jako ukryty" }));
     await waitFor(() => expect(payload).toBeDefined());
-    expect(payload!.name).toBe("Termin zgłoszeń");
+    expect(payload!.name).toBe("Termin zgłoszeń 2026/27");
     expect(JSON.parse(payload!.contentJson).title_pl).toBe(title);
 });
 

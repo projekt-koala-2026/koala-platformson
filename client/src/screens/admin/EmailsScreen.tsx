@@ -38,6 +38,8 @@ export default function EmailsScreen() {
     const notifyFeedback = useFeedbackNotifier<{ error: boolean; message: string } | null>("error");
 
     const send = async (event: FormEvent) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         if (sending || !subject.trim() || !body.trim()) return;
         setSending(true);
@@ -49,7 +51,8 @@ export default function EmailsScreen() {
                 messageBody: body.trim(),
             },
             "POST",
-            navigate
+            navigate,
+            validationScope
         );
         if (result.status !== null && result.status >= 200 && result.status < 300) {
             notifyFeedback({
@@ -108,6 +111,7 @@ export default function EmailsScreen() {
                             <label className="block text-sm font-semibold">
                                 Temat wiadomości *
                                 <input
+                                    data-field="Subject"
                                     required
                                     value={subject}
                                     onChange={(event) => setSubject(event.target.value)}
@@ -117,6 +121,7 @@ export default function EmailsScreen() {
                             <label className="block text-sm font-semibold">
                                 Wiadomość *
                                 <textarea
+                                    data-field="Body"
                                     required
                                     rows={12}
                                     value={body}

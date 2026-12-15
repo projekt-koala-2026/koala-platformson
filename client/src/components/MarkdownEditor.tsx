@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FaMarkdown } from "react-icons/fa";
 import SimpleMDE from "react-simplemde-editor";
 import type { ManagedFile } from "../types/models";
+import { refreshFieldError } from "../utils/formValidation";
 import ImagePicker from "./ImagePicker";
 import Modal from "./Modal";
 
@@ -11,13 +12,25 @@ interface MarkdownEditorProps {
     initialValue?: string;
     disabled?: boolean;
     onChange?: ((value: string) => void) | null;
+    required?: boolean;
+    label?: string;
 }
 
-const MarkdownEditor = ({ initialValue = "", disabled = false, onChange }: MarkdownEditorProps) => {
+const MarkdownEditor = ({
+    initialValue = "",
+    disabled = false,
+    onChange,
+    required = false,
+    label = "Treść",
+}: MarkdownEditorProps) => {
     const [content, setContent] = useState(initialValue);
     const [showPicker, setShowPicker] = useState(false);
     const mdeInstance = useRef<EasyMDE | null>(null);
     const disabledRef = useRef(disabled);
+    const rootRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (rootRef.current) refreshFieldError(rootRef.current);
+    }, [content]);
 
     useEffect(() => {
         disabledRef.current = disabled;
@@ -75,7 +88,16 @@ const MarkdownEditor = ({ initialValue = "", disabled = false, onChange }: Markd
     );
 
     return (
-        <div className="w-full space-y-4">
+        <div
+            ref={rootRef}
+            className="w-full space-y-4"
+            tabIndex={-1}
+            data-field="ContentJson"
+            data-validation={required ? "required-content" : undefined}
+            data-validation-label={label}
+            data-validation-empty={!content.trim()}
+            aria-disabled={disabled || undefined}
+        >
             <details className="rounded-lg border border-line bg-surface-muted px-3 py-2 text-sm text-ink-secondary">
                 <summary className="cursor-pointer rounded font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus">
                     <FaMarkdown aria-hidden="true" className="mr-2 inline-block align-middle" />

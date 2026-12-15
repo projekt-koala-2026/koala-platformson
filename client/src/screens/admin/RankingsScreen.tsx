@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import Modal from "../../components/Modal";
+import NumberInput from "../../components/NumberInput";
 import RankingResults from "../../components/RankingResults";
 import SelectListbox from "../../components/SelectListbox";
 import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
@@ -11,6 +12,7 @@ import { useRankingBrowser } from "../../hooks/useRankingBrowser";
 import type { ApiRankingData } from "../../types/models";
 import { apiEndpoints } from "../../utils/apiEndpoints";
 import { apiRequestResult } from "../../utils/apiFetcher";
+import { isValidEntityName, NAME_MAX_LENGTH, NAME_RULE_HINT } from "../../utils/textValidation";
 
 type Mode = "add" | "edit" | "delete" | "generate-series" | "generate-total" | "publish";
 const titles: Record<Mode, string> = {
@@ -89,6 +91,10 @@ export default function RankingsScreen() {
         event.preventDefault();
         if (busy || !mode || !ranking) return;
         if (mode === "add" || mode === "edit") {
+            if (!isValidEntityName(name.trim())) {
+                notifyError(`Nazwa drużyny w rankingu: ${NAME_RULE_HINT}`);
+                return;
+            }
             const achieved = Number(points),
                 max = Number(maximum);
             if (
@@ -359,6 +365,9 @@ export default function RankingsScreen() {
                                 <label className="block text-sm font-medium">
                                     Nazwa drużyny
                                     <input
+                                        data-field="Name"
+                                        data-validation="entity-name"
+                                        maxLength={NAME_MAX_LENGTH}
                                         autoFocus
                                         required
                                         value={name}
@@ -367,30 +376,31 @@ export default function RankingsScreen() {
                                     />
                                 </label>
                                 <div className="grid gap-4 sm:grid-cols-2">
-                                    <label className="block text-sm font-medium">
-                                        Zdobyte punkty
-                                        <input
+                                    <div className="block text-sm font-medium">
+                                        <NumberInput
+                                            data-max-field="PointsMax"
+                                            data-field="PointsAchived"
+                                            label="Zdobyte punkty"
                                             required
-                                            type="number"
                                             min="0"
                                             step="1"
                                             value={points}
-                                            onChange={(e) => setPoints(e.target.value)}
+                                            onValueChange={(value) => setPoints(value)}
                                             className={inputClass}
                                         />
-                                    </label>
-                                    <label className="block text-sm font-medium">
-                                        Maksymalna liczba punktów
-                                        <input
+                                    </div>
+                                    <div className="block text-sm font-medium">
+                                        <NumberInput
+                                            data-field="PointsMax"
+                                            label="Maksymalna liczba punktów"
                                             required
-                                            type="number"
                                             min="0"
                                             step="1"
                                             value={maximum}
-                                            onChange={(e) => setMaximum(e.target.value)}
+                                            onValueChange={(value) => setMaximum(value)}
                                             className={inputClass}
                                         />
-                                    </label>
+                                    </div>
                                 </div>
                                 <label className="flex items-center gap-3">
                                     <input

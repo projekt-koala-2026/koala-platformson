@@ -45,7 +45,9 @@ describe("FileUploader", () => {
 
         await user.upload(input, file);
 
-        expect(onValidationError).toHaveBeenCalledWith("Dozwolone są tylko pliki PDF.");
+        expect(onValidationError).toHaveBeenCalledWith(
+            "Wybierz plik: Dozwolone są tylko pliki PDF."
+        );
         expect(onFileSelect).not.toHaveBeenCalled();
     });
 
@@ -134,7 +136,9 @@ describe("FileUploader", () => {
         });
 
         await waitFor(() =>
-            expect(onValidationError).toHaveBeenCalledWith("Plik przekracza limit rozmiaru.")
+            expect(onValidationError).toHaveBeenCalledWith(
+                "Wybierz plik: Plik przekracza limit rozmiaru."
+            )
         );
         expect(onFileSelect).not.toHaveBeenCalled();
     });

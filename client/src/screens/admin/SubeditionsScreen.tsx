@@ -12,8 +12,16 @@ import { useFeedbackNotifier, useFeedbackState } from "../../hooks/useFeedbackSt
 import type { ApiEdition, ApiSubedition } from "../../types/models";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
+import { formatDateTime } from "../../utils/dateFormat";
+import { reportDateIssues } from "../../utils/formValidation";
 import { localTimeHint, parseLocalDateTime, toDateTimeLocal } from "../../utils/localDateTime";
-import { containsEmoji, EMOJI_NAME_ERROR } from "../../utils/textValidation";
+import {
+    containsEmoji,
+    EMOJI_NAME_ERROR,
+    isValidEntityName,
+    NAME_MAX_LENGTH,
+    NAME_RULE_HINT,
+} from "../../utils/textValidation";
 
 const inputClass =
     "mt-2 w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink-heading focus:border-brand-focus focus:outline-none focus:ring-2 focus:ring-brand-muted";
@@ -96,17 +104,23 @@ export default function SubeditionsScreen() {
         setModal(true);
     };
     const save = async (event: FormEvent) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         let start: Date, end: Date;
         try {
             start = parseLocalDateTime(form.answerOpen, editing?.answerOpen);
             end = parseLocalDateTime(form.answerClose, editing?.answerClose);
         } catch (error) {
-            notifyError((error as Error).message);
+            reportDateIssues(event.currentTarget, (error as Error).message);
             return;
         }
         if (containsEmoji(form.name)) {
             setError(EMOJI_NAME_ERROR);
+            return;
+        }
+        if (!isValidEntityName(form.name.trim())) {
+            notifyError(`Nazwa serii: ${NAME_RULE_HINT}`);
             return;
         }
         if (
@@ -115,7 +129,10 @@ export default function SubeditionsScreen() {
             Number.isNaN(end.getTime()) ||
             end <= start
         ) {
-            notifyError("Podaj nazwę i poprawny okres odpowiadania.");
+            reportDateIssues(
+                event.currentTarget,
+                "Data zakończenia musi być późniejsza od daty rozpoczęcia."
+            );
             return;
         }
         setBusy(true);
@@ -132,7 +149,8 @@ export default function SubeditionsScreen() {
                 : apiEndpoints.subeditions(editionId),
             body,
             editing ? "PUT" : "POST",
-            navigate
+            navigate,
+            validationScope
         );
         if (result.data) {
             setItems((previous) =>
@@ -320,13 +338,8 @@ export default function SubeditionsScreen() {
                                                 </h3>
                                                 <p className="mt-1 text-sm text-ink-secondary">
                                                     {statusLabels[item.state] ?? item.state} ·{" "}
-                                                    {new Date(item.answerOpen).toLocaleString(
-                                                        "pl-PL"
-                                                    )}{" "}
-                                                    –{" "}
-                                                    {new Date(item.answerClose).toLocaleString(
-                                                        "pl-PL"
-                                                    )}
+                                                    {formatDateTime(item.answerOpen)} –{" "}
+                                                    {formatDateTime(item.answerClose)}
                                                 </p>
                                                 <RecordDates
                                                     createdAt={item.createdAt}
@@ -430,6 +443,9 @@ export default function SubeditionsScreen() {
                     <label className="block text-sm text-ink">
                         Nazwa
                         <input
+                            data-field="Name"
+                            data-validation="entity-name"
+                            maxLength={NAME_MAX_LENGTH}
                             className={inputClass}
                             value={form.name}
                             onChange={(e) => setForm({ ...form, name: e.target.value })}

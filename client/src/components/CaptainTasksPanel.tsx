@@ -10,6 +10,7 @@ import type {
 } from "../types/models";
 import { apiEndpoints, firstPage } from "../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult, apiUrl } from "../utils/apiFetcher";
+import { formatDateTime } from "../utils/dateFormat";
 import { sortTaskParts } from "../utils/taskPartOrder";
 import Button from "./Button";
 import Modal from "./Modal";
@@ -288,8 +289,8 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                     {selectedSeries && (
                         <p className="text-sm text-ink-secondary">
                             Odpowiedzi można zmieniać do{" "}
-                            {new Date(selectedSeries.answerClose).toLocaleString("pl-PL")}.
-                            Obowiązuje ostatnia zapisana odpowiedź na każdy podpunkt.
+                            {formatDateTime(selectedSeries.answerClose)}. Obowiązuje ostatnia
+                            zapisana odpowiedź na każdy podpunkt.
                         </p>
                     )}
                     {task ? (

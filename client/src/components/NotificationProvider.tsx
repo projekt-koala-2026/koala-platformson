@@ -8,6 +8,7 @@ import {
     FaTimes,
 } from "react-icons/fa";
 import { NotificationContext, type NotificationMessage } from "../contexts/NotificationContext";
+import FormValidationFeedback from "./FormValidationFeedback";
 
 interface Notification extends NotificationMessage {
     id: number;
@@ -153,13 +154,19 @@ export default function NotificationProvider({ children }: { children: ReactNode
         const item = { ...message, id: ++nextId.current };
         setItems((current) => [
             item,
-            ...current.filter(
-                (previous) => previous.message !== item.message || previous.tone !== item.tone
-            ),
+            ...current
+                .filter(
+                    (previous) => previous.message !== item.message || previous.tone !== item.tone
+                )
+                .filter(
+                    (previous) =>
+                        item.source !== "form-validation" || previous.source !== item.source
+                ),
         ]);
     }, []);
     return (
         <NotificationContext.Provider value={notify}>
+            <FormValidationFeedback />
             {children}
             {createPortal(
                 <section
