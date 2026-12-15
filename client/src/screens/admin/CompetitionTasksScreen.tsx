@@ -579,18 +579,17 @@ export default function CompetitionTasksScreen() {
                 }}
                 footer={
                     <div className="flex flex-wrap justify-end gap-3">
-                        <button
-                            type="button"
-                            className={actionClass}
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
                             disabled={busy}
                             onClick={() => {
                                 setMode(null);
                                 notifyError("");
                             }}
-                        >
-                            Anuluj
-                        </button>
+                        />
                         <Button
+                            variant={mode?.type.startsWith("delete") ? "danger" : "primary"}
                             text={
                                 busy
                                     ? "Zapisywanie…"
@@ -601,11 +600,6 @@ export default function CompetitionTasksScreen() {
                             type="submit"
                             form={taskFormId}
                             disabled={busy || confirmSingle}
-                            className={
-                                mode?.type.startsWith("delete")
-                                    ? "bg-danger hover:bg-danger-hover"
-                                    : ""
-                            }
                         />
                     </div>
                 }

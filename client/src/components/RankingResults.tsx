@@ -68,11 +68,11 @@ export default function RankingResults({
                                                     onClick={() => onEdit(row)}
                                                 />
                                                 <Button
+                                                    variant="danger"
                                                     text="Usuń"
                                                     icon={<FaTrash />}
                                                     disabled={disabled}
                                                     onClick={() => onDelete?.(row)}
-                                                    className="bg-danger hover:bg-danger-hover"
                                                 />
                                             </div>
                                         </td>

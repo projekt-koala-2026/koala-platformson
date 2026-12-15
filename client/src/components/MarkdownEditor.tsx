@@ -93,6 +93,14 @@ const MarkdownEditor = ({ initialValue = "", disabled = false, onChange }: Markd
                         tworzą nową linię w tym samym akapicie. Wygląd tekstu sprawdzisz w
                         podglądzie.
                     </p>
+                    <p>
+                        Surowy HTML, np. tagi <code>{"<html>"}</code> lub <code>{"<code>"}</code>,
+                        nie jest obsługiwany. Do formatowania używaj składni Markdown.
+                    </p>
+                    <p>
+                        Kod możesz wyświetlić jako tekst: pojedynczymi znakami <code>`</code>
+                        otocz krótki fragment, a potrójnymi <code>```</code> — blok kodu.
+                    </p>
                 </div>
             </details>
             <SimpleMDE

@@ -306,12 +306,7 @@ export default function TaskAssignmentStatus({
                 maxWidth="lg"
                 footer={
                     <div className="flex flex-wrap justify-end gap-3">
-                        <Button
-                            text="Anuluj"
-                            disabled={busy}
-                            className="bg-surface-subtle text-ink hover:bg-surface-disabled"
-                            onClick={close}
-                        />
+                        <Button variant="secondary" text="Anuluj" disabled={busy} onClick={close} />
                         <Button
                             text={busy ? "Zapisywanie…" : "Zapisz"}
                             disabled={busy || !first || !second}

@@ -404,6 +404,41 @@ const AdminRodoScreen = () => {
                 }}
                 title="Weryfikacja zgody RODO"
                 maxWidth="lg"
+                footer={
+                    selectedApplication && (
+                        <div className="flex flex-wrap items-center justify-end gap-3">
+                            {selectedApplication.rodo.rodoState !== "RODO_REJECTED" && (
+                                <Button
+                                    variant="danger"
+                                    text={
+                                        <>
+                                            <FaTimes aria-hidden="true" />
+                                            Odrzuć
+                                        </>
+                                    }
+                                    onClick={() =>
+                                        void setRodoState(selectedApplication, "RODO_REJECTED")
+                                    }
+                                    disabled={savingKey === selectedApplication.key}
+                                />
+                            )}
+                            {selectedApplication.rodo.rodoState !== "RODO_ACCEPTED" && (
+                                <Button
+                                    text={
+                                        <>
+                                            <FaCheck aria-hidden="true" />
+                                            Zatwierdź
+                                        </>
+                                    }
+                                    onClick={() =>
+                                        void setRodoState(selectedApplication, "RODO_ACCEPTED")
+                                    }
+                                    disabled={savingKey === selectedApplication.key}
+                                />
+                            )}
+                        </div>
+                    )
+                }
             >
                 {selectedApplication && (
                     <div className="space-y-5">
@@ -486,38 +521,6 @@ const AdminRodoScreen = () => {
                             <FaEye aria-hidden="true" />
                             Otwórz przesłany dokument
                         </a>
-
-                        <div className="flex flex-col gap-3 border-t border-line-subtle pt-5 sm:flex-row sm:flex-wrap sm:justify-end">
-                            {selectedApplication.rodo.rodoState !== "RODO_REJECTED" && (
-                                <Button
-                                    text={
-                                        <>
-                                            <FaTimes aria-hidden="true" />
-                                            Odrzuć
-                                        </>
-                                    }
-                                    onClick={() =>
-                                        void setRodoState(selectedApplication, "RODO_REJECTED")
-                                    }
-                                    disabled={savingKey === selectedApplication.key}
-                                    className="bg-danger hover:bg-danger-hover active:bg-danger-active focus:ring-danger-focus"
-                                />
-                            )}
-                            {selectedApplication.rodo.rodoState !== "RODO_ACCEPTED" && (
-                                <Button
-                                    text={
-                                        <>
-                                            <FaCheck aria-hidden="true" />
-                                            Zatwierdź
-                                        </>
-                                    }
-                                    onClick={() =>
-                                        void setRodoState(selectedApplication, "RODO_ACCEPTED")
-                                    }
-                                    disabled={savingKey === selectedApplication.key}
-                                />
-                            )}
-                        </div>
                     </div>
                 )}
             </Modal>

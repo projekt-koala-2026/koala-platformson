@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { FaEdit, FaFilePdf, FaTrash, FaUpload } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import { useFeedbackNotifier } from "../hooks/useFeedbackState";
@@ -23,6 +23,8 @@ export default function EditionTaskFilePanel({
     onBusyChange: (busy: boolean) => void;
     disabled?: boolean;
 }) {
+    const modalFormId = useId();
+
     const navigate = useNavigate();
     const [mode, setMode] = useState<"upload" | "window" | "delete" | null>(null);
     const [file, setFile] = useState<File | null>(null);
@@ -161,10 +163,10 @@ export default function EditionTaskFilePanel({
                                 onClick={() => open("window")}
                             />
                             <Button
+                                variant="danger"
                                 text="Usuń PDF"
                                 icon={<FaTrash />}
                                 disabled={disabled || busy || edition.state === "CLOSED"}
-                                className="bg-danger hover:bg-danger-hover"
                                 onClick={() => open("delete")}
                             />
                         </>
@@ -184,8 +186,29 @@ export default function EditionTaskFilePanel({
                 }}
                 title={mode === "delete" ? "Usuń plik zadań" : "Plik zadań i dostępność"}
                 maxWidth="lg"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            disabled={busy}
+                            onClick={() => setMode(null)}
+                        />
+                        <Button
+                            variant={mode === "delete" ? "danger" : "primary"}
+                            text={busy ? "Zapisywanie…" : mode === "delete" ? "Usuń PDF" : "Zapisz"}
+                            type="submit"
+                            form={modalFormId}
+                            disabled={busy || (mode === "upload" && !file)}
+                        />
+                    </div>
+                }
             >
-                <form onSubmit={(event) => void submit(event)} className="space-y-4">
+                <form
+                    id={modalFormId}
+                    onSubmit={(event) => void submit(event)}
+                    className="space-y-4"
+                >
                     {mode !== "delete" && (
                         <p className="text-xs text-ink-secondary">{localTimeHint}</p>
                     )}
@@ -241,20 +264,6 @@ export default function EditionTaskFilePanel({
                                 </div>
                             </>
                         )}
-                        <div className="flex flex-wrap justify-end gap-3">
-                            <Button text="Anuluj" onClick={() => setMode(null)} />
-                            <Button
-                                text={
-                                    busy
-                                        ? "Zapisywanie…"
-                                        : mode === "delete"
-                                          ? "Usuń PDF"
-                                          : "Zapisz"
-                                }
-                                type="submit"
-                                disabled={busy || (mode === "upload" && !file)}
-                            />
-                        </div>
                     </fieldset>
                 </form>
             </Modal>

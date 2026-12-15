@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { FaFilePdf, FaPlus, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
@@ -39,6 +39,8 @@ const validatePdf = (file: File) => {
 };
 
 const EditProblemsScreen = () => {
+    const modalFormId = useId();
+
     const navigate = useNavigate();
     const canEdit = useMemo(() => isAdmin() || isEditor(), []);
     const [editions, setEditions] = useState<Edition[]>([]);
@@ -368,6 +370,7 @@ const EditProblemsScreen = () => {
                                                             </span>
                                                         </a>
                                                         <Button
+                                                            variant="danger"
                                                             text={
                                                                 <>
                                                                     <FaTrash />
@@ -380,7 +383,7 @@ const EditProblemsScreen = () => {
                                                             onClick={() =>
                                                                 void deletePdf(subpoint, pdf)
                                                             }
-                                                            className="shrink-0 bg-danger px-3 hover:bg-danger-hover"
+                                                            className="shrink-0 px-3"
                                                         />
                                                     </li>
                                                 ))}
@@ -399,8 +402,25 @@ const EditProblemsScreen = () => {
                 onClose={closeAddModal}
                 title="Dodaj dokument"
                 maxWidth="lg"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            disabled={uploading}
+                            onClick={closeAddModal}
+                        />
+                        <Button
+                            type="submit"
+                            form={modalFormId}
+                            text={uploading ? "Zapisywanie…" : "Dodaj dokument"}
+                            icon={<FaPlus />}
+                            disabled={uploading || !selectedEditionId}
+                        />
+                    </div>
+                }
             >
-                <form onSubmit={(event) => void addEntry(event)}>
+                <form id={modalFormId} onSubmit={(event) => void addEntry(event)}>
                     <p className="mb-5 text-sm text-ink-secondary">
                         Dokument zostanie dodany do edycji{" "}
                         <strong className="font-semibold text-ink-heading">
@@ -461,21 +481,6 @@ const EditProblemsScreen = () => {
                                 setSelectedFile(file);
                                 notifyFeedback(null);
                             }}
-                        />
-                    </div>
-
-                    <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                        <Button
-                            text="Anuluj"
-                            disabled={uploading}
-                            onClick={closeAddModal}
-                            className="bg-surface-subtle text-ink-strong hover:bg-surface-disabled active:bg-surface-active"
-                        />
-                        <Button
-                            type="submit"
-                            text={uploading ? "Zapisywanie…" : "Dodaj dokument"}
-                            icon={<FaPlus />}
-                            disabled={uploading || !selectedEditionId}
                         />
                     </div>
                 </form>

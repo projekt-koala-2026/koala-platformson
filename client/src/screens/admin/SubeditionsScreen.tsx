@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { FaEdit, FaFlagCheckered, FaPlay, FaPlus, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
@@ -20,6 +20,8 @@ const inputClass =
 const statusLabels = { INACTIVE: "Nieaktywna", ACTIVE: "Aktywna", CLOSED: "Zakończona" };
 
 export default function SubeditionsScreen() {
+    const modalFormId = useId();
+
     const navigate = useNavigate();
     const [editions, setEditions] = useState<ApiEdition[]>([]);
     const [editionId, setEditionId] = useState("");
@@ -361,10 +363,10 @@ export default function SubeditionsScreen() {
                                                             }
                                                         />
                                                         <Button
+                                                            variant="danger"
                                                             text="Usuń"
                                                             icon={<FaTrash />}
                                                             disabled={busy}
-                                                            className="bg-danger hover:bg-danger-hover"
                                                             onClick={() =>
                                                                 void action(item, "delete")
                                                             }
@@ -401,8 +403,24 @@ export default function SubeditionsScreen() {
                 }}
                 title={editing ? "Edytuj serię I etapu" : "Dodaj serię I etapu"}
                 maxWidth="md"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            disabled={busy}
+                            onClick={() => setModal(false)}
+                        />
+                        <Button
+                            type="submit"
+                            form={modalFormId}
+                            text={busy ? "Zapisywanie…" : "Zapisz"}
+                            disabled={busy}
+                        />
+                    </div>
+                }
             >
-                <form onSubmit={(event) => void save(event)} className="space-y-4">
+                <form id={modalFormId} onSubmit={(event) => void save(event)} className="space-y-4">
                     <p className="text-xs text-ink-secondary">{localTimeHint}</p>
                     {error && (
                         <p role="alert" className="app-status-danger rounded-xl border p-3">
@@ -432,19 +450,6 @@ export default function SubeditionsScreen() {
                         disabled={busy}
                         required
                     />
-                    <div className="flex justify-end gap-2">
-                        <Button
-                            text="Anuluj"
-                            disabled={busy}
-                            onClick={() => setModal(false)}
-                            className="bg-surface-subtle text-ink hover:bg-surface-disabled"
-                        />
-                        <Button
-                            type="submit"
-                            text={busy ? "Zapisywanie…" : "Zapisz"}
-                            disabled={busy}
-                        />
-                    </div>
                 </form>
             </Modal>
         </div>

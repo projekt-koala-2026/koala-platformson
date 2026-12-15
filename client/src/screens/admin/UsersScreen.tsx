@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { FaEdit, FaPlus, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
@@ -43,6 +43,10 @@ const normalizeSearch = (value: string) =>
         .replace(/ł/g, "l");
 
 const UsersScreen = () => {
+    const rolesFormId = useId();
+
+    const inviteFormId = useId();
+
     const navigate = useNavigate();
     const currentUserId = useMemo(() => localStorage.getItem("userId"), []);
     const [users, setUsers] = useState<User[]>([]);
@@ -350,6 +354,7 @@ const UsersScreen = () => {
                                                 className="px-3"
                                             />
                                             <Button
+                                                variant="danger"
                                                 text={
                                                     <>
                                                         <span>Usuń</span>
@@ -358,7 +363,7 @@ const UsersScreen = () => {
                                                 }
                                                 disabled={isCurrentUser || deletingId === user.id}
                                                 onClick={() => void deleteUser(user)}
-                                                className="bg-danger px-3 hover:bg-danger-hover"
+                                                className="px-3"
                                             />
                                         </div>
                                     </div>
@@ -374,8 +379,25 @@ const UsersScreen = () => {
                 onClose={closeCreate}
                 title="Zaproś użytkownika"
                 maxWidth="md"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            disabled={creating}
+                            onClick={closeCreate}
+                        />
+                        <Button
+                            type="submit"
+                            form={inviteFormId}
+                            text={creating ? "Wysyłanie…" : "Wyślij zaproszenie"}
+                            disabled={creating}
+                        />
+                    </div>
+                }
             >
                 <form
+                    id={inviteFormId}
                     className="space-y-4"
                     onSubmit={(event) => {
                         event.preventDefault();
@@ -413,21 +435,6 @@ const UsersScreen = () => {
                             ))}
                         </div>
                     </div>
-                    <div className="flex justify-end gap-3 pt-2">
-                        <button
-                            type="button"
-                            disabled={creating}
-                            onClick={closeCreate}
-                            className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            Anuluj
-                        </button>
-                        <Button
-                            type="submit"
-                            text={creating ? "Wysyłanie…" : "Wyślij zaproszenie"}
-                            disabled={creating}
-                        />
-                    </div>
                 </form>
             </Modal>
 
@@ -436,8 +443,25 @@ const UsersScreen = () => {
                 onClose={closeRoleEditor}
                 title="Edytuj role użytkownika"
                 maxWidth="md"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            disabled={updatingRoles}
+                            onClick={closeRoleEditor}
+                        />
+                        <Button
+                            type="submit"
+                            form={rolesFormId}
+                            text={updatingRoles ? "Zapisywanie…" : "Zapisz role"}
+                            disabled={updatingRoles}
+                        />
+                    </div>
+                }
             >
                 <form
+                    id={rolesFormId}
                     className="space-y-4"
                     onSubmit={(event) => {
                         event.preventDefault();
@@ -468,21 +492,6 @@ const UsersScreen = () => {
                                 </label>
                             ))}
                         </div>
-                    </div>
-                    <div className="flex justify-end gap-3 pt-2">
-                        <button
-                            type="button"
-                            disabled={updatingRoles}
-                            onClick={closeRoleEditor}
-                            className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            Anuluj
-                        </button>
-                        <Button
-                            type="submit"
-                            text={updatingRoles ? "Zapisywanie…" : "Zapisz role"}
-                            disabled={updatingRoles}
-                        />
                     </div>
                 </form>
             </Modal>

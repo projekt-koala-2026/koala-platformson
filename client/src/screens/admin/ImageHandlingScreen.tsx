@@ -167,13 +167,13 @@ const ImageHandlingScreen = () => {
                             />
                             {selectedFile && (
                                 <Button
+                                    variant="secondary"
                                     text="Anuluj wybór"
                                     disabled={busy}
                                     onClick={() => {
                                         setSelectedFile(null);
                                         setName("");
                                     }}
-                                    className="bg-surface-muted text-ink hover:bg-surface-subtle"
                                 />
                             )}
                         </div>

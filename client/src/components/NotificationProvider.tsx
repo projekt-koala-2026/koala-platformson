@@ -12,6 +12,7 @@ import { NotificationContext, type NotificationMessage } from "../contexts/Notif
 interface Notification extends NotificationMessage {
     id: number;
 }
+const FADE_DURATION = 150;
 const styles = {
     success: { icon: FaCheckCircle, color: "app-status-success", title: "Gotowe" },
     error: {
@@ -37,32 +38,52 @@ function NotificationCard({
     const [hovered, setHovered] = useState(false);
     const [focused, setFocused] = useState(false);
     const [hidden, setHidden] = useState(document.hidden);
-    const remaining = useRef(item.tone === "error" ? 10000 : 5000);
+    const [closing, setClosing] = useState(false);
+    const startClosing = useCallback(() => setClosing(true), []);
+    const duration = item.tone === "error" ? 10000 : 5000;
+    const remaining = useRef(duration);
+    const progress = useRef<HTMLDivElement | null>(null);
     const previousFocus = useRef<HTMLElement | null>(null);
     const close = () => {
-        dismiss(item.id);
+        startClosing();
         if (previousFocus.current?.isConnected)
             previousFocus.current.focus({ preventScroll: true });
     };
+    useEffect(() => {
+        if (!closing) return;
+        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const timer = window.setTimeout(() => dismiss(item.id), reducedMotion ? 0 : FADE_DURATION);
+        return () => window.clearTimeout(timer);
+    }, [closing, dismiss, item.id]);
     useEffect(() => {
         const visibility = () => setHidden(document.hidden);
         document.addEventListener("visibilitychange", visibility);
         return () => document.removeEventListener("visibilitychange", visibility);
     }, []);
     useEffect(() => {
-        if (hovered || focused || hidden) return;
+        if (hovered || focused || hidden || closing) return;
         const started = Date.now();
-        const timer = window.setTimeout(() => dismiss(item.id), remaining.current);
+        const indicator = progress.current;
+        // The animation and dismissal use the same remaining time; no render loop is needed.
+        const animation = indicator?.animate?.(
+            [{ transform: `scaleX(${remaining.current / duration})` }, { transform: "scaleX(0)" }],
+            { duration: remaining.current, easing: "linear", fill: "forwards" }
+        );
+        const timer = window.setTimeout(startClosing, remaining.current);
         return () => {
             window.clearTimeout(timer);
-            remaining.current -= Date.now() - started;
+            remaining.current = Math.max(0, remaining.current - (Date.now() - started));
+            animation?.cancel();
+            if (indicator) indicator.style.transform = `scaleX(${remaining.current / duration})`;
         };
-    }, [dismiss, item.id, hovered, focused, hidden]);
+    }, [startClosing, item.id, duration, hovered, focused, hidden, closing]);
     const { icon: Icon, color, title } = styles[item.tone];
     return (
         <div
             data-notification
-            className="pointer-events-auto rounded-2xl border border-line-strong bg-surface shadow-2xl"
+            aria-hidden={closing || undefined}
+            inert={closing}
+            className={`${closing ? "notification-fade-out pointer-events-none" : "notification-fade-in pointer-events-auto"} rounded-2xl border border-line-strong bg-surface shadow-2xl`}
             onMouseEnter={() => setHovered(true)}
             onMouseLeave={() => setHovered(false)}
             onFocusCapture={(event) => {
@@ -80,24 +101,37 @@ function NotificationCard({
                 if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
             }}
         >
-            <div className={`flex items-start gap-3 rounded-2xl border p-4 ${color}`}>
-                <Icon aria-hidden="true" className="mt-0.5 shrink-0 text-lg" />
-                <div
-                    role={item.tone === "error" ? "alert" : "status"}
-                    aria-atomic="true"
-                    className="min-w-0 flex-1 text-sm leading-6 [overflow-wrap:anywhere]"
-                >
-                    <p className="font-semibold">{title}</p>
-                    <p className="mt-1 whitespace-pre-line">{item.message}</p>
+            <div className={`rounded-2xl border ${color}`}>
+                <div className="flex items-start gap-3 p-4">
+                    <Icon aria-hidden="true" className="mt-0.5 shrink-0 text-lg" />
+                    <div
+                        role={item.tone === "error" ? "alert" : "status"}
+                        aria-atomic="true"
+                        className="min-w-0 flex-1 text-sm leading-6 [overflow-wrap:anywhere]"
+                    >
+                        <p className="font-semibold">{title}</p>
+                        <p className="mt-1 whitespace-pre-line">{item.message}</p>
+                    </div>
+                    <button
+                        type="button"
+                        aria-label="Zamknij powiadomienie"
+                        onClick={close}
+                        className="-mr-1 -mt-1 shrink-0 rounded-lg p-2.5 hover:bg-surface/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus"
+                    >
+                        <FaTimes aria-hidden="true" />
+                    </button>
                 </div>
-                <button
-                    type="button"
-                    aria-label="Zamknij powiadomienie"
-                    onClick={close}
-                    className="-mr-1 -mt-1 shrink-0 rounded-lg p-2.5 hover:bg-surface/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus"
+                <div
+                    aria-hidden="true"
+                    className="mx-4 mb-3 h-1 overflow-hidden rounded-full bg-surface/70"
                 >
-                    <FaTimes aria-hidden="true" />
-                </button>
+                    <div
+                        ref={progress}
+                        data-notification-progress
+                        className="h-full w-full origin-left rounded-full bg-current"
+                        style={{ transform: "scaleX(1)" }}
+                    />
+                </div>
             </div>
         </div>
     );
