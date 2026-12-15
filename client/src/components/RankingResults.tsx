@@ -1,28 +1,52 @@
+import type { Ref } from "react";
 import { FaEdit, FaTrash } from "react-icons/fa";
-import { rankingPageSize } from "../hooks/useRankingBrowser";
 import type { ApiRankingData } from "../types/models";
 import Button from "./Button";
 import Pagination from "./Pagination";
 
 export default function RankingResults({
+    paginationRef,
+    onNavigate,
     rows,
     total,
     page,
     onPage,
+    pageSize = 20,
+    onPageSize,
     onEdit,
     onDelete,
     disabled = false,
 }: {
+    paginationRef?: Ref<HTMLElement>;
+    onNavigate?: () => void;
     rows: ApiRankingData[];
     total: number;
     page: number;
     onPage: (page: number) => void;
+    pageSize?: number;
+    onPageSize?: (size: number) => void;
     onEdit?: (row: ApiRankingData) => void;
     onDelete?: (row: ApiRankingData) => void;
     disabled?: boolean;
 }) {
+    const renderPagination = (position: "top" | "bottom") => (
+        <Pagination
+            anchorRef={paginationRef}
+            onNavigate={onNavigate}
+            position={position}
+            onPageSize={onPageSize}
+            label="Strony wyników"
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPage={onPage}
+            disabled={disabled}
+            className={position === "top" ? "mb-4" : "mt-4"}
+        />
+    );
     return (
         <>
+            {renderPagination("top")}
             {!rows.length ? (
                 <p className="rounded-xl border border-dashed border-line-strong p-6 text-center text-ink-muted">
                     Brak pozycji w rankingu.
@@ -42,7 +66,7 @@ export default function RankingResults({
                         <tbody>
                             {rows.map((row, i) => (
                                 <tr key={row.id} className="border-t border-line">
-                                    <td className="px-4 py-3">{page * rankingPageSize + i + 1}</td>
+                                    <td className="px-4 py-3">{page * pageSize + i + 1}</td>
                                     <td className="break-words px-4 py-3 font-medium text-ink-heading">
                                         {row.teamName}
                                     </td>
@@ -83,16 +107,7 @@ export default function RankingResults({
                     </table>
                 </div>
             )}
-            <Pagination
-                label="Strony wyników"
-                page={page}
-                pageSize={rankingPageSize}
-                total={total}
-                onPage={onPage}
-                disabled={disabled}
-                summary={<>Drużyny: {total}</>}
-                className="mt-4"
-            />
+            {renderPagination("bottom")}
         </>
     );
 }

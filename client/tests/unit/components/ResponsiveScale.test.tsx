@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { expect, it, vi } from "vitest";
@@ -66,7 +66,9 @@ it("keeps school results within their container without a wide scrolling table",
         "min-w-0",
         "overflow-hidden"
     );
-    expect(screen.getByRole("group", { name: "Strony szkół" })).toHaveClass("flex-nowrap");
+    const groups = screen.getAllByRole("group", { name: /Strony szkół/ });
+    expect(groups).toHaveLength(2);
+    groups.forEach((group) => expect(group).toHaveClass("flex-nowrap"));
 });
 
 it("paginates a large mocked school directory and shows the final page", async () => {
@@ -74,11 +76,16 @@ it("paginates a large mocked school directory and shows the final page", async (
     render(<SchoolsTable schools={mockSchools(123)} />);
 
     expect(screen.getByText("Mock School 001")).toBeInTheDocument();
-    expect(screen.queryByText("Mock School 051")).not.toBeInTheDocument();
-    expect(screen.getByText(/123 wyników/)).toBeInTheDocument();
+    expect(screen.queryByText("Mock School 011")).not.toBeInTheDocument();
+    expect(screen.getAllByText(/Wyniki: 1–10 z 123/)).toHaveLength(2);
 
-    await user.click(screen.getByRole("button", { name: "Ostatnia strona" }));
-    expect(screen.getByText("Mock School 101")).toBeInTheDocument();
+    await user.click(
+        within(screen.getByRole("navigation", { name: "Strony szkół — pod wynikami" })).getByRole(
+            "button",
+            { name: "Ostatnia strona" }
+        )
+    );
+    expect(screen.getByText("Mock School 121")).toBeInTheDocument();
     expect(screen.getByText("Mock School 123")).toBeInTheDocument();
     expect(screen.queryByText("Mock School 100")).not.toBeInTheDocument();
 });
@@ -154,13 +161,33 @@ it("renders a large mocked image library in the responsive grid with lazy-loaded
     const { container } = render(<ImagePicker onSelect={vi.fn()} />);
 
     const buttons = await screen.findAllByRole("button", { name: /Wybierz obraz/ });
-    expect(buttons).toHaveLength(12);
+    expect(buttons).toHaveLength(10);
     const grid = buttons[0].parentElement!.parentElement!;
     expect(grid).toHaveClass("grid-cols-2", "sm:grid-cols-3", "lg:grid-cols-4");
-    expect(container.querySelectorAll('img[loading="lazy"]')).toHaveLength(12);
-    await user.click(screen.getByRole("button", { name: "Ostatnia" }));
-    expect(screen.getAllByRole("button", { name: /Wybierz obraz/ })).toHaveLength(8);
+    expect(container.querySelectorAll('img[loading="lazy"]')).toHaveLength(10);
+    await user.click(
+        within(
+            screen.getByRole("navigation", { name: "Strony biblioteki — pod wynikami" })
+        ).getByRole("button", { name: "Ostatnia" })
+    );
+    expect(screen.getAllByRole("button", { name: /Wybierz obraz/ })).toHaveLength(10);
     expect(
         screen.getByRole("button", { name: "Wybierz obraz Mock image 079" })
     ).toBeInTheDocument();
+    const top = () =>
+        within(screen.getByRole("navigation", { name: "Strony biblioteki — nad wynikami" }));
+    const bottom = () =>
+        within(screen.getByRole("navigation", { name: "Strony biblioteki — pod wynikami" }));
+    await user.click(top().getByRole("button", { name: "Na stronie" }));
+    await user.click(screen.getByRole("option", { name: "20" }));
+    expect(screen.getAllByRole("button", { name: /Wybierz obraz/ })).toHaveLength(20);
+    expect(
+        screen.getByRole("button", { name: "Wybierz obraz Mock image 000" })
+    ).toBeInTheDocument();
+    await user.type(screen.getByRole("searchbox", { name: "Szukaj w bibliotece" }), "079");
+    await user.click(bottom().getByRole("button", { name: "Na stronie" }));
+    await user.click(screen.getByRole("option", { name: "30" }));
+    expect(screen.getByRole("searchbox", { name: "Szukaj w bibliotece" })).toHaveValue("079");
+    expect(screen.getAllByRole("button", { name: /Wybierz obraz/ })).toHaveLength(1);
+    expect(top().getByRole("button", { name: "Na stronie" })).toHaveTextContent("30");
 });

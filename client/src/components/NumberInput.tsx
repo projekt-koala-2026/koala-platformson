@@ -7,6 +7,7 @@ interface NumberInputProps extends Omit<
     "type" | "onChange"
 > {
     onValueChange?: (value: string) => void;
+    onStep?: (value: string) => void;
     containerClassName?: string;
     label?: string;
 }
@@ -16,6 +17,7 @@ const stepButtonClass =
 
 export default function NumberInput({
     onValueChange,
+    onStep,
     containerClassName = "w-full",
     className = "",
     id,
@@ -52,6 +54,7 @@ export default function NumberInput({
         else input.stepDown();
         onValueChange?.(input.value);
         if (props.value === undefined) refreshErrors(input);
+        onStep?.(input.value);
     };
 
     return (

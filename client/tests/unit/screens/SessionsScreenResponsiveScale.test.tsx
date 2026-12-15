@@ -21,24 +21,40 @@ const mockSessions = (count: number) =>
         expiresAt: "2099-01-01T00:00:00Z",
     }));
 
+const bottomPagination = () =>
+    within(screen.getByRole("navigation", { name: "Strony sesji — pod wynikami" }));
+
 it("paginates a large mocked session list in a horizontally scrollable table", async () => {
+    let requests = 0;
     server.use(
-        http.get(`${apiUrl}${apiEndpoints.sessions}`, () =>
-            HttpResponse.json({ data: mockSessions(47) })
-        )
+        http.get(`${apiUrl}${apiEndpoints.sessions}`, () => {
+            requests += 1;
+            return HttpResponse.json({ data: mockSessions(47) });
+        })
     );
     const { user } = renderWithRouter(<SessionsScreen area="team" />);
     const table = await screen.findByRole("table");
     expect(table.parentElement).toHaveClass("overflow-x-auto");
     expect(within(table).getAllByRole("row")).toHaveLength(21);
-    expect(screen.getByText(/Strona 1 z 3/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Strona 1 z 3/)).toHaveLength(2);
     expect(screen.getByText("mock-session-046")).toBeInTheDocument();
     expect(screen.queryByText("mock-session-026")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Następna" }));
-    expect(screen.getByText(/Strona 2 z 3/)).toBeInTheDocument();
+    await user.click(bottomPagination().getByRole("button", { name: "Następna" }));
+    expect(screen.getAllByText(/Strona 2 z 3/)).toHaveLength(2);
     expect(screen.getByText("mock-session-026")).toBeInTheDocument();
     expect(screen.queryByText("mock-session-046")).not.toBeInTheDocument();
+    await user.click(
+        within(screen.getByRole("navigation", { name: "Strony sesji — nad wynikami" })).getByRole(
+            "button",
+            { name: "Na stronie" }
+        )
+    );
+    await user.click(screen.getByRole("option", { name: "30" }));
+    expect(within(table).getAllByRole("row")).toHaveLength(31);
+    expect(screen.getByText("mock-session-046")).toBeInTheDocument();
+    expect(bottomPagination().getByRole("button", { name: "Na stronie" })).toHaveTextContent("30");
+    expect(requests).toBe(1);
 });
 
 it("loads active sessions through the active filter and bounds the table to one page", async () => {
@@ -59,6 +75,6 @@ it("loads active sessions through the active filter and bounds the table to one 
 
     const table = await screen.findByRole("table");
     expect(within(table).getAllByRole("row")).toHaveLength(15);
-    expect(screen.getByText(/Strona 1 z 1/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Następna" })).toBeDisabled();
+    expect(screen.getAllByText(/Strona 1 z 1/)).toHaveLength(2);
+    expect(bottomPagination().getByRole("button", { name: "Następna" })).toBeDisabled();
 });

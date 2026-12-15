@@ -301,9 +301,13 @@ export default function RankingsScreen() {
                             </p>
                         )}
                         <RankingResults
+                            paginationRef={browser.paginationRef}
+                            onNavigate={browser.requestScroll}
                             rows={browser.rows}
                             total={browser.total}
                             page={browser.page}
+                            pageSize={browser.pageSize}
+                            onPageSize={browser.changePageSize}
                             onPage={browser.setPage}
                             onEdit={(item) => open("edit", item)}
                             onDelete={(item) => open("delete", item)}

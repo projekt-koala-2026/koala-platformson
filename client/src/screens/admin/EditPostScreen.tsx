@@ -10,6 +10,7 @@ import Pagination from "../../components/Pagination";
 import RecordDates from "../../components/RecordDates";
 import SelectListbox from "../../components/SelectListbox";
 import { useFeedbackState } from "../../hooks/useFeedbackState";
+import { usePaginationScroll } from "../../hooks/usePaginationScroll";
 import type { ApiEdition, ApiPost, Edition, Post } from "../../types/models";
 import { adaptEdition, adaptPost } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
@@ -25,7 +26,6 @@ import {
 } from "../../utils/textValidation";
 
 const POSTS_ENDPOINT = apiEndpoints.posts;
-const POSTS_PAGE_SIZE = 10;
 
 type Feedback = { tone: "success" | "error"; message: string } | null;
 
@@ -45,6 +45,7 @@ const EditPostScreen = () => {
     const isAdminUser = useMemo(() => isAdmin(), []);
     const [posts, setPosts] = useState<Post[]>([]);
     const [postsPage, setPostsPage] = useState(0);
+    const [postsPageSize, setPostsPageSize] = useState(10);
     const [postsTotal, setPostsTotal] = useState(0);
     const [postsLoading, setPostsLoading] = useState(true);
     const [postsError, setPostsError] = useState(false);
@@ -118,7 +119,7 @@ const EditPostScreen = () => {
     useEffect(() => {
         let active = true;
         void apiRequestResult<ApiPost[]>(
-            `${POSTS_ENDPOINT}?PageNumber=${postsPage}&PageSize=${POSTS_PAGE_SIZE}&Search=${encodeURIComponent(postsSearch)}&Title=${encodeURIComponent(postsTitle)}${editionFilter ? `&EditionId=${encodeURIComponent(editionFilter)}` : ""}`,
+            `${POSTS_ENDPOINT}?PageNumber=${postsPage}&PageSize=${postsPageSize}&Search=${encodeURIComponent(postsSearch)}&Title=${encodeURIComponent(postsTitle)}${editionFilter ? `&EditionId=${encodeURIComponent(editionFilter)}` : ""}`,
             null,
             "GET",
             navigate
@@ -126,7 +127,7 @@ const EditPostScreen = () => {
             if (!active) return;
             if (result.data) {
                 const total = result.pagination?.totalNumber ?? result.data.length;
-                const lastPage = Math.max(0, Math.ceil(total / POSTS_PAGE_SIZE) - 1);
+                const lastPage = Math.max(0, Math.ceil(total / postsPageSize) - 1);
                 if (postsPage > lastPage) {
                     setPostsPage(lastPage);
                     return;
@@ -146,7 +147,7 @@ const EditPostScreen = () => {
         return () => {
             active = false;
         };
-    }, [navigate, postsPage, postsRevision, postsSearch, postsTitle, editionFilter]);
+    }, [navigate, postsPage, postsPageSize, postsRevision, postsSearch, postsTitle, editionFilter]);
 
     const refreshPosts = (page = postsPage) => {
         setPostsLoading(true);
@@ -508,6 +509,26 @@ const EditPostScreen = () => {
         </fieldset>
     );
 
+    const { paginationRef, requestScroll } = usePaginationScroll(postsLoading);
+    const renderPagination = (position: "top" | "bottom") => (
+        <Pagination
+            anchorRef={paginationRef}
+            onNavigate={requestScroll}
+            position={position}
+            onPageSize={(size) => {
+                setPostsPageSize(size);
+                setPostsPage(0);
+                setPostsLoading(true);
+            }}
+            label="Strony wpisów"
+            page={postsPage}
+            pageSize={postsPageSize}
+            total={postsTotal}
+            onPage={refreshPosts}
+            disabled={loading || postsLoading || busy || postsError}
+            className={position === "top" ? "mb-4" : "mt-4"}
+        />
+    );
     return (
         <div className="min-h-screen bg-canvas text-ink-heading">
             <AdminHeader navigate={navigate} />
@@ -591,6 +612,7 @@ const EditPostScreen = () => {
                         />
                     </label>
                 </fieldset>
+                {renderPagination("top")}
                 {loading || postsLoading ? (
                     <p role="status" className="p-4 text-ink-secondary">
                         Ładowanie wpisów…
@@ -729,16 +751,7 @@ const EditPostScreen = () => {
                         ))}
                     </section>
                 )}
-                <Pagination
-                    label="Strony wpisów"
-                    page={postsPage}
-                    pageSize={POSTS_PAGE_SIZE}
-                    total={postsTotal}
-                    onPage={refreshPosts}
-                    disabled={loading || postsLoading || busy || postsError}
-                    summary={<>{postsTotal} wpisów</>}
-                    className="mt-4"
-                />
+                {renderPagination("bottom")}
             </main>
             <Modal
                 isOpen={editingPostId !== null || creating}

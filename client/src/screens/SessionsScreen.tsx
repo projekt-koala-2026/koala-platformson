@@ -9,6 +9,7 @@ import PublicFooter from "../components/PublicFooter";
 import PublicHeader from "../components/PublicHeader";
 import SelectListbox from "../components/SelectListbox";
 import { useFeedbackNotifier, useFeedbackState } from "../hooks/useFeedbackState";
+import { usePaginationScroll } from "../hooks/usePaginationScroll";
 import type { ApiSession } from "../types/models";
 import { apiEndpoints, firstPage } from "../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../utils/apiFetcher";
@@ -16,7 +17,6 @@ import { clearStoredSession, getStoredUserId, type AuthArea } from "../utils/aut
 import { formatDateTime } from "../utils/dateFormat";
 
 type Action = { type: "delete" | "deactivate"; session: ApiSession } | { type: "all" };
-const pageSize = 20;
 const isActive = (session: ApiSession) =>
     session.state === "ACTIVE" && Date.parse(session.expiresAt) > Date.now();
 const date = (value: string) => (Number.isNaN(Date.parse(value)) ? "—" : formatDateTime(value));
@@ -35,7 +35,8 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
     const navigate = useNavigate();
     const [sessions, setSessions] = useState<ApiSession[]>([]);
     const [filter, setFilter] = useState("all");
-    const [page, setPage] = useState(0);
+    const [{ page, pageSize }, setPagination] = useState({ page: 0, pageSize: 20 });
+    const setPage = (page: number) => setPagination((current) => ({ ...current, page }));
     const [revision, setRevision] = useState(0);
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
@@ -69,9 +70,13 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
                         a.sessionId.localeCompare(b.sessionId)
                 );
                 setSessions(items);
-                setPage((current) =>
-                    Math.min(current, Math.max(0, Math.ceil(items.length / pageSize) - 1))
-                );
+                setPagination((current) => ({
+                    ...current,
+                    page: Math.min(
+                        current.page,
+                        Math.max(0, Math.ceil(items.length / current.pageSize) - 1)
+                    ),
+                }));
             } else {
                 setSessions([]);
                 setError(result.error?.message ?? "Nie udało się pobrać sesji.");
@@ -142,6 +147,22 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
         setRevision((value) => value + 1);
     };
 
+    const { paginationRef, requestScroll } = usePaginationScroll(loading);
+    const renderPagination = (position: "top" | "bottom") => (
+        <Pagination
+            anchorRef={paginationRef}
+            onNavigate={requestScroll}
+            position={position}
+            onPageSize={(pageSize) => setPagination({ page: 0, pageSize })}
+            label="Strony sesji"
+            page={page}
+            pageSize={pageSize}
+            total={sessions.length}
+            onPage={setPage}
+            disabled={busy}
+            className={position === "top" ? "mb-4" : "mt-4"}
+        />
+    );
     return (
         <div className="flex min-h-screen flex-col bg-canvas text-ink-heading">
             {area === "organization" ? (
@@ -216,6 +237,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
                 ) : (
                     !error && (
                         <>
+                            {renderPagination("top")}
                             <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
                                 <table className="w-full text-left text-sm">
                                     <thead className="bg-surface-muted text-ink-secondary">
@@ -293,16 +315,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
                                     </tbody>
                                 </table>
                             </div>
-                            <Pagination
-                                label="Strony sesji"
-                                page={page}
-                                pageSize={pageSize}
-                                total={sessions.length}
-                                onPage={setPage}
-                                disabled={busy}
-                                summary={<>{sessions.length} sesji</>}
-                                className="mt-4"
-                            />
+                            {renderPagination("bottom")}
                         </>
                     )
                 )}

@@ -3,8 +3,7 @@ import { useNavigate } from "react-router-dom";
 import type { ApiEdition, ApiRanking, ApiRankingData, ApiSubedition } from "../types/models";
 import { apiEndpoints, firstPage } from "../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../utils/apiFetcher";
-
-export const rankingPageSize = 20;
+import { usePaginationScroll } from "./usePaginationScroll";
 
 export function useRankingBrowser(publicOnly = false) {
     const navigate = useNavigate();
@@ -15,12 +14,13 @@ export function useRankingBrowser(publicOnly = false) {
     const [seriesReady, setSeriesReady] = useState(false);
     const [rankingId, setRankingId] = useState("");
     const [page, setPage] = useState(0);
+    const [pageSize, setPageSize] = useState(20);
     const [revision, setRevision] = useState(0);
     const [error, setError] = useState("");
     const [editionsLoaded, setEditionsLoaded] = useState(false);
     const [catalogKey, setCatalogKey] = useState("");
     const [data, setData] = useState({ key: "", rows: [] as ApiRankingData[], total: 0 });
-    const key = `${editionId}/${rankingId}/${page}/${revision}`;
+    const key = `${editionId}/${rankingId}/${pageSize}/${page}/${revision}`;
 
     useEffect(() => {
         let active = true;
@@ -110,7 +110,7 @@ export function useRankingBrowser(publicOnly = false) {
             ? apiEndpoints.seriesRanking(selected.etap1SeriesId, rankingId)
             : apiEndpoints.ranking(editionId, rankingId);
         void apiRequestResult<ApiRankingData[]>(
-            `${url}?PageNumber=${page}&PageSize=${rankingPageSize}`,
+            `${url}?PageNumber=${page}&PageSize=${pageSize}`,
             null,
             "GET",
             navigate
@@ -122,7 +122,7 @@ export function useRankingBrowser(publicOnly = false) {
                 return;
             }
             const total = result.pagination?.totalNumber ?? result.data.length;
-            const last = Math.max(0, Math.ceil(total / rankingPageSize) - 1);
+            const last = Math.max(0, Math.ceil(total / pageSize) - 1);
             if (page > last) {
                 setPage(last);
                 return;
@@ -132,7 +132,7 @@ export function useRankingBrowser(publicOnly = false) {
         return () => {
             active = false;
         };
-    }, [editionId, rankingId, page, revision, navigate, key, catalogKey, rankings]);
+    }, [editionId, rankingId, pageSize, page, revision, navigate, key, catalogKey, rankings]);
 
     const chooseEdition = (id: string) => {
         setError("");
@@ -153,7 +153,11 @@ export function useRankingBrowser(publicOnly = false) {
         setRevision((value) => value + 1);
     };
     const catalogLoading = Boolean(editionId) && catalogKey !== `${editionId}/${revision}`;
+    const loading = !editionsLoaded || catalogLoading || (Boolean(rankingId) && data.key !== key);
+    const { paginationRef, requestScroll } = usePaginationScroll(loading);
     return {
+        paginationRef,
+        requestScroll,
         editions,
         editionId,
         chooseEdition,
@@ -166,9 +170,14 @@ export function useRankingBrowser(publicOnly = false) {
         ranking: rankings.find((r) => r.rankingId === rankingId),
         rows: data.key === key ? data.rows : [],
         total: data.key === key ? data.total : 0,
-        loading: !editionsLoaded || catalogLoading || (Boolean(rankingId) && data.key !== key),
+        loading,
         page,
         setPage,
+        pageSize,
+        changePageSize: (size: number) => {
+            setPage(0);
+            setPageSize(size);
+        },
         refresh,
         error,
         setError,
