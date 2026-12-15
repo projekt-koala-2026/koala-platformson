@@ -437,8 +437,12 @@ const EditProblemsScreen = () => {
                     </div>
                 }
             >
-                <form id={modalFormId} onSubmit={(event) => void addEntry(event)}>
-                    <p className="mb-5 text-sm text-ink-secondary">
+                <form
+                    id={modalFormId}
+                    onSubmit={(event) => void addEntry(event)}
+                    className="min-w-0 space-y-5"
+                >
+                    <p className="rounded-xl border border-line bg-canvas px-4 py-3 text-sm leading-6 text-ink-secondary">
                         Dokument zostanie dodany do edycji{" "}
                         <strong className="font-semibold text-ink-heading">
                             {selectedEdition?.title ?? "—"}
@@ -449,7 +453,7 @@ const EditProblemsScreen = () => {
                     {feedback?.tone === "error" && (
                         <p
                             role="alert"
-                            className="mb-5 rounded-xl border px-4 py-3 text-sm app-status-danger"
+                            className="rounded-xl border px-4 py-3 text-sm leading-6 app-status-danger"
                         >
                             {feedback.message}
                         </p>
@@ -467,7 +471,7 @@ const EditProblemsScreen = () => {
                             placeholder="np. Seria pierwsza"
                             autoFocus
                             disabled={uploading}
-                            className="mt-2 w-full rounded-xl border border-line-strong px-3 py-2.5 shadow-sm outline-none transition focus:border-brand-focus focus:ring-2 focus:ring-brand-muted disabled:cursor-not-allowed disabled:bg-surface-muted"
+                            className="mt-2 block w-full min-w-0 rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink shadow-sm outline-none transition placeholder:text-ink-subtle focus:border-brand-focus focus:ring-2 focus:ring-brand-muted disabled:cursor-not-allowed disabled:bg-surface-muted"
                             required
                         />
                     </label>
@@ -479,11 +483,11 @@ const EditProblemsScreen = () => {
                             onChange={(event) => setDescriptionInputValue(event.target.value)}
                             placeholder="np. Zadania pierwszej serii I etapu dla szkół ponadpodstawowych"
                             disabled={uploading}
-                            className="mt-2 w-full rounded-xl border border-line-strong px-3 py-2.5 shadow-sm outline-none transition focus:border-brand-focus focus:ring-2 focus:ring-brand-muted disabled:cursor-not-allowed disabled:bg-surface-muted"
+                            className="mt-2 block w-full min-w-0 rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink shadow-sm outline-none transition placeholder:text-ink-subtle focus:border-brand-focus focus:ring-2 focus:ring-brand-muted disabled:cursor-not-allowed disabled:bg-surface-muted"
                         />
                     </label>
-                    <div className="mt-5">
-                        <p className="mb-2 text-sm font-medium text-ink">Plik PDF</p>
+                    <div className="min-w-0 space-y-2">
+                        <p className="text-sm font-medium text-ink">Plik PDF</p>
                         <FileUploader
                             required
                             hasFile={Boolean(selectedFile)}
