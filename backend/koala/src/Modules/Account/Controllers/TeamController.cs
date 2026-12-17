@@ -117,7 +117,7 @@ namespace koala.src.Modules.Account.Controllers
             (var responseData, var responsePagination) = await _teamService.GetMyTeamsAsync(User, pageQueryDto, teamQueryDto);
             return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<List<TeamDto>>(true, DateTime.UtcNow, null, responsePagination, responseData));
         }
-        //ONLY FOR TEAM CAPTAINS AND TEAM GUARDIANS AND ORGANIZATION ADMINS
+        //ONLY FOR TEAM CAPTAINS AND TEAM GUARDIANS AND ORGANIZATION ADMINS AND RODO MODERATORS
         [Authorize]
         [HttpGet("{id}")]
         public async Task<IActionResult> GetTeam([FromRoute] Guid id)
@@ -152,14 +152,6 @@ namespace koala.src.Modules.Account.Controllers
             return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<TeamMemberDto>(true, DateTime.UtcNow, null, null, result));
         }
 
-        [Authorize]
-        [HttpGet]
-        public async Task<IActionResult> GetTeams([FromQuery] PageQueryDto pageQueryDto, [FromQuery] TeamQueryDto teamQueryDto, [FromQuery] TeamMemberQueryDto teamMemberQueryDto)
-        {
-            (var responseData, var responsePagination) = await _teamService.GetTeamsAsync(User, pageQueryDto, teamQueryDto, teamMemberQueryDto);
-            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<List<TeamDto>>(true, DateTime.UtcNow, null, responsePagination, responseData));
-        }
-
         //ONLY FOR ORGANIZATION RODO MODERATOR
 
         [Authorize]
@@ -171,6 +163,15 @@ namespace koala.src.Modules.Account.Controllers
         }
 
         //ONLY FOR ORGANIZATION ADMINS AND RODO MODERATOR
+        
+        [Authorize]
+        [HttpGet]
+        public async Task<IActionResult> GetTeams([FromQuery] PageQueryDto pageQueryDto, [FromQuery] TeamQueryDto teamQueryDto, [FromQuery] TeamMemberQueryDto teamMemberQueryDto)
+        {
+            (var responseData, var responsePagination) = await _teamService.GetTeamsAsync(User, pageQueryDto, teamQueryDto, teamMemberQueryDto);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<List<TeamDto>>(true, DateTime.UtcNow, null, responsePagination, responseData));
+        }
+        
         [Authorize]
         [HttpPut("{id}/state")]
         public async Task<IActionResult> SetTeamState([FromRoute] Guid id, [FromRoute] Guid team_member_id, [FromBody] TeamStateUpdateDto teamStateUpdateDto)
@@ -180,12 +181,6 @@ namespace koala.src.Modules.Account.Controllers
         }
 
         //ONLY FOR ORGANIZATION ADMINS
-        [Authorize]
-        [HttpGet("as-admin")]
-        public async Task<IActionResult> AdminGetTeams([FromQuery] PageQueryDto pageQueryDto, [FromQuery] AdminTeamQueryDto teamQueryDto)
-        {
-            (var responseData, var responsePagination) = await _teamService.AdminGetTeamNamesAsync(User, pageQueryDto, teamQueryDto);
-            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<List<AdminTeamDto>>(true, DateTime.UtcNow, null, responsePagination, responseData));
-        }
+        
     }
 }

@@ -291,6 +291,7 @@ namespace koala.src.Modules.Cms.Services
             }
 
             post.IsPinned = true;
+            post.Version++;
 
             try
             {
@@ -342,6 +343,7 @@ namespace koala.src.Modules.Cms.Services
             }
 
             post.IsPinned = false;
+            post.Version++;
 
             try
             {
