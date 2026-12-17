@@ -8,7 +8,7 @@ using Xunit;
 
 namespace koala.src.Modules.Core.Tests.UnitTests;
 
-public class EditionTaskFileServiceTests
+public partial class EditionTaskFileServiceTests
 {
     private const string PrivatePath = "private-test-files";
 

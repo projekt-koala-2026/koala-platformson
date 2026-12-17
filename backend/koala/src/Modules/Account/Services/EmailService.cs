@@ -158,7 +158,7 @@ namespace koala.src.Modules.Account.Services
 
             message.Body = builder.ToMessageBody();
 
-            using var client = new SmtpClient();
+            using var client = CreateSmtpClient();
 
             await client.ConnectAsync(_smtpHost, _smtpPort, MailKit.Security.SecureSocketOptions.SslOnConnect);
 
@@ -170,6 +170,8 @@ namespace koala.src.Modules.Account.Services
             await client.SendAsync(message);
             await client.DisconnectAsync(true);
         }
+
+        protected virtual ISmtpClient CreateSmtpClient() => new SmtpClient();
 
         public async Task SendPasswordResetEmailAsync(string toEmail, string resetToken, string accountArea)
         {
@@ -216,7 +218,7 @@ namespace koala.src.Modules.Account.Services
                     
                     Jeśli nie prosiłeś(-aś) o zmianę hasła, zignoruj tę wiadomość. Twoje obecne hasło pozostanie bez zmian.";
 
-            BackgroundJob.Enqueue<EmailService>("critical", x => x.SendEmailAsync(toEmail, "Password Reset", htmlMessage, textMessage, true));
+            _backgroundJobClient.Enqueue<EmailService>("critical", x => x.SendEmailAsync(toEmail, "Password Reset", htmlMessage, textMessage, true));
             await Task.CompletedTask;
         }
 
@@ -266,7 +268,7 @@ namespace koala.src.Modules.Account.Services
                 Skopiuj ten link i wklej go do przeglądarki:
                 {registerLink}";
 
-            BackgroundJob.Enqueue<EmailService>("critical", x => x.SendEmailAsync(toEmail, "Zaproszenie do wzięcia udziału w konkursie Koala", htmlMessage, textMessage, true));
+            _backgroundJobClient.Enqueue<EmailService>("critical", x => x.SendEmailAsync(toEmail, "Zaproszenie do wzięcia udziału w konkursie Koala", htmlMessage, textMessage, true));
             await Task.CompletedTask;
         }
 /*        string htmlMessage = $@"

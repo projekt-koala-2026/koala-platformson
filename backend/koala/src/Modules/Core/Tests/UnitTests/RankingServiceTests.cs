@@ -74,7 +74,8 @@ public partial class RankingServiceTests
         var second = CoreTestDatabase.Series(edition, LifecycleStates.STATE_CLOSED, true, "Second");
         db.Etap1Series.AddRange(first, second);
         db.RankingDatas.AddRange(Row(first.Tier1Ranking, "Same name", 2, 3), Row(second.Tier1Ranking, "Same name", 3, 5),
-            Row(second.Tier2Ranking, "Same name", 4, 6), Row(edition.Tier1RankingTotal, "Stale", 99, 99));
+            Row(first.Tier2Ranking, "Same name", 2, 4), Row(second.Tier2Ranking, "Same name", 4, 6),
+            Row(edition.Tier1RankingTotal, "Stale", 99, 99), Row(edition.Tier2RankingTotal, "Stale", 99, 99));
         await db.SaveChangesAsync();
         var service = new RankingService(db, null!);
 
@@ -86,9 +87,10 @@ public partial class RankingServiceTests
         Assert.Equal(5, primary.PointsAchived);
         Assert.Equal(8, primary.PointsMax);
         var secondary = await db.RankingDatas.SingleAsync(r => r.RankingId == edition.Tier2RankingTotalId);
-        Assert.Equal(4, secondary.PointsAchived);
-        Assert.Equal(6, secondary.PointsMax);
-        Assert.Equal(5, await db.RankingDatas.CountAsync());
+        Assert.Equal("Same name", secondary.TeamName);
+        Assert.Equal(6, secondary.PointsAchived);
+        Assert.Equal(10, secondary.PointsMax);
+        Assert.Equal(6, await db.RankingDatas.CountAsync());
     }
 
     [Fact]
