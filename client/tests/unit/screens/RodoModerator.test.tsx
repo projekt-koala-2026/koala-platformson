@@ -117,7 +117,9 @@ it("podsumowanie admina nie odpytuje endpointów danych osobowych ani RODO", asy
     );
     renderWithRouter(<PanelScreen />);
     expect(await screen.findByRole("heading", { name: "Bieżąca edycja" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Podstawowa: 1, Średnia: 0" })).toBeInTheDocument();
+    expect(
+        screen.getByRole("img", { name: "Podstawowa: 1, Ponadpodstawowa: 0" })
+    ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Zgody RODO" })).not.toBeInTheDocument();
 });

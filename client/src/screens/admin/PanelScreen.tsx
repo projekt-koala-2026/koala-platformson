@@ -297,7 +297,7 @@ const PanelScreen = () => {
                                             <div
                                                 className="mt-3 flex h-4 overflow-hidden rounded-full bg-surface-muted"
                                                 role="img"
-                                                aria-label={`Podstawowa: ${editionOverview.tier1Teams}, Średnia: ${editionOverview.tier2Teams}`}
+                                                aria-label={`Podstawowa: ${editionOverview.tier1Teams}, Ponadpodstawowa: ${editionOverview.tier2Teams}`}
                                             >
                                                 <div
                                                     className="bg-brand"
@@ -315,7 +315,8 @@ const PanelScreen = () => {
                                                     Podstawowa: <b>{editionOverview.tier1Teams}</b>
                                                 </span>
                                                 <span>
-                                                    Średnia: <b>{editionOverview.tier2Teams}</b>
+                                                    Ponadpodstawowa:{" "}
+                                                    <b>{editionOverview.tier2Teams}</b>
                                                 </span>
                                             </div>
                                         </>
