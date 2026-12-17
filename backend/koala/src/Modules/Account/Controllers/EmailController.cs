@@ -40,5 +40,12 @@ namespace koala.src.Modules.Account.Controllers
             await _emailService.SendBulkEmailToGuardiansAsync(User, requestDto);
             return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<object>(true, DateTime.UtcNow, null, null, null));
         }
+
+        [HttpPost("users")]
+        public async Task<IActionResult> SendToUsersManual([FromBody] EmailSendToUsersDto requestDto)
+        {
+            await _emailService.SendEmailToUsersAsync(User, requestDto.Email, requestDto.Users);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<object>(true, DateTime.UtcNow, null, null, null));
+        }
     }
 }

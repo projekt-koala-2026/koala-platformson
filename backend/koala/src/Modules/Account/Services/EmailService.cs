@@ -22,6 +22,7 @@ namespace koala.src.Modules.Account.Services
         public Task SendBulkEmailToSchoolsAsync(ClaimsPrincipal? claimsPrincipal, EmailSendRequestDto requestDto);
         public Task SendBulkEmailToCaptainsAsync(ClaimsPrincipal? claimsPrincipal, EmailSendRequestDto requestDto);
         public Task SendBulkEmailToGuardiansAsync(ClaimsPrincipal? claimsPrincipal, EmailSendRequestDto requestDto);
+        public Task SendEmailToUsersAsync(ClaimsPrincipal? claimsPrincipal, EmailSendRequestDto requestDto, List<Guid> users);
     }
     public class EmailService : IEmailService
     {
@@ -323,6 +324,28 @@ namespace koala.src.Modules.Account.Services
             await Task.CompletedTask;
         }
 
+        public async Task SendEmailToUsersAsync(ClaimsPrincipal? claimsPrincipal, EmailSendRequestDto requestDto, List<Guid> users)
+        {
+            bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
+
+            if (!isOrganizationAdmin)
+            {
+                throw new KoalaException(KoalaErrorCodes.Forbidden, "Only admin can send emails");
+            }
+
+            var distinctUserIds = users.Distinct().ToList();
+
+            var verifiedUsersCount = await _db.Users.Where(u => distinctUserIds.Contains(u.Id) && u.Verified == true).CountAsync();
+
+            if (verifiedUsersCount != distinctUserIds.Count)
+            {
+                throw new KoalaException(KoalaErrorCodes.UserNotFound, "One or more users do not exist or are not verified");
+            }
+
+            _backgroundJobClient.Enqueue<EmailService>(processor => processor.UsersEmailSendBulkWithGuidListAsync(distinctUserIds, requestDto.MessageSubject, FormatPlainTextAsHtmlBody(requestDto.MessageBody, requestDto.MessageSubject), requestDto.MessageBody, false));
+            await Task.CompletedTask;
+        }
+
         public async Task SchoolEmailSendBulkJobAsync(int pageSize, int pageNumber, string subject, string htmlMessage, string textMessage,  bool isHighPriority)
         {
             (var response, var pagination) = await _coreModule.Internal_GetSchoolsEmailsAsync(new PageQueryDto(pageNumber, pageSize));
@@ -361,6 +384,20 @@ namespace koala.src.Modules.Account.Services
 
             _backgroundJobClient.Enqueue<EmailService>(processor => processor.CaptainsEmailSendBulkJobAsync(80, 0, requestDto.MessageSubject, FormatPlainTextAsHtmlBody(requestDto.MessageBody, requestDto.MessageSubject), requestDto.MessageBody, false));
             await Task.CompletedTask;
+        }
+        public async Task UsersEmailSendBulkWithGuidListAsync(List<Guid> userIds ,string subject, string htmlMessage, string textMessage,  bool isHighPriority)
+        {
+            List<string> emails = await _db.Users.Where(u => userIds.Contains(u.Id) && u.Verified == true).Select(u => u.Email).ToListAsync();
+            
+            string queueName = isHighPriority ? "critical" : "default";
+
+            foreach (var userEmail in emails)
+            {
+                _backgroundJobClient.Enqueue<IEmailService>(
+                    queueName,
+                    service => service.SendEmailAsync(userEmail, subject, htmlMessage, textMessage, isHighPriority)
+                );
+            }
         }
 
         public async Task CaptainsEmailSendBulkJobAsync(int pageSize, int pageNumber, string subject, string htmlMessage, string textMessage,  bool isHighPriority)
