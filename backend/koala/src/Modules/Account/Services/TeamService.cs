@@ -28,6 +28,7 @@ namespace koala.src.Modules.Account.Services
         public Task<TeamDto> GetTeamAsync(ClaimsPrincipal? claimsPrincipal, Guid teamId);
         public Task<(List<TeamDto>, ApiPagination)> GetTeamsAsync(ClaimsPrincipal? claimsPrincipal, PageQueryDto pageQueryDto, TeamQueryDto teamQueryDto, TeamMemberQueryDto teamMemberQueryDto);
         public Task<TeamStateDto> UpdateTeamState(ClaimsPrincipal? claimsPrincipal, Guid team_id, TeamStateUpdateDto teamStateUpdateDto);
+        public Task<TeamDto> ManualAddGuardian(ClaimsPrincipal? claimsPrincipal, Guid teamId, Guid guardianId);
     }
     public class TeamService : ITeamService
     {
@@ -293,13 +294,21 @@ namespace koala.src.Modules.Account.Services
             }
 
             bool isTeamPlayer = ClaimsHelper.IsRoleCaptain(claimsPrincipal);
+            bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
+            bool isOrganizationRodoModerator =  ClaimsHelper.IsRoleOrganizationRodoModerator(claimsPrincipal);
             Guid userId = ClaimsHelper.GetUserGuid(claimsPrincipal);
 
-            if (!isTeamPlayer)
+            if (!isTeamPlayer && !isOrganizationAdmin && !isOrganizationRodoModerator)
             {
-                throw new KoalaException(KoalaErrorCodes.Forbidden, "Only team player with position captain can manage the team");
+                throw new KoalaException(KoalaErrorCodes.Forbidden, "Only team player with position captain and organization admin and rodo moderator can manage the team");
             }
 
+            bool isTeamMember = await _db.Teams.AnyAsync(tm => tm.Id == teamId && (tm.CaptainId == userId));
+
+            if (!isTeamMember && !isOrganizationRodoModerator && !isOrganizationAdmin)
+            {
+                throw new KoalaException(KoalaErrorCodes.Forbidden, "Only a team captain can change their own team, or an organization RODO moderator and Admin can change any team");
+            }
             var activeEdition = await _coreService.Internal_GetTheActiveEditionAsync();
 
             if (activeEdition == null)
@@ -308,36 +317,34 @@ namespace koala.src.Modules.Account.Services
             }
 
             DateTime timeNow = DateTime.UtcNow;
-
-            if (timeNow < activeEdition.TeamRegisterOpen || timeNow > activeEdition.TeamRegisterClose)
+            if(!isOrganizationAdmin && !isOrganizationRodoModerator)
             {
-                throw new KoalaException(KoalaErrorCodes.TeamChangesWindowClosed, "Time span for team changes no longer permited");
+
+                if (timeNow < activeEdition.TeamRegisterOpen || timeNow >= activeEdition.TeamRegisterClose)
+                {
+                    throw new KoalaException(KoalaErrorCodes.TeamChangesWindowClosed, "Time span for team changes no longer permited");
+                }   
             }
 
-            var captain = await _db.Users.Include(u => u.CaptainTeam).FirstOrDefaultAsync(u => u.Id == userId && u.Verified);
-            if (captain == null)
-            {
-                throw new KoalaException(KoalaErrorCodes.UserNotFound, "This user does not exist");
-            }
+            var team = await _db.Teams.FirstOrDefaultAsync(t => t.Id == teamId);
 
-            bool isCaptain = captain.CaptainTeam != null ? true : false;
-            if (!isCaptain)
-            {
-                throw new KoalaException(KoalaErrorCodes.UserNotCaptainOfThisTeam, "User is not a captain");
-            }
-
-            if (captain.CaptainTeam.Id != teamId)
-            {
-                throw new KoalaException(KoalaErrorCodes.UserNotPartOfThisTeam, "User is not a captain of this team");
-            }
-
-            if (captain.CaptainTeam.GuardianId == null)
+            if (team.GuardianId == null)
             {
                 throw new KoalaException(KoalaErrorCodes.TeamMemberNotFound, "This team doesnt have a guardian to delete");
             }
 
-            captain.CaptainTeam.GuardianId = null;
-            await _db.SaveChangesAsync();
+            team.GuardianId = null;
+            team.Guardian = null;
+            team.Version++;
+
+            try
+            {
+                await _db.SaveChangesAsync();
+            }
+            catch(DBConcurrencyException)
+            {
+                throw new KoalaException(KoalaErrorCodes.Conflict, "Resource was updated, refresh ur data");
+            }
 
             return;
         }
@@ -1260,6 +1267,106 @@ namespace koala.src.Modules.Account.Services
                 team.Id,
                 team.Name,
                 !team.NameAccepted
+            );
+        }
+
+        public async Task<TeamDto> ManualAddGuardian(ClaimsPrincipal? claimsPrincipal, Guid teamId, Guid guardianId)
+        {
+            bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
+
+            if (!isAuthenticated)
+            {
+                throw new KoalaException(KoalaErrorCodes.Unauthenticated, "User is not logged in.");
+            }
+            bool isOrganizationRodoModerator = ClaimsHelper.IsRoleOrganizationRodoModerator(claimsPrincipal);
+            bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
+
+            if (!isOrganizationRodoModerator && !isOrganizationAdmin)
+            {
+                throw new KoalaException(KoalaErrorCodes.Forbidden, "Only an organization RODO moderator or ADMIN can update team state");
+            }
+
+            var team = await _db.Teams.Include(t => t.Captain).ThenInclude(u => u.UserRoles).ThenInclude(ur => ur.Role).Include(t => t.TeamMembers).Include(t => t.TeamJoinCode).FirstOrDefaultAsync(t => t.Id == teamId && t.GuardianId == null);
+
+            if(team == null)
+            {
+                throw new KoalaException(KoalaErrorCodes.TeamNotFound, "Team does not exist or has a guardian");
+            }
+
+            var guardian = await _db.Users.FirstOrDefaultAsync(u => u.Id == guardianId && u.Verified == true);
+
+            if(guardian == null)
+            {
+                throw new KoalaException(KoalaErrorCodes.UserNotFound, "User does not exist or is not verified yet");
+            }
+
+            team.GuardianId = guardian.Id;
+            team.Guardian = guardian;
+            team.Version++;
+
+            try
+            {
+                await _db.SaveChangesAsync();
+            }
+            catch(DBConcurrencyException)
+            {
+                throw new KoalaException(KoalaErrorCodes.Conflict, "Resource was modified, refresh ur data");
+            }
+
+            return new TeamDto(
+                team.Id,
+                team.EditionId,
+                team.SchoolId,
+                team.Name,
+                team.Tier,
+                !team.NameAccepted,
+                team.CreatedAt,
+                team.UpdatedAt,
+                team.Version,
+                new UserDto
+                (
+                    team.Captain.Id,
+                    team.Captain.NameFirst!,
+                    team.Captain.NameLast!,
+                    team.Captain.Email,
+                    team.Captain.Censored,
+                    team.Captain.UserRoles.Select(ur => ur.Role.Name).Distinct().ToList(),
+                    team.Captain.CreatedAt,
+                    team.Captain.UpdatedAt,
+                    team.Captain.Version
+                ),
+                team.Guardian == null ? null : new UserDto
+                (
+                    guardian.Id,
+                    guardian.NameFirst!,
+                    guardian.NameLast!,
+                    guardian.Email,
+                    guardian.Censored,
+                    guardian.UserRoles.Select(ur => ur.Role.Name).Distinct().ToList(),
+                    guardian.CreatedAt,
+                    guardian.UpdatedAt,
+                    guardian.Version
+                ),
+                team.TeamMembers
+                    .Where(tm => tm.Id != team.CaptainId)
+                    .Select(tm => new TeamMemberDto
+                    (
+                        tm.Id,
+                        tm.TeamId,
+                        tm.NameFirst!,
+                        tm.NameLast!,
+                        tm.RodoState,
+                        tm.Rodo == null ? null : tm.Rodo.Version,
+                        tm.Rodo == null ? null : tm.Rodo.CreatedAt,
+                        tm.Rodo == null ? null : tm.Rodo.UpdatedAt,
+                        tm.CreatedAt,
+                        tm.UpdatedAt,
+                        tm.Version
+                    ))
+                    .ToList(),
+                team.TeamJoinCode == null || team.TeamJoinCode.ExpiresAt <= DateTime.UtcNow
+                    ? null
+                    : new TeamJoinCodeDto(team.TeamJoinCode.JoinCode, team.TeamJoinCode.CreatedAt, team.TeamJoinCode.UpdatedAt, team.TeamJoinCode.ExpiresAt)
             );
         }
 

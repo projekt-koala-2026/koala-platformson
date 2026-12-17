@@ -180,6 +180,14 @@ namespace koala.src.Modules.Account.Controllers
             return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<TeamStateDto>(true, DateTime.UtcNow, null, null, response));
         }
 
+        [Authorize]
+        [HttpPut("{id}/manual-add-guardian/{guardian_id}")]
+        public async Task<IActionResult> ManualAddGuardian([FromRoute] Guid id, [FromRoute] Guid guardian_id)
+        {
+            var response = await _teamService.ManualAddGuardian(User, id, guardian_id);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<TeamDto>(true, DateTime.UtcNow, null, null, response));
+        }
+
         //ONLY FOR ORGANIZATION ADMINS
         
     }
