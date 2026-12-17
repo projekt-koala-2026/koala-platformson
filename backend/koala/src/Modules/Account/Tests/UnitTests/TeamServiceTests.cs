@@ -5,13 +5,15 @@ using koala.src.Modules.Account.Entities;
 using koala.src.Modules.Account.Services;
 using koala.src.Shared;
 using koala.src.Shared.Core;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Moq;
 using Xunit;
 
 namespace koala.src.Modules.Account.Tests.UnitTests
 {
-    public class TeamServiceTests
+    public partial class TeamServiceTests
     {
         private static async Task AssertActiveEditionNotFound(Func<Task> action)
         {
@@ -354,15 +356,54 @@ namespace koala.src.Modules.Account.Tests.UnitTests
         }
 
         [Fact]
-        public async Task UpdateTeamName_StaleVersion_ThrowsResourceVersionConflict()
+        public async Task UpdateTeamName_ConcurrentWrite_DoesNotOverwriteSavedName()
         {
-            var (service, _, _) = await SetupTestEnvironment();
+            var (service, db, _) = await SetupTestEnvironment();
+            await using var testDb = db;
+            await using var concurrentDb = new AccountDbContext((DbContextOptions<AccountDbContext>)db.GetService<IDbContextOptions>());
+            var team = await concurrentDb.Teams.SingleAsync(t => t.Id == TestDataSeeder.ID_TEAM_1);
+            team.Name = "Saved by another request";
+            team.Version++;
+            await concurrentDb.SaveChangesAsync();
 
-            var exception = await Assert.ThrowsAsync<KoalaException>(() => service.UpdateTeamNameAsync(
-                Principal(TestDataSeeder.ID_USER_10, TestDataSeeder.NAME_ROLE_5), TestDataSeeder.ID_TEAM_1,
-                new TeamUpdateNameRequestDto("New name", 99)));
+            var error = await Assert.ThrowsAsync<KoalaException>(() => service.UpdateTeamNameAsync(
+                Principal(TestDataSeeder.ID_USER_10, RoleNames.NAME_TEAM_CAPTAIN), team.Id,
+                new TeamUpdateNameRequestDto("Stale name", TestDataSeeder.VERSION)));
 
-            Assert.Equal(KoalaErrorCodes.ResourceVersionConflict, exception.ErrorCode);
+            Assert.Equal(KoalaErrorCodes.ResourceVersionConflict, error.ErrorCode);
+            var persisted = await concurrentDb.Teams.AsNoTracking().SingleAsync(t => t.Id == team.Id);
+            Assert.Equal("Saved by another request", persisted.Name);
+            Assert.Equal(TestDataSeeder.VERSION + 1, persisted.Version);
+        }
+
+        [Theory]
+        [InlineData(RoleNames.NAME_TEAM_CAPTAIN)]
+        [InlineData(RoleNames.NAME_ORGANIZATION_ADMIN)]
+        [InlineData(RoleNames.NAME_ORGANIZATION_RODO_MODERATOR)]
+        public async Task UpdateTeamName_RejectsRequestBasedOnAnOlderTeamVersion(string role)
+        {
+            var (service, db, _) = await SetupTestEnvironment();
+            await using var testDb = db;
+            var team = await db.Teams.SingleAsync(t => t.Id == TestDataSeeder.ID_TEAM_1);
+            team.Name = "Saved before the request";
+            team.Version++;
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+
+            var userId = role == RoleNames.NAME_TEAM_CAPTAIN ? TestDataSeeder.ID_USER_10 : TestDataSeeder.ID_USER_1;
+            var error = await Assert.ThrowsAsync<KoalaException>(() => service.UpdateTeamNameAsync(
+                Principal(userId, role), team.Id, new TeamUpdateNameRequestDto("Stale form", TestDataSeeder.VERSION)));
+
+            Assert.Equal(KoalaErrorCodes.ResourceVersionConflict, error.ErrorCode);
+            var context = new DefaultHttpContext();
+            await using var body = new MemoryStream();
+            context.Response.Body = body;
+            Assert.True(await new KoalaExceptionHandler().TryHandleAsync(context, error, CancellationToken.None));
+            Assert.Equal(StatusCodes.Status409Conflict, context.Response.StatusCode);
+
+            var persisted = await db.Teams.AsNoTracking().SingleAsync(t => t.Id == team.Id);
+            Assert.Equal("Saved before the request", persisted.Name);
+            Assert.Equal(TestDataSeeder.VERSION + 1, persisted.Version);
         }
 
         [Fact]
@@ -511,7 +552,7 @@ namespace koala.src.Modules.Account.Tests.UnitTests
             var (service, _, _) = await SetupTestEnvironment();
 
             var exception = await Assert.ThrowsAsync<KoalaException>(() => service.GetTeamAsync(
-                Principal(TestDataSeeder.ID_USER_1, RoleNames.NAME_ORGANIZATION_RODO_MODERATOR), Guid.NewGuid()));
+                Principal(TestDataSeeder.ID_USER_1, RoleNames.NAME_ORGANIZATION_ADMIN), Guid.NewGuid()));
 
             Assert.Equal(KoalaErrorCodes.TeamNotFound, exception.ErrorCode);
         }
@@ -594,7 +635,7 @@ namespace koala.src.Modules.Account.Tests.UnitTests
 
             var captainResult = await service.GetTeamAsync(Principal(TestDataSeeder.ID_USER_10, TestDataSeeder.NAME_ROLE_5), TestDataSeeder.ID_TEAM_1);
             var guardianResult = await service.GetTeamAsync(Principal(TestDataSeeder.ID_USER_8, TestDataSeeder.NAME_ROLE_4), TestDataSeeder.ID_TEAM_1);
-            var adminResult = await service.GetTeamAsync(Principal(TestDataSeeder.ID_USER_1, RoleNames.NAME_ORGANIZATION_RODO_MODERATOR), TestDataSeeder.ID_TEAM_1);
+            var adminResult = await service.GetTeamAsync(Principal(TestDataSeeder.ID_USER_1, RoleNames.NAME_ORGANIZATION_ADMIN), TestDataSeeder.ID_TEAM_1);
 
             Assert.Equal(TestDataSeeder.ID_TEAM_1, captainResult.Id);
             Assert.Equal(TestDataSeeder.ID_TEAM_1, guardianResult.Id);
@@ -607,7 +648,7 @@ namespace koala.src.Modules.Account.Tests.UnitTests
             var (service, _, _) = await SetupTestEnvironment();
 
             var (teams, pagination) = await service.GetTeamsAsync(
-                Principal(TestDataSeeder.ID_USER_1, RoleNames.NAME_ORGANIZATION_RODO_MODERATOR),
+                Principal(TestDataSeeder.ID_USER_1, RoleNames.NAME_ORGANIZATION_ADMIN),
                 new PageQueryDto { PageNumber = 0, PageSize = 10 },
                 new TeamQueryDto(null, null, null, null, null), new TeamMemberQueryDto(null));
 
@@ -616,27 +657,27 @@ namespace koala.src.Modules.Account.Tests.UnitTests
         }
 
         [Fact]
-        public async Task AdminGetTeamNames_AppliesOptionalFiltersAndReturnsCensorState()
+        public async Task GetTeams_AppliesOptionalFiltersAndReturnsCensorState()
         {
             var (service, _, _) = await SetupTestEnvironment();
-            var (allTeams, _) = await service.AdminGetTeamNamesAsync(
+            var (allTeams, _) = await service.GetTeamsAsync(
                 Principal(TestDataSeeder.ID_USER_1, TestDataSeeder.NAME_ROLE_1),
-                new PageQueryDto { PageNumber = 0, PageSize = 10 }, new AdminTeamQueryDto(null, null, null));
+                new PageQueryDto { PageNumber = 0, PageSize = 10 }, new TeamQueryDto(null, null, null, null, null), new TeamMemberQueryDto(null));
             var team = Assert.Single(allTeams, item => item.Id == TestDataSeeder.ID_TEAM_1);
             Assert.Equal(TestDataSeeder.MOCK_ID_SCHOOL_1, team.SchoolId);
             Assert.False(team.IsCensored);
 
-            var (filtered, pagination) = await service.AdminGetTeamNamesAsync(
+            var (filtered, pagination) = await service.GetTeamsAsync(
                 Principal(TestDataSeeder.ID_USER_1, TestDataSeeder.NAME_ROLE_1),
                 new PageQueryDto { PageNumber = 0, PageSize = 10 },
-                new AdminTeamQueryDto(team.EditionId, team.SchoolId, team.Name));
+                new TeamQueryDto(team.EditionId, team.SchoolId, null, null, team.Name), new TeamMemberQueryDto(null));
 
             Assert.Single(filtered);
             Assert.Equal(1, pagination.TotalNumber);
             Assert.Equal(team.Id, filtered[0].Id);
         }
 
-        public static TheoryData<Guid?, Guid?, string?, Guid?, int> AdminTeamFilterMatrix
+        public static TheoryData<Guid?, Guid?, string?, Guid?, int> TeamFilterMatrix
         {
             get
             {
@@ -671,33 +712,26 @@ namespace koala.src.Modules.Account.Tests.UnitTests
             }
         }
 
-        public static IEnumerable<object[]> AdminTeamPaginationMatrix
+        public static IEnumerable<object[]> TeamPaginationMatrix
         {
             get
             {
-                for (var pageNumber = 0; pageNumber < 40; pageNumber++)
-                {
-                    var pageSize = pageNumber % 2 == 0 ? 1 : 2;
-                    var expected = pageNumber == 0 && pageSize == 1
-                        ? new[] { TestDataSeeder.ID_TEAM_1 }
-                        : pageNumber == 0 && pageSize == 2
-                            ? new[] { TestDataSeeder.ID_TEAM_1, TestDataSeeder.ID_TEAM_2 }
-                            : pageNumber == 1 && pageSize == 1
-                                ? new[] { TestDataSeeder.ID_TEAM_2 }
-                                : Array.Empty<Guid>();
-                    yield return [pageNumber, pageSize, expected];
-                }
+                yield return [0, 1, new[] { TestDataSeeder.ID_TEAM_2 }];
+                yield return [1, 1, new[] { TestDataSeeder.ID_TEAM_1 }];
+                yield return [0, 2, new[] { TestDataSeeder.ID_TEAM_2, TestDataSeeder.ID_TEAM_1 }];
+                for (var pageNumber = 2; pageNumber < 39; pageNumber++)
+                    yield return [pageNumber, pageNumber % 2 == 0 ? 1 : 2, Array.Empty<Guid>()];
             }
         }
 
-        public static IEnumerable<object[]> AdminTeamRoleMatrix
+        public static IEnumerable<object[]> TeamRoleMatrix
         {
             get
             {
                 var cases = new (string[] Roles, bool IsAuthenticated, bool CanRead)[]
                 {
                     ([RoleNames.NAME_ORGANIZATION_ADMIN], true, true),
-                    ([RoleNames.NAME_ORGANIZATION_RODO_MODERATOR], true, false),
+                    ([RoleNames.NAME_ORGANIZATION_RODO_MODERATOR], true, true),
                     ([RoleNames.NAME_ORGANIZATION_EDITOR], true, false),
                     ([RoleNames.NAME_ORGANIZATION_REVIEWER], true, false),
                     ([RoleNames.NAME_TEAM_CAPTAIN], true, false),
@@ -709,11 +743,11 @@ namespace koala.src.Modules.Account.Tests.UnitTests
                     ([RoleNames.NAME_ORGANIZATION_ADMIN, RoleNames.NAME_ORGANIZATION_REVIEWER], true, true),
                     ([RoleNames.NAME_ORGANIZATION_ADMIN, RoleNames.NAME_TEAM_CAPTAIN], true, true),
                     ([RoleNames.NAME_ORGANIZATION_ADMIN, RoleNames.NAME_TEAM_GUARDIAN], true, true),
-                    ([RoleNames.NAME_ORGANIZATION_RODO_MODERATOR, RoleNames.NAME_ORGANIZATION_EDITOR], true, false),
+                    ([RoleNames.NAME_ORGANIZATION_RODO_MODERATOR, RoleNames.NAME_ORGANIZATION_EDITOR], true, true),
                     ([RoleNames.NAME_ORGANIZATION_EDITOR, RoleNames.NAME_ORGANIZATION_REVIEWER], true, false),
                     ([RoleNames.NAME_TEAM_CAPTAIN, RoleNames.NAME_TEAM_GUARDIAN], true, false),
                     ([RoleNames.NAME_ORGANIZATION_REVIEWER, RoleNames.NAME_TEAM_GUARDIAN], true, false),
-                    ([RoleNames.NAME_ORGANIZATION_RODO_MODERATOR, RoleNames.NAME_TEAM_CAPTAIN], true, false),
+                    ([RoleNames.NAME_ORGANIZATION_RODO_MODERATOR, RoleNames.NAME_TEAM_CAPTAIN], true, true),
                     ([RoleNames.NAME_ORGANIZATION_ADMIN, RoleNames.NAME_ORGANIZATION_EDITOR, RoleNames.NAME_TEAM_GUARDIAN], true, true),
                     ([], false, false)
                 };
@@ -723,13 +757,13 @@ namespace koala.src.Modules.Account.Tests.UnitTests
         }
 
         [Theory]
-        [MemberData(nameof(AdminTeamFilterMatrix))]
-        public async Task AdminGetTeamNames_FiltersEveryOptionalQueryCombination(Guid? editionId, Guid? schoolId, string? name, Guid? expectedTeamId, int expectedTotal)
+        [MemberData(nameof(TeamFilterMatrix))]
+        public async Task GetTeams_FiltersEveryOptionalQueryCombination(Guid? editionId, Guid? schoolId, string? name, Guid? expectedTeamId, int expectedTotal)
         {
             var (service, _, _) = await SetupTestEnvironment();
-            var (teams, pagination) = await service.AdminGetTeamNamesAsync(
+            var (teams, pagination) = await service.GetTeamsAsync(
                 Principal(TestDataSeeder.ID_USER_1, RoleNames.NAME_ORGANIZATION_ADMIN),
-                new PageQueryDto { PageNumber = 0, PageSize = 10 }, new AdminTeamQueryDto(editionId, schoolId, name));
+                new PageQueryDto { PageNumber = 0, PageSize = 10 }, new TeamQueryDto(editionId, schoolId, null, null, name), new TeamMemberQueryDto(null));
 
             Assert.Equal(expectedTotal, pagination.TotalNumber);
             if (expectedTeamId.HasValue)
@@ -739,36 +773,39 @@ namespace koala.src.Modules.Account.Tests.UnitTests
         }
 
         [Theory]
-        [MemberData(nameof(AdminTeamPaginationMatrix))]
-        public async Task AdminGetTeamNames_PaginatesInNameOrder(int pageNumber, int pageSize, Guid[] expectedIds)
+        [MemberData(nameof(TeamPaginationMatrix))]
+        public async Task GetTeams_PaginatesInCreationOrder(int pageNumber, int pageSize, Guid[] expectedIds)
         {
-            var (service, _, _) = await SetupTestEnvironment();
-            var (teams, pagination) = await service.AdminGetTeamNamesAsync(
+            var (service, db, _) = await SetupTestEnvironment();
+            var laterTeam = await db.Teams.SingleAsync(t => t.Id == TestDataSeeder.ID_TEAM_1);
+            laterTeam.CreatedAt = laterTeam.CreatedAt.AddDays(1);
+            await db.SaveChangesAsync();
+            var (teams, pagination) = await service.GetTeamsAsync(
                 Principal(TestDataSeeder.ID_USER_1, RoleNames.NAME_ORGANIZATION_ADMIN),
-                new PageQueryDto { PageNumber = pageNumber, PageSize = pageSize }, new AdminTeamQueryDto(null, null, null));
+                new PageQueryDto { PageNumber = pageNumber, PageSize = pageSize }, new TeamQueryDto(null, null, null, null, null), new TeamMemberQueryDto(null));
 
             Assert.Equal(2, pagination.TotalNumber);
             Assert.Equal(expectedIds, teams.Select(team => team.Id).ToArray());
         }
 
         [Theory]
-        [MemberData(nameof(AdminTeamRoleMatrix))]
-        public async Task AdminGetTeamNames_AllowsOnlyOrganizationAdmins(string[] roles, bool isAuthenticated, bool canRead)
+        [MemberData(nameof(TeamRoleMatrix))]
+        public async Task GetTeams_AllowsOrganizationAdminsAndRodoModerators(string[] roles, bool isAuthenticated, bool canRead)
         {
             var (service, _, _) = await SetupTestEnvironment();
             ClaimsPrincipal? principal = isAuthenticated ? Principal(TestDataSeeder.ID_USER_1, roles) : null;
 
             if (canRead)
             {
-                var (teams, pagination) = await service.AdminGetTeamNamesAsync(principal,
-                    new PageQueryDto { PageNumber = 0, PageSize = 10 }, new AdminTeamQueryDto(null, null, null));
+                var (teams, pagination) = await service.GetTeamsAsync(principal,
+                    new PageQueryDto { PageNumber = 0, PageSize = 10 }, new TeamQueryDto(null, null, null, null, null), new TeamMemberQueryDto(null));
                 Assert.Equal(2, teams.Count);
                 Assert.Equal(2, pagination.TotalNumber);
             }
             else
             {
-                var error = await Assert.ThrowsAsync<KoalaException>(() => service.AdminGetTeamNamesAsync(principal,
-                    new PageQueryDto { PageNumber = 0, PageSize = 10 }, new AdminTeamQueryDto(null, null, null)));
+                var error = await Assert.ThrowsAsync<KoalaException>(() => service.GetTeamsAsync(principal,
+                    new PageQueryDto { PageNumber = 0, PageSize = 10 }, new TeamQueryDto(null, null, null, null, null), new TeamMemberQueryDto(null)));
                 Assert.Equal(isAuthenticated ? KoalaErrorCodes.Forbidden : KoalaErrorCodes.Unauthenticated, error.ErrorCode);
             }
         }
@@ -857,13 +894,13 @@ namespace koala.src.Modules.Account.Tests.UnitTests
 
             Assert.Equal(KoalaErrorCodes.UserNotPartOfThisTeam, (await Assert.ThrowsAsync<KoalaException>(() =>
                 service.DeleteTeamAsync(captain, TestDataSeeder.ID_TEAM_2))).ErrorCode);
-            Assert.Equal(KoalaErrorCodes.TeamNotFound, (await Assert.ThrowsAsync<KoalaException>(() =>
+            Assert.Equal(KoalaErrorCodes.Forbidden, (await Assert.ThrowsAsync<KoalaException>(() =>
                 service.AddTeamMemberAsync(captain, TestDataSeeder.ID_TEAM_2, member))).ErrorCode);
-            Assert.Equal(KoalaErrorCodes.TeamNotFound, (await Assert.ThrowsAsync<KoalaException>(() =>
+            Assert.Equal(KoalaErrorCodes.Forbidden, (await Assert.ThrowsAsync<KoalaException>(() =>
                 service.UpdateTeamMemberAsync(captain, TestDataSeeder.ID_TEAM_2, TestDataSeeder.ID_TEAM_MEMBER_3, member))).ErrorCode);
-            Assert.Equal(KoalaErrorCodes.TeamNotFound, (await Assert.ThrowsAsync<KoalaException>(() =>
+            Assert.Equal(KoalaErrorCodes.Forbidden, (await Assert.ThrowsAsync<KoalaException>(() =>
                 service.DeleteTeamMemberAsync(captain, TestDataSeeder.ID_TEAM_2, TestDataSeeder.ID_TEAM_MEMBER_3))).ErrorCode);
-            Assert.Equal(KoalaErrorCodes.TeamNotFound, (await Assert.ThrowsAsync<KoalaException>(() =>
+            Assert.Equal(KoalaErrorCodes.Forbidden, (await Assert.ThrowsAsync<KoalaException>(() =>
                 service.UpdateTeamNameAsync(captain, TestDataSeeder.ID_TEAM_2, new TeamUpdateNameRequestDto("T", 1)))).ErrorCode);
             Assert.Equal(KoalaErrorCodes.TeamNotFound, (await Assert.ThrowsAsync<KoalaException>(() =>
                 service.CreateJoinTeamCodeAsync(captain, TestDataSeeder.ID_TEAM_2))).ErrorCode);
@@ -878,13 +915,13 @@ namespace koala.src.Modules.Account.Tests.UnitTests
 
             Assert.Equal(KoalaErrorCodes.UserNotCaptainOfThisTeam, (await Assert.ThrowsAsync<KoalaException>(() =>
                 service.DeleteTeamAsync(nonCaptain, TestDataSeeder.ID_TEAM_1))).ErrorCode);
-            Assert.Equal(KoalaErrorCodes.UserNotCaptainOfThisTeam, (await Assert.ThrowsAsync<KoalaException>(() =>
+            Assert.Equal(KoalaErrorCodes.Forbidden, (await Assert.ThrowsAsync<KoalaException>(() =>
                 service.AddTeamMemberAsync(nonCaptain, TestDataSeeder.ID_TEAM_1, member))).ErrorCode);
-            Assert.Equal(KoalaErrorCodes.UserNotCaptainOfThisTeam, (await Assert.ThrowsAsync<KoalaException>(() =>
+            Assert.Equal(KoalaErrorCodes.Forbidden, (await Assert.ThrowsAsync<KoalaException>(() =>
                 service.UpdateTeamMemberAsync(nonCaptain, TestDataSeeder.ID_TEAM_1, TestDataSeeder.ID_TEAM_MEMBER_1, member))).ErrorCode);
-            Assert.Equal(KoalaErrorCodes.UserNotCaptainOfThisTeam, (await Assert.ThrowsAsync<KoalaException>(() =>
+            Assert.Equal(KoalaErrorCodes.Forbidden, (await Assert.ThrowsAsync<KoalaException>(() =>
                 service.DeleteTeamMemberAsync(nonCaptain, TestDataSeeder.ID_TEAM_1, TestDataSeeder.ID_TEAM_MEMBER_1))).ErrorCode);
-            Assert.Equal(KoalaErrorCodes.UserNotCaptainOfThisTeam, (await Assert.ThrowsAsync<KoalaException>(() =>
+            Assert.Equal(KoalaErrorCodes.Forbidden, (await Assert.ThrowsAsync<KoalaException>(() =>
                 service.UpdateTeamNameAsync(nonCaptain, TestDataSeeder.ID_TEAM_1, new TeamUpdateNameRequestDto("T", 1)))).ErrorCode);
             Assert.Equal(KoalaErrorCodes.UserNotCaptainOfThisTeam, (await Assert.ThrowsAsync<KoalaException>(() =>
                 service.CreateJoinTeamCodeAsync(nonCaptain, TestDataSeeder.ID_TEAM_1))).ErrorCode);
@@ -958,13 +995,13 @@ namespace koala.src.Modules.Account.Tests.UnitTests
 
             Assert.Equal(KoalaErrorCodes.UserNotFound, (await Assert.ThrowsAsync<KoalaException>(() =>
                 service.DeleteTeamAsync(unknownCaptain, TestDataSeeder.ID_TEAM_1))).ErrorCode);
-            Assert.Equal(KoalaErrorCodes.UserNotFound, (await Assert.ThrowsAsync<KoalaException>(() =>
+            Assert.Equal(KoalaErrorCodes.Forbidden, (await Assert.ThrowsAsync<KoalaException>(() =>
                 service.AddTeamMemberAsync(unknownCaptain, TestDataSeeder.ID_TEAM_1, member))).ErrorCode);
-            Assert.Equal(KoalaErrorCodes.UserNotFound, (await Assert.ThrowsAsync<KoalaException>(() =>
+            Assert.Equal(KoalaErrorCodes.Forbidden, (await Assert.ThrowsAsync<KoalaException>(() =>
                 service.UpdateTeamMemberAsync(unknownCaptain, TestDataSeeder.ID_TEAM_1, TestDataSeeder.ID_TEAM_MEMBER_1, member))).ErrorCode);
-            Assert.Equal(KoalaErrorCodes.UserNotFound, (await Assert.ThrowsAsync<KoalaException>(() =>
+            Assert.Equal(KoalaErrorCodes.Forbidden, (await Assert.ThrowsAsync<KoalaException>(() =>
                 service.DeleteTeamMemberAsync(unknownCaptain, TestDataSeeder.ID_TEAM_1, TestDataSeeder.ID_TEAM_MEMBER_1))).ErrorCode);
-            Assert.Equal(KoalaErrorCodes.UserNotFound, (await Assert.ThrowsAsync<KoalaException>(() =>
+            Assert.Equal(KoalaErrorCodes.Forbidden, (await Assert.ThrowsAsync<KoalaException>(() =>
                 service.UpdateTeamNameAsync(unknownCaptain, TestDataSeeder.ID_TEAM_1, new TeamUpdateNameRequestDto("T", 1)))).ErrorCode);
             Assert.Equal(KoalaErrorCodes.UserNotFound, (await Assert.ThrowsAsync<KoalaException>(() =>
                 service.CreateJoinTeamCodeAsync(unknownCaptain, TestDataSeeder.ID_TEAM_1))).ErrorCode);

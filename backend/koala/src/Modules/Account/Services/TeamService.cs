@@ -8,7 +8,6 @@ using Microsoft.EntityFrameworkCore;
 using System;
 using System.Security.Cryptography;
 using System.Text;
-using System.Data;
 
 namespace koala.src.Modules.Account.Services
 {
@@ -328,6 +327,11 @@ namespace koala.src.Modules.Account.Services
 
             var team = await _db.Teams.FirstOrDefaultAsync(t => t.Id == teamId);
 
+            if (team == null)
+            {
+                throw new KoalaException(KoalaErrorCodes.TeamNotFound, "Team does not exist.");
+            }
+
             if (team.GuardianId == null)
             {
                 throw new KoalaException(KoalaErrorCodes.TeamMemberNotFound, "This team doesnt have a guardian to delete");
@@ -341,7 +345,7 @@ namespace koala.src.Modules.Account.Services
             {
                 await _db.SaveChangesAsync();
             }
-            catch(DBConcurrencyException)
+            catch (DbUpdateConcurrencyException)
             {
                 throw new KoalaException(KoalaErrorCodes.Conflict, "Resource was updated, refresh ur data");
             }
@@ -434,7 +438,6 @@ namespace koala.src.Modules.Account.Services
                     tm.Version
                 )).ToListAsync();
         }
-        //FIXME: ADD SAFTY CHECKS FOR CONCURENCY UPDATES
         public async Task<List<TeamMemberDto>> UpdateTeamMemberAsync(ClaimsPrincipal? claimsPrincipal, Guid teamId, Guid teamMemberId, TeamMemberUpsertRequestDto requestDto)
         {
             bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
@@ -479,6 +482,11 @@ namespace koala.src.Modules.Account.Services
 
             var team = await _db.Teams.FirstOrDefaultAsync(t => t.Id == teamId);
 
+            if (team == null)
+            {
+                throw new KoalaException(KoalaErrorCodes.TeamNotFound, "Team does not exist.");
+            }
+
             var teamMemberToUpdate = await _db.TeamMembers.FirstOrDefaultAsync(tm => tm.TeamId == teamId && tm.Id == teamMemberId && tm.Id != team.CaptainId);
 
             if (teamMemberToUpdate == null)
@@ -496,9 +504,9 @@ namespace koala.src.Modules.Account.Services
             teamMemberToUpdate.UpdatedAt = timeNow;
             teamMemberToUpdate.Version++;
 
-            await _db.SaveChangesAsync();
+            await SaveTeamChangesAsync();
 
-            return await _db.TeamMembers.Where(tm => tm.TeamId == teamId && tm.Id != userId)
+            return await _db.TeamMembers.Where(tm => tm.TeamId == teamId && tm.Id != team.CaptainId)
                 .Select(tm => new TeamMemberDto
                 (
                     tm.Id,
@@ -558,6 +566,11 @@ namespace koala.src.Modules.Account.Services
 
             var team = await _db.Teams.FirstOrDefaultAsync(t => t.Id == teamId);
 
+            if (team == null)
+            {
+                throw new KoalaException(KoalaErrorCodes.TeamNotFound, "Team does not exist.");
+            }
+
             var teamMemberToDelete = await _db.TeamMembers.Include(tm => tm.Rodo).FirstOrDefaultAsync(tm => tm.TeamId == teamId && tm.Id == teamMemberId && tm.Id != team.CaptainId);
 
             if (teamMemberToDelete == null)
@@ -577,11 +590,10 @@ namespace koala.src.Modules.Account.Services
 
             _db.TeamMembers.Remove(teamMemberToDelete);
 
-            await _db.SaveChangesAsync();
+            await SaveTeamChangesAsync();
 
             return;
         }
-        //FIXME: ADD SAFTY CHECKS FOR CONCURENCY UPDATES TRANSACTION !!!
         public async Task<TeamDto> UpdateTeamNameAsync(ClaimsPrincipal? claimsPrincipal, Guid teamId, TeamUpdateNameRequestDto requestDto)
         {
             bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
@@ -626,12 +638,22 @@ namespace koala.src.Modules.Account.Services
 
             var team = await _db.Teams.Include(t => t.Captain).ThenInclude(u => u.UserRoles).ThenInclude(ur => ur.Role).Include(t => t.Guardian).ThenInclude(u => u.UserRoles).ThenInclude(ur => ur.Role).FirstOrDefaultAsync(t => t.Id == teamId);
 
+            if (team == null)
+            {
+                throw new KoalaException(KoalaErrorCodes.TeamNotFound, "Team does not exist.");
+            }
+
+            if (team.Version != requestDto.Version)
+            {
+                throw new KoalaException(KoalaErrorCodes.ResourceVersionConflict, "The team was modified. Refresh and try again.");
+            }
+
             team.Name = requestDto.Name;
             team.NameAccepted = false;
             team.UpdatedAt = timeNow;
             team.Version++;
 
-            await _db.SaveChangesAsync();
+            await SaveTeamChangesAsync();
 
             var teamMembers = await _db.TeamMembers.AsNoTracking().Where(tm => tm.TeamId == teamId && tm.Id != team.CaptainId)
                 .Select(tm => new TeamMemberDto
@@ -700,6 +722,18 @@ namespace koala.src.Modules.Account.Services
             );
         }
         //FIXME: ADD SAFTY CHECKS FOR CONCURENCY UPDATES
+        private async Task SaveTeamChangesAsync()
+        {
+            try
+            {
+                await _db.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                throw new KoalaException(KoalaErrorCodes.ResourceVersionConflict, "The resource was modified. Refresh and try again.");
+            }
+        }
+
         public async Task<TeamJoinCodeDto> CreateJoinTeamCodeAsync(ClaimsPrincipal? claimsPrincipal, Guid teamId)
         {
             bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
@@ -1257,7 +1291,7 @@ namespace koala.src.Modules.Account.Services
             {
                 await _db.SaveChangesAsync();
             }
-            catch (DBConcurrencyException)
+            catch (DbUpdateConcurrencyException)
             {
                 throw new KoalaException(KoalaErrorCodes.Conflict, "This resource was updated refresh your data then try agein");
             }
@@ -1293,11 +1327,19 @@ namespace koala.src.Modules.Account.Services
                 throw new KoalaException(KoalaErrorCodes.TeamNotFound, "Team does not exist or has a guardian");
             }
 
-            var guardian = await _db.Users.FirstOrDefaultAsync(u => u.Id == guardianId && u.Verified == true);
+            var guardian = await _db.Users
+                .Include(u => u.UserRoles)
+                .ThenInclude(ur => ur.Role)
+                .FirstOrDefaultAsync(u => u.Id == guardianId && u.Verified);
 
-            if(guardian == null)
+            if (guardian == null)
             {
                 throw new KoalaException(KoalaErrorCodes.UserNotFound, "User does not exist or is not verified yet");
+            }
+
+            if (!guardian.UserRoles.Any(ur => ur.Role.Name == RoleNames.NAME_TEAM_GUARDIAN))
+            {
+                throw new KoalaException(KoalaErrorCodes.Forbidden, "The selected user must have the team guardian role.");
             }
 
             team.GuardianId = guardian.Id;
@@ -1308,7 +1350,7 @@ namespace koala.src.Modules.Account.Services
             {
                 await _db.SaveChangesAsync();
             }
-            catch(DBConcurrencyException)
+            catch (DbUpdateConcurrencyException)
             {
                 throw new KoalaException(KoalaErrorCodes.Conflict, "Resource was modified, refresh ur data");
             }
