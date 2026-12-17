@@ -87,6 +87,9 @@ namespace koala.src.Shared
         public const string SponsorNotFound = "KOALA_SPONSOR_NOT_FOUND";
         public const string PostNotFound = "KOALA_POST_NOT_FOUND";
         public const string PublicFileNotFound = "KOALA_PUBLIC_FILE_NOT_FOUND";
+        public const string EditionHasAPinnedPost = "KOALA_EDITION_HAS_A_PINNED_POST";
+        public const string PostAlreadyPinned = "KOALA_POST_ALREADY_PINNED";
+        public const string PostAlreadyNotPinned = "KOALA_POST_ALREADY_NOT_PINNED";
         // ==========================================
         // CORE MODULE
         // ==========================================

@@ -1,3 +1,4 @@
+using System.Data;
 using System.Security.Claims;
 using System.Text.Json;
 using koala.src.Modules.Cms.Data;
@@ -48,13 +49,14 @@ namespace koala.src.Modules.Cms.Services
                 CreatedAt = timeNow,
                 UpdatedAt = timeNow,
                 IsVisible = requestDto.IsVisible,
+                IsPinned = false,
                 Version = 1
             };
 
             await _db.Posts.AddAsync(post);
             await _db.SaveChangesAsync();
 
-            return new PostDto(post.Id, post.EditionId, post.Name, post.ContentJson, post.CreatedAt, post.UpdatedAt, post.IsVisible, post.Version);
+            return new PostDto(post.Id, post.EditionId, post.Name, post.ContentJson, post.CreatedAt, post.UpdatedAt, post.IsVisible, post.IsPinned, post.Version);
         }
 
         public async Task<PostDto> UpdatePostAsync(ClaimsPrincipal? claimsPrincipal, Guid id, UpdatePostRequestDto requestDto)
@@ -99,7 +101,7 @@ namespace koala.src.Modules.Cms.Services
                 throw new KoalaException(KoalaErrorCodes.ResourceVersionConflict, "The resource has been modified. Please refresh your data.");
             }
 
-            return new PostDto(post.Id, post.EditionId, post.Name, post.ContentJson, post.CreatedAt, post.UpdatedAt, post.IsVisible, post.Version);
+            return new PostDto(post.Id, post.EditionId, post.Name, post.ContentJson, post.CreatedAt, post.UpdatedAt, post.IsVisible, post.IsPinned, post.Version);
         }
 
         private async Task ValidateEditionAsync(Guid editionId, bool isVisible, bool isCreate, Guid? existingPostEditionId = null)
@@ -198,6 +200,7 @@ namespace koala.src.Modules.Cms.Services
                         p.CreatedAt,
                         p.UpdatedAt,
                         p.IsVisible,
+                        p.IsPinned,
                         p.Version
                     )
                 ).Skip(pageQueryDto.PageSize * pageQueryDto.PageNumber).Take(pageQueryDto.PageSize).ToList();
@@ -249,10 +252,107 @@ namespace koala.src.Modules.Cms.Services
                 queryResults.CreatedAt,
                 queryResults.UpdatedAt,
                 queryResults.IsVisible,
+                queryResults.IsPinned,
                 queryResults.Version
             );
 
             return post;
+        }
+
+        public async Task<PostDto> PinPostAsync(ClaimsPrincipal? claimsPrincipal, Guid id)
+        {
+            bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
+            if (!isAuthenticated)
+            {
+                throw new KoalaException(KoalaErrorCodes.Unauthenticated, "User is not logged in.");
+            }
+            bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
+            bool isOrganizationEditor = ClaimsHelper.IsRoleOrganizationEditor(claimsPrincipal);
+
+            if (!isOrganizationAdmin && !isOrganizationEditor)
+            {
+                throw new KoalaException(KoalaErrorCodes.Forbidden, "User does not have permission to perform this operation.");
+            }
+
+            var post = await _db.Posts.FirstOrDefaultAsync(x => x.Id == id);
+            if (post == null)
+            {
+                throw new KoalaException(KoalaErrorCodes.PostNotFound, "Specified post does not exist");
+            }
+
+            if(post.IsPinned == true)
+            {
+                throw new KoalaException(KoalaErrorCodes.PostAlreadyPinned, "This post is already pinned");
+            }
+
+            if(await _db.Posts.AnyAsync(p => p.EditionId == post.EditionId && p.IsPinned))
+            {
+                throw new KoalaException(KoalaErrorCodes.EditionHasAPinnedPost, "This edition already has a pinned post");
+            }
+
+            post.IsPinned = true;
+
+            try
+            {
+                await _db.SaveChangesAsync();
+            }
+            catch(DBConcurrencyException)
+            {
+                throw new KoalaException(KoalaErrorCodes.Conflict, "This post was modified during this request, refresh data");
+            }
+
+            return new PostDto
+            (
+                post.Id,
+                post.EditionId,
+                post.Name,
+                post.ContentJson,
+                post.CreatedAt,
+                post.UpdatedAt,
+                post.IsVisible,
+                post.IsPinned,
+                post.Version
+            );
+        }
+
+        public async Task UnPinPostAsync(ClaimsPrincipal? claimsPrincipal, Guid id)
+        {
+            bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
+            if (!isAuthenticated)
+            {
+                throw new KoalaException(KoalaErrorCodes.Unauthenticated, "User is not logged in.");
+            }
+            bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
+            bool isOrganizationEditor = ClaimsHelper.IsRoleOrganizationEditor(claimsPrincipal);
+
+            if (!isOrganizationAdmin && !isOrganizationEditor)
+            {
+                throw new KoalaException(KoalaErrorCodes.Forbidden, "User does not have permission to perform this operation.");
+            }
+
+            var post = await _db.Posts.FirstOrDefaultAsync(x => x.Id == id);
+            if (post == null)
+            {
+                throw new KoalaException(KoalaErrorCodes.PostNotFound, "Specified post does not exist");
+            }
+
+            if(post.IsPinned == false)
+            {
+                throw new KoalaException(KoalaErrorCodes.PostAlreadyNotPinned, "This post is already pinned");
+            }
+
+            post.IsPinned = false;
+
+            try
+            {
+                await _db.SaveChangesAsync();
+            }
+            catch(DBConcurrencyException)
+            {
+                throw new KoalaException(KoalaErrorCodes.Conflict, "This post was modified during this request, refresh data");
+            }
+
+            await Task.CompletedTask;
         }
     }
 }

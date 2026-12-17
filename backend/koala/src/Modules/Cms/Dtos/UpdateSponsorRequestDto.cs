@@ -105,9 +105,13 @@ namespace koala.src.Modules.Cms.Dtos
                 .WithErrorCode(KoalaValidationErrorCodes.ContentJsonSponsorWebUrlFieldInvalid)
                 .WithMessage("ContentJson filed must contain valid string or null for 'sponsor_web_url'!")
 
-                .Must(HasStringOrNullProperty("sponsor_logo_image_url"))
+                .Must(HasStringOrNullProperty("sponsor_logo_image_url_light_theme"))
                 .WithErrorCode(KoalaValidationErrorCodes.ContentJsonSponsorLogoImageUrlFieldInvalid)
-                .WithMessage("ContentJson filed must contain valid string or null for 'sponsor_logo_image_url'!")
+                .WithMessage("ContentJson filed must contain valid string for 'sponsor_logo_image_url_light_theme' or null!")
+
+                .Must(HasStringOrNullProperty("sponsor_logo_image_url_dark_theme"))
+                .WithErrorCode(KoalaValidationErrorCodes.ContentJsonSponsorLogoImageUrlFieldInvalid)
+                .WithMessage("ContentJson filed must contain valid string for 'sponsor_logo_image_url_dark_theme' or null!")
 
                 .Must(HasNonEmptyStringProperty("body_pl"))
                 .WithErrorCode(KoalaValidationErrorCodes.ContentJsonBodyPLFieldInvalid)
