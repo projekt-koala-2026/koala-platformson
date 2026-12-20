@@ -54,6 +54,7 @@ const HomeScreen = () => {
             })
             .sort(
                 (first, second) =>
+                    Number(Boolean(second.isPinned)) - Number(Boolean(first.isPinned)) ||
                     new Date(second.createdAt).getTime() - new Date(first.createdAt).getTime()
             );
     }, [editions, loadedAt, posts]);
@@ -114,6 +115,11 @@ const HomeScreen = () => {
                                 key={post.id}
                                 className="rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-8"
                             >
+                                {post.isPinned && (
+                                    <p className="mb-4 inline-flex rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-text">
+                                        Przypięty
+                                    </p>
+                                )}
                                 <p className="text-xs font-semibold uppercase tracking-wide text-brand-text">
                                     {editionNames.get(post.editionId) ?? "Aktualność"}
                                 </p>

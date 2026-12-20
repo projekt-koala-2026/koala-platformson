@@ -65,7 +65,7 @@ export default function CapitanTasksScreen() {
                     <CaptainTasksPanel key={team.id} team={team} />
                 ) : null}
             </main>
-            <PublicFooter />
+            <PublicFooter showSponsors={false} />
         </div>
     );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FaCopy, FaEdit, FaEye, FaEyeSlash, FaPlus, FaTrash } from "react-icons/fa";
+import { FaCopy, FaEdit, FaEye, FaEyeSlash, FaPlus, FaThumbtack, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
@@ -71,7 +71,8 @@ const EditPostScreen = () => {
     const [saving, setSaving] = useState(false);
     const [deletingId, setDeletingId] = useState<string | null>(null);
     const [visibilityId, setVisibilityId] = useState<string | null>(null);
-    const busy = saving || deletingId !== null || visibilityId !== null;
+    const [pinningId, setPinningId] = useState<string | null>(null);
+    const busy = saving || deletingId !== null || visibilityId !== null || pinningId !== null;
     const [feedback, setFeedback, notifyFeedback] = useFeedbackState<Feedback>(null, "error");
 
     useEffect(() => {
@@ -389,11 +390,50 @@ const EditPostScreen = () => {
         setVisibilityId(null);
     };
 
+    const changePin = async (post: Post) => {
+        if (busy) return;
+        setPinningId(post.id);
+        const result = await apiRequestResult<ApiPost>(
+            apiEndpoints.postPin(post.id, !post.isPinned),
+            null,
+            "PUT",
+            navigate
+        );
+        if (result.status !== null && result.status >= 200 && result.status < 300) {
+            if (result.data) {
+                const updated = result.data;
+                setPosts((current) =>
+                    current.map((item) => (item.id === updated.id ? adaptPost(updated) : item))
+                );
+                setRawPosts((current) => ({ ...current, [updated.id]: updated }));
+                setPostVersions((current) => ({ ...current, [updated.id]: updated.version }));
+            }
+            notifyFeedback({
+                tone: "success",
+                message: post.isPinned
+                    ? "Wpis został odpięty."
+                    : "Wpis będzie wyświetlany na początku aktualności swojej edycji.",
+            });
+        } else {
+            notifyFeedback({
+                tone: "error",
+                message:
+                    result.error?.code === "KOALA_EDITION_HAS_A_PINNED_POST"
+                        ? "Ta edycja ma już przypięty wpis. Odepnij go przed przypięciem kolejnego."
+                        : (result.error?.message ?? "Nie udało się zmienić przypięcia wpisu."),
+            });
+        }
+        refreshPosts();
+        setPinningId(null);
+    };
+
     const editionTitle = (editionId: string) =>
         editions.find((edition) => edition.id === editionId)?.title ?? "Nieprzypisana";
     const postsNewestFirst = useMemo(
         () =>
             [...posts].sort((first, second) => {
+                const pinned = Number(Boolean(second.isPinned)) - Number(Boolean(first.isPinned));
+                if (pinned) return pinned;
                 const difference = Date.parse(second.createdAt) - Date.parse(first.createdAt);
                 return Number.isFinite(difference) ? difference : 0;
             }),
@@ -643,6 +683,12 @@ const EditPostScreen = () => {
                                         <h3 className="mt-1 break-words text-lg font-semibold">
                                             {post.title}
                                         </h3>
+                                        {post.isPinned && (
+                                            <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-text">
+                                                <FaThumbtack aria-hidden="true" />
+                                                Przypięty
+                                            </p>
+                                        )}
                                         <p className="mt-1 break-words text-xs text-ink-muted">
                                             Nazwa robocza: {postNames[post.id]}
                                         </p>
@@ -703,6 +749,20 @@ const EditPostScreen = () => {
                                                 : undefined
                                         }
                                         onClick={() => void changeVisibility(post)}
+                                    />
+                                    <Button
+                                        text={
+                                            pinningId === post.id
+                                                ? "Zapisywanie…"
+                                                : post.isPinned
+                                                  ? "Odepnij"
+                                                  : "Przypnij"
+                                        }
+                                        icon={<FaThumbtack />}
+                                        variant={post.isPinned ? "selected" : "secondary"}
+                                        disabled={busy}
+                                        onClick={() => void changePin(post)}
+                                        title="W jednej edycji może być przypięty jeden wpis."
                                     />
                                     <Button
                                         text="Utwórz kopię"

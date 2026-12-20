@@ -7,11 +7,12 @@ import { apiListRequest, resolveApiAssetUrl } from "../utils/apiFetcher";
 import { sponsorGroups } from "../utils/sponsorTypes";
 import FooterLogoStrip from "./FooterLogoStrip";
 
-const PublicFooter = () => {
+const PublicFooter = ({ showSponsors = true }: { showSponsors?: boolean }) => {
     const navigate = useNavigate();
     const [sponsors, setSponsors] = useState<Sponsor[]>([]);
 
     useEffect(() => {
+        if (!showSponsors) return;
         let active = true;
         void apiListRequest<ApiSponsor>(
             `${apiEndpoints.sponsors}?${firstPage}`,
@@ -25,12 +26,12 @@ const PublicFooter = () => {
         return () => {
             active = false;
         };
-    }, [navigate]);
+    }, [navigate, showSponsors]);
 
     return (
         <footer className="mt-auto w-full border-t border-line bg-surface">
             <div className="mx-auto max-w-6xl px-4 py-2 sm:px-6">
-                {sponsors.length > 0 && (
+                {showSponsors && sponsors.length > 0 && (
                     <div className="space-y-2">
                         {sponsorGroups.map(({ type, title }) => {
                             const items = sponsors.filter((sponsor) => sponsor.type === type);
@@ -92,7 +93,7 @@ const PublicFooter = () => {
                     </div>
                 )}
                 <p
-                    className={`${sponsors.length > 0 ? "mt-1.5" : ""} text-center text-xs text-ink-muted`}
+                    className={`${showSponsors && sponsors.length > 0 ? "mt-1.5" : ""} text-center text-xs text-ink-muted`}
                 >
                     © {new Date().getFullYear()} KOALA — Wielkopolski konkurs grup szkolnych.
                 </p>

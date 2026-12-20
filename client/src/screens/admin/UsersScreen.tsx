@@ -5,6 +5,7 @@ import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
+import SelectListbox from "../../components/SelectListbox";
 import { useFeedbackNotifier, useFeedbackState } from "../../hooks/useFeedbackState";
 import type { Role, User } from "../../types/models";
 import { apiEndpoints } from "../../utils/apiEndpoints";
@@ -22,12 +23,13 @@ const roleLabels: Partial<Record<Role, string>> = {
     ORGANIZATION_EDITOR: "edytor",
     ORGANIZATION_REVIEWER: "recenzent",
     ORGANIZATION_RODO_MODERATOR: "moderator RODO",
+    TEAM_CAPTAIN: "kapitan",
+    TEAM_GUARDIAN: "opiekun",
 };
-const organizationUsersQuery = new URLSearchParams({
-    PageNumber: "0",
-    PageSize: "100",
-});
-editableRoles.forEach((role) => organizationUsersQuery.append("UserRoles", role));
+const roleOptions = [
+    { value: "", label: "Wszystkie role" },
+    ...Object.entries(roleLabels).map(([value, label]) => ({ value, label })),
+];
 const inputClass =
     "mt-2 w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink-heading shadow-sm outline-none transition focus:border-brand-focus focus:ring-2 focus:ring-brand-muted";
 
@@ -51,13 +53,15 @@ const UsersScreen = () => {
     const currentUserId = useMemo(() => localStorage.getItem("userId"), []);
     const [users, setUsers] = useState<User[]>([]);
     const [search, setSearch] = useState("");
+    const [roleFilter, setRoleFilter] = useState("");
     const filteredUsers = useMemo(() => {
         const terms = normalizeSearch(search).trim().split(/\s+/).filter(Boolean);
         return users.filter((user) => {
+            if (roleFilter && !user.roles.includes(roleFilter as Role)) return false;
             const text = normalizeSearch(`${fullName(user)} ${user.email}`);
             return terms.every((term) => text.includes(term));
         });
-    }, [users, search]);
+    }, [users, search, roleFilter]);
     const [loading, setLoading] = useState(true);
     const [feedback, setFeedback, notifyFeedback] = useFeedbackState<Feedback>(null, "error");
     const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -73,21 +77,23 @@ const UsersScreen = () => {
 
     useEffect(() => {
         let active = true;
-        void apiListRequestResult<User>(
-            `${USERS_ENDPOINT}?${organizationUsersQuery}`,
-            null,
-            "GET",
-            navigate
-        ).then(({ data }) => {
-            if (!active) return;
-            if (data) setUsers(sortUsers(data));
-            else setFeedback({ tone: "error", message: "Nie udało się pobrać użytkowników." });
-            setLoading(false);
-        });
+        const query = new URLSearchParams({ PageNumber: "0", PageSize: "100" });
+        if (roleFilter) query.set("UserRoles", roleFilter);
+        void apiListRequestResult<User>(`${USERS_ENDPOINT}?${query}`, null, "GET", navigate).then(
+            ({ data }) => {
+                if (!active) return;
+                if (data) setUsers(sortUsers(data));
+                else {
+                    setUsers([]);
+                    setFeedback({ tone: "error", message: "Nie udało się pobrać użytkowników." });
+                }
+                setLoading(false);
+            }
+        );
         return () => {
             active = false;
         };
-    }, [navigate, setFeedback]);
+    }, [navigate, setFeedback, roleFilter]);
 
     const closeCreate = () => {
         if (creating) return;
@@ -171,7 +177,11 @@ const UsersScreen = () => {
             });
             return;
         }
-        if (!window.confirm(`Czy na pewno chcesz usunąć użytkownika ${user.email}?`)) return;
+        const consequence = user.roles.includes("TEAM_CAPTAIN")
+            ? " Usunięcie konta kapitana usuwa również jego drużynę."
+            : "";
+        if (!window.confirm(`Czy na pewno chcesz usunąć użytkownika ${user.email}?${consequence}`))
+            return;
 
         setDeletingId(user.id);
         notifyFeedback(null);
@@ -197,9 +207,15 @@ const UsersScreen = () => {
             notifyEditError("Wybierz co najmniej jedną rolę.");
             return;
         }
+        const nextRoles = [
+            ...editedRoles,
+            ...editingUser.roles.filter(
+                (role) => !editableRoles.includes(role as (typeof editableRoles)[number])
+            ),
+        ];
         if (
-            editedRoles.length === editingUser.roles.length &&
-            editedRoles.every((role) => editingUser.roles.includes(role))
+            nextRoles.length === editingUser.roles.length &&
+            nextRoles.every((role) => editingUser.roles.includes(role))
         ) {
             notifyEditError("Nie wprowadzono żadnych zmian.");
             return;
@@ -208,7 +224,7 @@ const UsersScreen = () => {
         setUpdatingRoles(true);
         const { data, error } = await apiRequestResult<User>(
             `${USERS_ENDPOINT}/${editingUser.id}/roles`,
-            { userRoles: editedRoles, version: editingUser.version },
+            { userRoles: nextRoles, version: editingUser.version },
             "PUT",
             navigate,
             document.getElementById(rolesFormId)
@@ -237,9 +253,7 @@ const UsersScreen = () => {
                         <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
                             Administracja
                         </p>
-                        <h1 className="mt-1 text-3xl font-bold tracking-tight">
-                            Użytkownicy panelu
-                        </h1>
+                        <h1 className="mt-1 text-3xl font-bold tracking-tight">Użytkownicy</h1>
                         <p className="mt-2 max-w-2xl text-sm text-ink-secondary">
                             Zapraszaj użytkowników panelu i przypisuj im role. Zaproszona osoba
                             kończy rejestrację przez odnośnik wysłany w wiadomości e-mail.
@@ -269,6 +283,24 @@ const UsersScreen = () => {
 
                 <section className="mt-8 space-y-4">
                     <div className="rounded-2xl border border-line bg-surface p-5">
+                        <div className="mb-4 max-w-sm">
+                            <p
+                                id="user-role-filter"
+                                className="mb-2 text-sm font-semibold text-ink"
+                            >
+                                Rola
+                            </p>
+                            <SelectListbox
+                                value={roleFilter}
+                                options={roleOptions}
+                                onChange={(value) => {
+                                    if (value === roleFilter) return;
+                                    setLoading(true);
+                                    setRoleFilter(value);
+                                }}
+                                ariaLabelledBy="user-role-filter"
+                            />
+                        </div>
                         <label
                             htmlFor="user-search"
                             className="block text-sm font-semibold text-ink"
@@ -485,6 +517,20 @@ const UsersScreen = () => {
                     <p className="text-sm text-ink-secondary">
                         Konto: <span className="font-semibold text-ink">{editingUser?.email}</span>
                     </p>
+                    {editingUser?.roles.some(
+                        (role) => role === "TEAM_CAPTAIN" || role === "TEAM_GUARDIAN"
+                    ) && (
+                        <p className="text-sm text-ink-secondary">
+                            Role drużynowe:{" "}
+                            {editingUser.roles
+                                .filter(
+                                    (role) => role === "TEAM_CAPTAIN" || role === "TEAM_GUARDIAN"
+                                )
+                                .map((role) => roleLabels[role])
+                                .join(", ")}
+                            .
+                        </p>
+                    )}
 
                     <div
                         data-field="UserRoles"

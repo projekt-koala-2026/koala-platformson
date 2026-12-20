@@ -17,6 +17,7 @@ export interface NavigationLink {
 }
 
 export interface ModalProps {
+    scrollBody?: boolean;
     children: ReactNode;
     isOpen: boolean;
     onClose: () => void;

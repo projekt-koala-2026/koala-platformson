@@ -141,6 +141,7 @@ export interface ApiPost {
     createdAt: string;
     updatedAt: string;
     isVisible: boolean;
+    isPinned?: boolean;
     version: number;
 }
 
@@ -347,6 +348,7 @@ export interface Post {
     createdAt: string;
     updatedAt: string;
     isVisible: boolean;
+    isPinned?: boolean;
 }
 export type SponsorType = "organizer" | "sponsor" | "patron";
 export interface Sponsor {

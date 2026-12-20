@@ -448,7 +448,10 @@ input[type="radio"][data-validation-error] {
     margin: 0;
 }
 .number-input-field.rounded-lg + .number-input-stepper {
-    border-radius: 5px;
+    inset: 1px 1px 1px auto;
+    border-width: 0 0 0 1px;
+    border-radius: 0 7px 7px 0;
+    height: auto;
 }
 
 /* EasyMDE ships unlayered CSS; keep these overrides unlayered and more specific. */

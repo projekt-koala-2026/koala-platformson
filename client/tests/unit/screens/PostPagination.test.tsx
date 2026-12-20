@@ -38,6 +38,42 @@ const post = (i: number) => ({
 const bottomPagination = () =>
     within(screen.getByRole("navigation", { name: "Strony wpisów — pod wynikami" }));
 
+it("przypina i odpina wpis również przy pustej odpowiedzi endpointu", async () => {
+    let current = { ...post(1), isPinned: false };
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.editions}`, () => HttpResponse.json({ data: [edition] })),
+        http.get(`${apiUrl}${apiEndpoints.posts}`, () => HttpResponse.json({ data: [current] })),
+        http.put(`${apiUrl}${apiEndpoints.postPin(current.id, true)}`, () => {
+            current = { ...current, isPinned: true, version: 2 };
+            return HttpResponse.json({ data: current });
+        }),
+        http.put(`${apiUrl}${apiEndpoints.postPin(current.id, false)}`, () => {
+            current = { ...current, isPinned: false, version: 3 };
+            return new HttpResponse(null, { status: 204 });
+        })
+    );
+    const { user } = renderWithRouter(<EditPostScreen />);
+    await user.click(await screen.findByRole("button", { name: "Przypnij" }));
+    await user.click(await screen.findByRole("button", { name: "Odepnij" }));
+    await screen.findByRole("button", { name: "Przypnij" });
+    expect(current.isPinned).toBe(false);
+    expect(current.version).toBe(3);
+});
+
+it("wyjaśnia blokadę przypięcia drugiego wpisu bez zmiany jego stanu", async () => {
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.editions}`, () => HttpResponse.json({ data: [edition] })),
+        http.get(`${apiUrl}${apiEndpoints.posts}`, () => HttpResponse.json({ data: [post(1)] })),
+        http.put(`${apiUrl}${apiEndpoints.postPin("post-1", true)}`, () =>
+            HttpResponse.json({ errorCode: "KOALA_EDITION_HAS_A_PINNED_POST" }, { status: 400 })
+        )
+    );
+    const { user } = renderWithRouter(<EditPostScreen />);
+    await user.click(await screen.findByRole("button", { name: "Przypnij" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ta edycja ma już przypięty wpis");
+    expect(screen.queryByRole("button", { name: "Odepnij" })).not.toBeInTheDocument();
+});
+
 it("wymaga osobnej nazwy roboczej i zapisuje niezależny tytuł publiczny", async () => {
     let payload: { name: string; contentJson: string } | undefined;
     server.use(

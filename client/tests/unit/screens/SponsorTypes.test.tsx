@@ -60,6 +60,21 @@ it("klasyfikuje stare wpisy i nieznany typ jako sponsorów", () => {
     expect(adaptSponsor(sponsor("a", "organizer")).type).toBe("organizer");
 });
 
+it("stopka panelu drużyny pomija sponsorów i nie pobiera ich listy", async () => {
+    let requests = 0;
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.sponsors}`, () => {
+            requests += 1;
+            return HttpResponse.json({ data: [sponsor("a")] });
+        })
+    );
+    renderWithRouter(<PublicFooter showSponsors={false} />);
+    expect(screen.getByRole("contentinfo")).toHaveTextContent("KOALA");
+    expect(screen.queryByRole("region", { name: /Logotypy/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Sponsorzy" })).not.toBeInTheDocument();
+    expect(requests).toBe(0);
+});
+
 it("dzieli stopkę na trzy grupy i pomija ukryte wpisy", async () => {
     server.use(
         http.get(`${apiUrl}${apiEndpoints.sponsors}`, () =>

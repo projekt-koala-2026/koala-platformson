@@ -102,6 +102,7 @@ export const adaptPost = (post: ApiPost): Post => {
         createdAt: post.createdAt,
         updatedAt: post.updatedAt,
         isVisible: post.isVisible,
+        isPinned: post.isPinned === true,
     };
 };
 
