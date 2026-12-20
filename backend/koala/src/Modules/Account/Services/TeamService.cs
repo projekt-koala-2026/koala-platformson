@@ -398,6 +398,11 @@ namespace koala.src.Modules.Account.Services
 
             var team = await _db.Teams.FirstOrDefaultAsync(t => t.Id == teamId);
 
+            if (team == null)
+            {
+                throw new KoalaException(KoalaErrorCodes.TeamNotFound, "Team does not exist.");
+            }
+
             int membersCount = await _db.TeamMembers.Where(tm => tm.TeamId == teamId).CountAsync();
 
             if (membersCount >= 4)

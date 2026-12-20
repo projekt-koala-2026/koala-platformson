@@ -198,7 +198,10 @@ namespace koala.src.Modules.Cms.Services
                 var search = postQueryDto.Search.Trim().ToLowerInvariant();
                 query = query.Where(p => p.Name.ToLower().Contains(search));
             }
-            var queryResults = await query.OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id).ToListAsync();
+            var queryResults = await query.OrderByDescending(p => p.IsPinned)
+                                          .ThenByDescending(p => p.CreatedAt)
+                                          .ThenByDescending(p => p.Id)
+                                          .ToListAsync();
             if (!string.IsNullOrWhiteSpace(postQueryDto.Title))
             {
                 var title = postQueryDto.Title.Trim();
