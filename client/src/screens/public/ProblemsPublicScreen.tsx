@@ -68,9 +68,6 @@ const ProblemsPublicScreen = () => {
                         <h1 className="mt-2 text-3xl font-bold text-ink-heading">
                             Poprzednie zadania
                         </h1>
-                        <p className="mt-3 max-w-2xl text-ink-secondary">
-                            Wybierz edycję i pobierz oficjalne zestawy zadań oraz dokumentację.
-                        </p>
                         <RecordDates
                             updatedAt={problemsUpdatedAt}
                             className="mt-4"

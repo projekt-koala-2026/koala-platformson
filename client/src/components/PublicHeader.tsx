@@ -21,7 +21,7 @@ const baseLinks: NavigationLink[] = [
     { label: "Poprzednie zadania", path: "/problems" },
     { label: "Regulamin", path: "/rules" },
     { label: "Historia", path: "/history" },
-    { label: "Rankingi", path: "/rankings" },
+    { label: "Wyniki I etapu", path: "/rankings" },
     { label: "KOALicjA", path: "/koalicja" },
 ];
 

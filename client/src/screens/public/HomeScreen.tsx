@@ -84,13 +84,9 @@ const HomeScreen = () => {
                 <header className="mb-8 flex items-start justify-between gap-4 sm:gap-8">
                     <div className="min-w-0">
                         <p className="text-sm font-semibold uppercase tracking-wider text-brand-text">
-                            Konkurs KOALA
+                            Wpisy dotyczące bieżącej edycji konkursu KOALA.
                         </p>
                         <h1 className="mt-2 text-3xl font-bold text-ink-heading">Aktualności</h1>
-                        <p className="mt-3 max-w-2xl text-ink-secondary">
-                            Najważniejsze informacje, terminy i komunikaty dotyczące bieżącej
-                            edycji.
-                        </p>
                     </div>
                     <KoalaIllustration
                         src={`${import.meta.env.BASE_URL}images/koala/koala_mis.webp`}
