@@ -6,6 +6,8 @@ import type { ModalProps } from "../types/ui";
 const widths = { md: "max-w-md", lg: "max-w-2xl", xl: "max-w-5xl" };
 const focusableSelector =
     'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+let scrollLocks = 0;
+let originalOverflow = "";
 
 const Modal = ({
     children,
@@ -27,13 +29,22 @@ const Modal = ({
     useEffect(() => {
         if (!isOpen) return;
         const previouslyFocused = document.activeElement as HTMLElement | null;
-        const previousOverflow = document.body.style.overflow;
-        document.body.style.overflow = "hidden";
-        const focusFrame = window.requestAnimationFrame(() =>
-            dialogRef.current?.focus({ preventScroll: true })
+        const dialog = dialogRef.current;
+        if (scrollLocks === 0) {
+            originalOverflow = document.body.style.overflow;
+            document.body.style.overflow = "hidden";
+        }
+        scrollLocks += 1;
+        const isTopDialog = () => {
+            const dialogs = document.querySelectorAll("[data-app-dialog]");
+            return dialogs[dialogs.length - 1] === dialog;
+        };
+        const focusFrame = window.requestAnimationFrame(
+            () => isTopDialog() && dialog?.focus({ preventScroll: true })
         );
 
         const onKeyDown = (event: KeyboardEvent) => {
+            if (!isTopDialog() || event.defaultPrevented) return;
             if (event.key === "Escape") {
                 event.preventDefault();
                 closeRef.current();
@@ -66,8 +77,9 @@ const Modal = ({
         return () => {
             window.cancelAnimationFrame(focusFrame);
             document.removeEventListener("keydown", onKeyDown);
-            document.body.style.overflow = previousOverflow;
-            previouslyFocused?.focus();
+            scrollLocks -= 1;
+            if (scrollLocks === 0) document.body.style.overflow = originalOverflow;
+            if (previouslyFocused?.isConnected) previouslyFocused.focus({ preventScroll: true });
         };
     }, [isOpen]);
 
@@ -78,6 +90,7 @@ const Modal = ({
             <section
                 ref={dialogRef}
                 role="dialog"
+                data-app-dialog
                 aria-modal="true"
                 aria-owns="app-notifications"
                 aria-labelledby={titleId}

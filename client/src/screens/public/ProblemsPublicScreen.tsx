@@ -132,7 +132,7 @@ const ProblemsPublicScreen = () => {
                                         key={stage}
                                         aria-labelledby={`stage-${selectedEditionId}-${stageIndex}`}
                                     >
-                                        <div className="space-y-3">
+                                        <div className="space-y-8">
                                             {files.map((file) => (
                                                 <a
                                                     key={file.id}
@@ -141,9 +141,9 @@ const ProblemsPublicScreen = () => {
                                                     rel="noopener noreferrer"
                                                     className="flex items-center gap-4 rounded-xl border border-line bg-surface p-4 shadow-sm transition hover:border-brand-focus hover:shadow-md focus:outline-none focus:ring-2 focus:ring-brand-focus sm:p-5"
                                                 >
-                                                    <span className="flex min-w-0 items-center gap-4">
+                                                    <span className="flex min-w-0 flex-1 items-center gap-4">
                                                         <FaFilePdf className="shrink-0 text-3xl text-danger-icon" />
-                                                        <span className="min-w-0">
+                                                        <span className="min-w-0 flex-1">
                                                             <span className="block truncate font-semibold text-ink-strong">
                                                                 {file.title}
                                                             </span>

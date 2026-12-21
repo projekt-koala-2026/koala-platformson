@@ -534,7 +534,7 @@ const EditSponsorInfo = () => {
                                     isVisible: event.target.checked,
                                 }))
                             }
-                            className="mt-0.5 h-4 w-4 rounded border-line-strong text-brand-text focus:ring-brand-focus"
+                            className="mt-0.5"
                         />
                         <span>
                             <span className="block text-sm font-medium text-ink">

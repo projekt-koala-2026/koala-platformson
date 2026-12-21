@@ -528,7 +528,6 @@ export default function RankingsScreen() {
                                         type="checkbox"
                                         checked={qualified}
                                         onChange={(e) => setQualified(e.target.checked)}
-                                        className="h-4 w-4 accent-brand"
                                     />
                                     Awans do kolejnego etapu
                                 </label>
@@ -539,7 +538,6 @@ export default function RankingsScreen() {
                                         onChange={(event) =>
                                             setPointsCensored(event.target.checked)
                                         }
-                                        className="h-4 w-4 accent-brand"
                                     />
                                     Ukryj punkty poza panelem administratora
                                 </label>
@@ -581,7 +579,6 @@ export default function RankingsScreen() {
                                         type="checkbox"
                                         checked={confirmed}
                                         onChange={(e) => setConfirmed(e.target.checked)}
-                                        className="h-4 w-4 accent-brand"
                                     />
                                     Potwierdzam zastąpienie wyników obu kategorii
                                 </label>
