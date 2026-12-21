@@ -1,3 +1,4 @@
+using System.Text.Json;
 using koala.src.Modules.Core.Dtos;
 using koala.src.Modules.Core.Services;
 using koala.src.Shared;
@@ -82,7 +83,8 @@ public partial class TaskServiceTests
             var (rows, pagination) = await service.GetTaskSubmissionsTeamAsync(caller, series.Id, teamId, new(0, 1));
             var item = Assert.Single(rows);
             Assert.Equal(new ApiPagination(0, 1, 1), pagination);
-            Assert.Equal(detail with { State = null }, item);
+            Assert.Equal(detail, item);
+            Assert.Equal(TaskSubmissionStates.STATE_SUBMITTED, detail.State);
             Assert.Equal((teamId, part.Id, "answer", 1), (detail.TeamId, detail.TaskPartId, detail.Submission, detail.Version));
             AssertHiddenReviews(detail);
             AssertHiddenReviews(item);
@@ -98,13 +100,11 @@ public partial class TaskServiceTests
 
     [Theory]
     [InlineData("before-opening")]
-    [InlineData("after-closing")]
     [InlineData("inactive-series")]
-    [InlineData("closed-series")]
     [InlineData("closed-edition")]
     [InlineData("foreign-edition")]
     [InlineData("past-last-page")]
-    public async Task TeamSubmissionReads_ScopeByEditionSeriesAnswerWindowAndPage(string reason)
+    public async Task TeamSubmissionReads_RejectUnavailableEditionSeriesOrPage(string reason)
     {
         await using var db = CoreTestDatabase.CreateRelational();
         var (edition, series, part) = await AddActiveTaskAsync(db);
@@ -112,9 +112,7 @@ public partial class TaskServiceTests
         switch (reason)
         {
             case "before-opening": series.AnswerOpen = now.AddHours(1); break;
-            case "after-closing": series.AnswerOpen = now.AddHours(-2); series.AnswerClose = now.AddHours(-1); break;
             case "inactive-series": series.State = LifecycleStates.STATE_INACTIVE; break;
-            case "closed-series": series.State = LifecycleStates.STATE_CLOSED; break;
             case "closed-edition": edition.State = LifecycleStates.STATE_CLOSED; break;
         }
         var team = new _TeamResponseDto(Guid.NewGuid(), reason == "foreign-edition" ? Guid.NewGuid() : edition.Id,
@@ -135,12 +133,55 @@ public partial class TaskServiceTests
                 service.GetTaskSubmissionTeamAsync(caller, series.Id, part.Id, team.TeamId))).ErrorCode);
     }
 
-    private static void AssertHiddenReviews(TaskSubmissionDto item)
+    [Theory]
+    [InlineData(LifecycleStates.STATE_ACTIVE, true, true, TaskSubmissionStates.STATE_SUBMITTED)]
+    [InlineData(LifecycleStates.STATE_ACTIVE, false, false, TaskSubmissionStates.STATE_SUBMITTED)]
+    [InlineData(LifecycleStates.STATE_ACTIVE, true, false, TaskSubmissionStates.STATE_SUBMITTED)]
+    [InlineData(LifecycleStates.STATE_CLOSED, true, true, TaskSubmissionStates.STATE_PASS)]
+    [InlineData(LifecycleStates.STATE_CLOSED, false, false, TaskSubmissionStates.STATE_FAIL)]
+    [InlineData(LifecycleStates.STATE_CLOSED, true, false, TaskSubmissionStates.STATE_SUBMITTED)]
+    [InlineData(LifecycleStates.STATE_CLOSED, null, false, TaskSubmissionStates.STATE_SUBMITTED)]
+    public async Task TeamSubmissionReads_AfterTheDeadlineExposeOnlyFinalStatus(string seriesState,
+        bool? firstReview, bool? secondReview, string expectedState)
     {
-        Assert.Null(item.Reviewer1Id);
-        Assert.Null(item.Reviewer2Id);
-        Assert.Null(item.Review1Score);
-        Assert.Null(item.Review2Score);
-        Assert.Null(item.AutoReviewState);
+        await using var db = CoreTestDatabase.CreateRelational();
+        var (edition, series, part) = await AddActiveTaskAsync(db);
+        series.AnswerClose = DateTime.UtcNow.AddHours(-1);
+        series.State = seriesState;
+        var team = new _TeamResponseDto(Guid.NewGuid(), edition.Id, Guid.NewGuid(), null, TIER_1, "Team");
+        var submission = AddSubmission(part, "saved answer", team.TeamId);
+        submission.Reviewer1Id = Guid.NewGuid();
+        submission.Reviewer2Id = Guid.NewGuid();
+        submission.Review1Score = firstReview;
+        submission.Review2Score = secondReview;
+        submission.AutoReviewState = true;
+        submission.Version = 7;
+        db.TaskSubmissions.Add(submission);
+        await db.SaveChangesAsync();
+        var account = new Mock<IAccountModule>(MockBehavior.Strict);
+        account.Setup(a => a.Internal_GetTeamInfo(team.TeamId)).ReturnsAsync(team);
+        var service = new TaskService(db, account.Object);
+
+        var caller = Captain(team.CaptainId);
+        var detail = await service.GetTaskSubmissionTeamAsync(caller, series.Id, part.Id, team.TeamId);
+        var (rows, pagination) = await service.GetTaskSubmissionsTeamAsync(caller, series.Id, team.TeamId, new(0, 1));
+
+        Assert.Equal(detail, Assert.Single(rows));
+        Assert.Equal("saved answer", detail.Submission);
+        Assert.Equal(expectedState, detail.State);
+        Assert.Null(detail.Version);
+        Assert.Null(detail.UpdatedAt);
+        Assert.Equal(1, pagination.TotalNumber);
+        AssertHiddenReviews(detail);
+    }
+
+    private static void AssertHiddenReviews(TeamTaskSubmissionDto item)
+    {
+        var json = JsonSerializer.SerializeToElement(item, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.False(json.TryGetProperty("reviewer1Id", out _));
+        Assert.False(json.TryGetProperty("reviewer2Id", out _));
+        Assert.False(json.TryGetProperty("review1Score", out _));
+        Assert.False(json.TryGetProperty("review2Score", out _));
+        Assert.False(json.TryGetProperty("autoReviewState", out _));
     }
 }

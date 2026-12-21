@@ -49,6 +49,8 @@ namespace koala.src.Modules.Core.Services
             {
                 throw new KoalaException(KoalaErrorCodes.Conflict, "Rankings can only be generated for a closed Etap1Series");
             }
+
+            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
             if (await _db.TaskSubmissions.Include(ts=> ts.TaskPart).ThenInclude(tp => tp.TaskItem).AnyAsync(ts => ts.TaskPart.TaskItem.Etap1SeriesId == Etap1Series_id &&
                 (ts.Reviewer1Id == null || ts.Reviewer2Id == null || ts.Reviewer1Id == ts.Reviewer2Id ||
                 ts.Review1Score == null || ts.Review2Score == null || ts.Review1Score != ts.Review2Score)))
@@ -87,7 +89,6 @@ namespace koala.src.Modules.Core.Services
                 .Where(school => schoolIds.Contains(school.Id))
                 .ToDictionaryAsync(school => school.Id);
 
-            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
             if (!await _db.Editions.AnyAsync(e => e.Id == edition_id && e.State != LifecycleStates.STATE_CLOSED))
             {
                 throw new KoalaException(KoalaErrorCodes.Conflict, "The edition is closed");

@@ -367,7 +367,7 @@ public partial class TaskServiceTests
     }
 
     [Fact]
-    public async Task GetTaskSubmissionTeam_HidesSubmissionOutsideAnswerWindow()
+    public async Task TeamSubmissionAfterDeadline_CanBeReadButCannotBeEdited()
     {
         await using var db = CoreTestDatabase.CreateRelational();
         var captainId = Guid.NewGuid();
@@ -380,10 +380,15 @@ public partial class TaskServiceTests
             new _TeamResponseDto(teamId, edition.Id, captainId, null, CompetitionTiers.TIER_1, "Team"));
         await db.SaveChangesAsync();
 
-        var error = await Assert.ThrowsAsync<KoalaException>(() => new TaskService(db, account.Object).GetTaskSubmissionTeamAsync(
-            Captain(captainId), subedition.Id, task.Id, teamId));
+        var service = new TaskService(db, account.Object);
+        var captain = Captain(captainId);
+        var answer = await service.GetTaskSubmissionTeamAsync(captain, subedition.Id, task.Id, teamId);
+        var error = await Assert.ThrowsAsync<KoalaException>(() => service.UpdateTaskSubmissionTeamAsync(
+            captain, subedition.Id, task.Id, teamId, new("edited answer", 1)));
 
-        Assert.Equal(KoalaErrorCodes.TaskSubmissionNotFound, error.ErrorCode);
+        Assert.Equal("saved answer", answer.Submission);
+        Assert.Equal(TaskSubmissionStates.STATE_SUBMITTED, answer.State);
+        Assert.Equal(KoalaErrorCodes.Conflict, error.ErrorCode);
     }
 
 
@@ -890,7 +895,8 @@ public partial class TaskServiceTests
 
         Assert.Equal("my answer", result.Submission);
         Assert.Equal(1, result.Version);
-        Assert.Equal(TaskSubmissionStates.STATE_UNCHECKED, result.State);
+        Assert.Equal(TaskSubmissionStates.STATE_SUBMITTED, result.State);
+        AssertHiddenReviews(result);
         Assert.Single(db.TaskSubmissions);
     }
 

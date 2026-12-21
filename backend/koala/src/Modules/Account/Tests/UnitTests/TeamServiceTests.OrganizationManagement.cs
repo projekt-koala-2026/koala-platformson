@@ -1,4 +1,5 @@
 using koala.src.Modules.Account.Dtos;
+using koala.src.Modules.Account.Services;
 using koala.src.Shared;
 using Microsoft.EntityFrameworkCore;
 using Moq;
@@ -12,6 +13,39 @@ public partial class TeamServiceTests
 {
     private static readonly string[] OrganizationTeamManagers =
         [NAME_ORGANIZATION_ADMIN, NAME_ORGANIZATION_RODO_MODERATOR];
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TeamDetailsAndLists_ReadCurrentCaptainAndGuardianNamesAfterProfileEdit(bool editCaptain)
+    {
+        var (teams, db, _) = await SetupTestEnvironment();
+        await using var testDb = db;
+        var admin = Principal(ID_USER_1, NAME_ORGANIZATION_ADMIN);
+        var captain = Principal(ID_USER_10, NAME_TEAM_CAPTAIN);
+        var guardian = Principal(ID_USER_8, NAME_TEAM_GUARDIAN);
+        var before = await teams.GetTeamAsync(admin, ID_TEAM_1);
+        var changed = editCaptain ? before.TeamCaptain : before.TeamGuardian!;
+        var users = new UserService(db, null!, null!, null!, teams);
+
+        await users.UpdateUserNamesAsync(editCaptain ? captain : guardian, changed.Id, new("Nowe", "Nazwisko", changed.Version));
+        db.ChangeTracker.Clear();
+
+        var query = new TeamQueryDto(MOCK_ID_EDITION_1, null, ID_USER_10, null, null);
+        var detail = await teams.GetTeamAsync(admin, ID_TEAM_1);
+        var (captainTeams, _) = await teams.GetMyTeamsAsync(captain, new(), query);
+        var (guardianTeams, _) = await teams.GetMyTeamsAsync(guardian, new(), query);
+        var (adminTeams, _) = await teams.GetTeamsAsync(admin, new(), query, new(null));
+        foreach (var team in new[] { detail, Assert.Single(captainTeams), Assert.Single(guardianTeams), Assert.Single(adminTeams) })
+        {
+            var updated = editCaptain ? team.TeamCaptain : team.TeamGuardian!;
+            var unchanged = editCaptain ? team.TeamGuardian! : team.TeamCaptain;
+            var otherBefore = editCaptain ? before.TeamGuardian! : before.TeamCaptain;
+            Assert.Equal(changed.Id, updated.Id);
+            Assert.Equal(("Nowe", "Nazwisko", changed.Version + 1), (updated.NameFirst, updated.NameLast, updated.Version));
+            Assert.Equal((otherBefore.Id, otherBefore.NameFirst, otherBefore.NameLast), (unchanged.Id, unchanged.NameFirst, unchanged.NameLast));
+        }
+    }
 
     public enum ManagementAction { AddMember, UpdateMember, DeleteMember, RenameTeam, RemoveGuardian }
     public enum RegistrationWindow { Open, BeforeOpening, AfterClosing, NoActiveEdition }
