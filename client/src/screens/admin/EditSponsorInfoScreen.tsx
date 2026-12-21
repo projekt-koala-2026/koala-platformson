@@ -405,7 +405,7 @@ const EditSponsorInfo = () => {
                     )}
                     <div>
                         <p id="sponsor-type-label" className="mb-1.5 text-sm font-medium text-ink">
-                            Typ wpisu
+                            Typ sponsora <span className="text-danger">*</span>
                         </p>
                         <SelectListbox
                             required
@@ -417,7 +417,7 @@ const EditSponsorInfo = () => {
                         />
                     </div>
                     <label className="block text-sm font-medium text-ink">
-                        Nazwa *
+                        Nazwa <span className="text-danger">*</span>
                         <input
                             data-field="Name"
                             data-validation="entity-name"
@@ -498,7 +498,7 @@ const EditSponsorInfo = () => {
                         ))}
                     </div>
                     <label className="block text-sm font-medium text-ink">
-                        Opis
+                        Opis <span className="text-danger">*</span>
                         <textarea
                             required
                             data-field="Description"
