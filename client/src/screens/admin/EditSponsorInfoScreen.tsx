@@ -15,7 +15,7 @@ import { adaptSponsor } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult, resolveApiAssetUrl } from "../../utils/apiFetcher";
 import { isValidAssetUrl } from "../../utils/assetUrl";
-import { sponsorTypeOptions } from "../../utils/sponsorTypes";
+import { sponsorFilterTypeOptions, sponsorTypeOptions } from "../../utils/sponsorTypes";
 import { isValidEntityName, NAME_MAX_LENGTH, NAME_RULE_HINT } from "../../utils/textValidation";
 
 interface SponsorForm {
@@ -52,6 +52,7 @@ const EditSponsorInfo = () => {
 
     const navigate = useNavigate();
     const [sponsors, setSponsors] = useState<Sponsor[]>([]);
+    const [typeFilter, setTypeFilter] = useState<SponsorType | "all">("all");
     const [versions, setVersions] = useState<Record<string, number>>({});
     const [loading, setLoading] = useState(true);
     const [modal, setModal] = useState<"create" | Sponsor | null>(null);
@@ -65,6 +66,9 @@ const EditSponsorInfo = () => {
         tone: "success" | "error";
         message: string;
     } | null>(null, "error");
+
+    const visibleSponsors =
+        typeFilter === "all" ? sponsors : sponsors.filter((sponsor) => sponsor.type === typeFilter);
 
     useEffect(() => {
         let active = true;
@@ -259,15 +263,26 @@ const EditSponsorInfo = () => {
                             strony.
                         </p>
                     </div>
-                    <Button
-                        text={
-                            <>
-                                <FaPlus />
-                                <span className="ml-2">Dodaj sponsora</span>
-                            </>
-                        }
-                        onClick={openCreate}
-                    />
+                    <div className="flex flex-row gap-4">
+                        <SelectListbox
+                            className="min-w-56 max-w-56"
+                            required
+                            fieldName="Filtrowanie sponsorów po typie"
+                            value={typeFilter}
+                            onChange={(type: SponsorType | "all") => setTypeFilter(type)}
+                            ariaLabelledBy="sponsor-filter-type"
+                            options={sponsorFilterTypeOptions}
+                        ></SelectListbox>
+                        <Button
+                            text={
+                                <>
+                                    <FaPlus />
+                                    <span className="ml-2">Dodaj sponsora</span>
+                                </>
+                            }
+                            onClick={openCreate}
+                        />
+                    </div>
                 </header>
                 {feedback && !modal && (
                     <div
@@ -281,7 +296,7 @@ const EditSponsorInfo = () => {
                     <div className="rounded-2xl border border-line bg-surface p-12 text-center text-sm text-ink-muted">
                         Ładowanie sponsorów…
                     </div>
-                ) : sponsors.length === 0 ? (
+                ) : visibleSponsors.length === 0 ? (
                     <div className="rounded-2xl border border-dashed border-line bg-surface p-12 text-center">
                         <h2 className="font-semibold text-ink-strong">Brak sponsorów</h2>
                         <p className="mt-2 text-sm text-ink-muted">
@@ -290,7 +305,7 @@ const EditSponsorInfo = () => {
                     </div>
                 ) : (
                     <section className="grid gap-5 md:grid-cols-2">
-                        {sponsors.map((sponsor) => (
+                        {visibleSponsors.map((sponsor) => (
                             <article
                                 key={sponsor.id}
                                 className="flex min-h-52 flex-col rounded-2xl border border-line bg-surface p-5 shadow-sm"

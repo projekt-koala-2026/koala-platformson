@@ -2,8 +2,10 @@ import type { KeyboardEvent } from "react";
 import { useMemo, useState } from "react";
 import { usePaginationScroll } from "../hooks/usePaginationScroll";
 import type { School } from "../types/models";
+import { schoolFilterTypeOptions } from "../utils/schoolTypes";
 import Pagination from "./Pagination";
 import RecordDates from "./RecordDates";
+import SelectListbox from "./SelectListbox";
 
 const columns = [
     { key: "rspo", label: "RSPO", width: "w-28" },
@@ -164,16 +166,30 @@ const SchoolsTable = ({
                                     scope="col"
                                     className={`px-3 py-3 align-top font-semibold text-ink-strong`}
                                 >
-                                    <label>
+                                    <label className="flex flex-col gap-2 items-center">
                                         <span>{label}</span>
-                                        <input
-                                            type="search"
-                                            value={filters[key]}
-                                            onChange={(event) => setFilter(key, event.target.value)}
-                                            className={filterInput}
-                                            placeholder="Filtruj…"
-                                            aria-label={`Filtruj: ${label}`}
-                                        />
+                                        {key === "type" ? (
+                                            <SelectListbox
+                                                className="min-w-40 max-w-40 pt-1.5 overflow-visible"
+                                                required
+                                                fieldName="Filtrowanie szkoly po typie"
+                                                value={filters.type}
+                                                onChange={(type: string) => setFilter(key, type)}
+                                                ariaLabelledBy="school-filter-type"
+                                                options={schoolFilterTypeOptions}
+                                            ></SelectListbox>
+                                        ) : (
+                                            <input
+                                                type="search"
+                                                value={filters[key]}
+                                                onChange={(event) =>
+                                                    setFilter(key, event.target.value)
+                                                }
+                                                className={filterInput}
+                                                placeholder="Filtruj…"
+                                                aria-label={`Filtruj: ${label}`}
+                                            />
+                                        )}
                                     </label>
                                 </th>
                             ))}
