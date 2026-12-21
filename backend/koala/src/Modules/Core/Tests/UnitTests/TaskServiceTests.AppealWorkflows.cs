@@ -303,6 +303,8 @@ public partial class TaskServiceTests
     {
         var account = SubmissionAccounts(teams);
         account.Setup(a => a.Internal_GetTeamsForEditionAsync(editionId)).ReturnsAsync(teams.ToList());
+        account.Setup(a => a.Internal_GetTeamForCaptainAsync(It.IsAny<Guid>()))
+            .ReturnsAsync((Guid id) => teams.SingleOrDefault(team => team.CaptainId == id));
         return account;
     }
 

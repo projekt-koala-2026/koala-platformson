@@ -21,6 +21,8 @@ namespace koala.src.Modules.Core
         public bool HasQualifiedToNextEtap { get; set; }
         [Column("points_achived")]
         public int PointsAchived { get; set; }
+        [Column("is_points_censored")]
+        public bool IsPointsCensored { get; set; }
         [Column("points_max")]
         public int PointsMax { get; set; }
         [Column("created_at")]

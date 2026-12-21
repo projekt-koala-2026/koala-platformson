@@ -875,8 +875,12 @@ public partial class TaskServiceTests
         Assert.Null(result.AutoReviewState);
     }
 
-    [Fact]
-    public async Task UpdateTeamSubmission_CreatesFirstSubmissionForAuthorizedCaptain()
+    [Theory]
+    [InlineData(CompetitionTiers.TIER_1, true, false)]
+    [InlineData(CompetitionTiers.TIER_2, false, true)]
+    [InlineData(CompetitionTiers.TIER_1, true, true)]
+    [InlineData(CompetitionTiers.TIER_2, true, true)]
+    public async Task UpdateTeamSubmission_StoresOnlyTheLatestAnswerForEligibleTasks(string tier, bool primary, bool secondary)
     {
         await using var db = CoreTestDatabase.CreateRelational();
         var captainId = Guid.NewGuid();
@@ -885,19 +889,25 @@ public partial class TaskServiceTests
         subedition.State = LifecycleStates.STATE_ACTIVE;
         subedition.Edition.State = LifecycleStates.STATE_ACTIVE;
         var task = AddTask(subedition);
+        task.TaskItem.IsPrimarySchoolTask = primary;
+        task.TaskItem.IsSecondarySchoolTask = secondary;
         var account = new Mock<IAccountModule>();
         account.Setup(module => module.Internal_GetTeamInfo(teamId)).ReturnsAsync(
-            new _TeamResponseDto(teamId, subedition.EditionId, captainId, null, CompetitionTiers.TIER_1, "Team"));
+            new _TeamResponseDto(teamId, subedition.EditionId, captainId, null, tier, "Team"));
         await db.SaveChangesAsync();
 
-        var result = await new TaskService(db, account.Object).UpdateTaskSubmissionTeamAsync(
+        var service = new TaskService(db, account.Object);
+        var result = await service.UpdateTaskSubmissionTeamAsync(
             Captain(captainId), subedition.Id, task.Id, teamId, new UpsertTaskSubmissionDto("my answer", 0));
 
         Assert.Equal("my answer", result.Submission);
         Assert.Equal(1, result.Version);
         Assert.Equal(TaskSubmissionStates.STATE_SUBMITTED, result.State);
         AssertHiddenReviews(result);
-        Assert.Single(db.TaskSubmissions);
+        var updated = await service.UpdateTaskSubmissionTeamAsync(
+            Captain(captainId), subedition.Id, task.Id, teamId, new UpsertTaskSubmissionDto("latest answer", result.Version!.Value));
+        Assert.Equal(2, updated.Version);
+        Assert.Equal("latest answer", Assert.Single(db.TaskSubmissions).Submission);
     }
 
 
@@ -906,8 +916,12 @@ public partial class TaskServiceTests
 
 
 
-    [Fact]
-    public async Task UpdateTeamSubmission_HidesTierTwoTaskFromTierOneTeam()
+    [Theory]
+    [InlineData(CompetitionTiers.TIER_1, false, true)]
+    [InlineData(CompetitionTiers.TIER_2, true, false)]
+    [InlineData(CompetitionTiers.TIER_1, false, false)]
+    [InlineData(CompetitionTiers.TIER_2, false, false)]
+    public async Task UpdateTeamSubmission_RejectsTasksWithoutTheTeamsSchoolFlag(string tier, bool primary, bool secondary)
     {
         await using var db = CoreTestDatabase.CreateRelational();
         var captainId = Guid.NewGuid();
@@ -916,17 +930,18 @@ public partial class TaskServiceTests
         subedition.State = LifecycleStates.STATE_ACTIVE;
         subedition.Edition.State = LifecycleStates.STATE_ACTIVE;
         var task = AddTask(subedition);
-        task.TaskItem.IsPrimarySchoolTask = false;
-        task.TaskItem.IsSecondarySchoolTask = true;
+        task.TaskItem.IsPrimarySchoolTask = primary;
+        task.TaskItem.IsSecondarySchoolTask = secondary;
         var account = new Mock<IAccountModule>();
         account.Setup(module => module.Internal_GetTeamInfo(teamId)).ReturnsAsync(
-            new _TeamResponseDto(teamId, subedition.EditionId, captainId, null, CompetitionTiers.TIER_1, "Tier one team"));
+            new _TeamResponseDto(teamId, subedition.EditionId, captainId, null, tier, "Team"));
         await db.SaveChangesAsync();
 
         var error = await Assert.ThrowsAsync<KoalaException>(() => new TaskService(db, account.Object).UpdateTaskSubmissionTeamAsync(
             Captain(captainId), subedition.Id, task.Id, teamId, new UpsertTaskSubmissionDto("answer", 0)));
 
         Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
+        Assert.Empty(db.TaskSubmissions);
     }
 
 }

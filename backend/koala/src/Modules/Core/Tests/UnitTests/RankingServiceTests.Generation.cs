@@ -142,7 +142,7 @@ public partial class RankingServiceTests
         db.RankingDatas.AddRange(Row(first.Tier1Ranking, "Unique name", 1, 2),
             Row(first.Tier1Ranking, "Shared name", 2, 3), unique, firstDuplicate, secondDuplicate);
         await db.SaveChangesAsync();
-        var service = new RankingService(db, null!);
+        var service = new RankingService(db, Accounts(edition.Id).Object);
 
         await service.GenereteEditionTotalRanking(CoreTestDatabase.Admin(), edition.Id);
 

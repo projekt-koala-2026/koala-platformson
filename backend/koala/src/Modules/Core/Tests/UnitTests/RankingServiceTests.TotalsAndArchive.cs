@@ -33,7 +33,7 @@ public partial class RankingServiceTests
         db.Etap1Series.AddRange(first, second);
         db.RankingDatas.AddRange(old, latest);
         await db.SaveChangesAsync();
-        var service = new RankingService(db, null!);
+        var service = new RankingService(db, Accounts(edition.Id).Object);
 
         await service.GenereteEditionTotalRanking(CoreTestDatabase.Admin(), edition.Id);
 
@@ -66,7 +66,7 @@ public partial class RankingServiceTests
         db.Etap1Series.AddRange(series, foreignSeries);
         db.RankingDatas.AddRange(target, otherTier, foreign, foreignTotal);
         await db.SaveChangesAsync();
-        var service = new RankingService(db, null!);
+        var service = new RankingService(db, Accounts(edition.Id).Object);
 
         await service.GenereteEditionTotalRanking(CoreTestDatabase.Admin(), edition.Id);
 
@@ -157,6 +157,7 @@ public partial class RankingServiceTests
         }
         await db.SaveChangesAsync();
         var account = new Mock<IAccountModule>(MockBehavior.Strict);
+        account.Setup(module => module.Internal_GetTeamsForEditionAsync(edition.Id)).ReturnsAsync([]);
         account.Setup(module => module.Internal_DeleteUserAndTeamDataAfterEditionCloses(edition.Id)).Returns(Task.CompletedTask);
         var service = new RankingService(db, account.Object);
         var editionService = new EditionService(db, account.Object, string.Empty);
@@ -188,5 +189,6 @@ public partial class RankingServiceTests
         Assert.Equal(6, await db.RankingDatas.CountAsync());
         Assert.False(await db.RankingDatas.AnyAsync(row => row.SourceTeamId != null));
         account.Verify(module => module.Internal_DeleteUserAndTeamDataAfterEditionCloses(edition.Id), Times.Once);
+        account.Verify(module => module.Internal_GetTeamsForEditionAsync(edition.Id), Times.Once);
     }
 }

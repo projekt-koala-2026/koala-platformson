@@ -14,6 +14,7 @@ public class KoalaExceptionHandlerTests
     [InlineData(KoalaErrorCodes.Forbidden, 403)]
     [InlineData(KoalaErrorCodes.UserNotGuardianOfThisTeam, 403)]
     [InlineData(KoalaErrorCodes.TeamNotFound, 404)]
+    [InlineData(KoalaErrorCodes.RankingNotFound, 404)]
     [InlineData(KoalaErrorCodes.TaskSubmissionNotFound, 404)]
     [InlineData(KoalaErrorCodes.Conflict, 409)]
     [InlineData(KoalaErrorCodes.ResourceVersionConflict, 409)]

@@ -22,7 +22,7 @@ public partial class TaskServiceTests
     ];
 
     private static _TeamResponseDto CompetitionTeam(Etap1Series series, string tier = CompetitionTiers.TIER_1) =>
-        new(Guid.NewGuid(), series.EditionId, Guid.NewGuid(), null, tier, "Competition team");
+        new(Guid.NewGuid(), series.EditionId, Guid.NewGuid(), Guid.NewGuid(), tier, "Competition team", MemberCount: 3);
 
     private static Mock<IAccountModule> SubmissionAccounts(params _TeamResponseDto[] teams)
     {

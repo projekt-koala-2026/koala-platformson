@@ -195,7 +195,7 @@ public partial class RankingServiceTests
     }
 
     private static Task<(List<RankingDataDto>, ApiPagination)> ReadRankingPageAsync(RankingService service,
-        ClaimsPrincipal? caller, bool total, Guid ownerId, Guid rankingId, PageQueryDto page) => total
+        ClaimsPrincipal? caller, bool total, Guid ownerId, Guid rankingId, RankingDataQueryDto page) => total
         ? service.GetEditionRankingDataAsync(caller!, rankingId, ownerId, page)
         : service.GetEtap1SeriesRankingDataAsync(caller!, rankingId, ownerId, page);
 }

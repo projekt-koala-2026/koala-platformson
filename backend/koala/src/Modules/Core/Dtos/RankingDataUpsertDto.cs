@@ -10,7 +10,8 @@ namespace koala.src.Modules.Core.Dtos
         int PointsMax,
         int? Version,
         string? SchoolName = null,
-        string? SchoolCity = null
+        string? SchoolCity = null,
+        bool? IsPointsCensored = null
     );
 
     public class RankingDataUpsertDtoValidator : AbstractValidator<RankingDataUpsertDto>

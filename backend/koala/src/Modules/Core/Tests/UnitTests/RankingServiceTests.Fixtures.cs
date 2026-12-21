@@ -8,7 +8,7 @@ namespace koala.src.Modules.Core.Tests.UnitTests;
 public partial class RankingServiceTests
 {
     private static _TeamResponseDto Team(Guid edition, string tier, string name) =>
-        new(Guid.NewGuid(), edition, Guid.NewGuid(), null, tier, name);
+        new(Guid.NewGuid(), edition, Guid.NewGuid(), Guid.NewGuid(), tier, name, MemberCount: 3);
 
     private static Mock<IAccountModule> Accounts(Guid edition, params _TeamResponseDto[] teams)
     {

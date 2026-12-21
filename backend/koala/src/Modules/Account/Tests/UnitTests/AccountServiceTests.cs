@@ -182,19 +182,28 @@ public class AccountServiceTests
         var guardian = AddUser(db, "guardian", true, edition);
         var first = AddTeam(db, firstCaptain, edition, guardian, CompetitionTiers.TIER_2);
         var second = AddTeam(db, secondCaptain, edition);
+        db.TeamMembers.AddRange(
+            new TeamMember { Id = firstCaptain.Id, TeamId = first.Id, RodoState = TeamMemberRodoState.RODOSTATE_NONE },
+            new TeamMember { Id = Guid.NewGuid(), TeamId = first.Id, RodoState = TeamMemberRodoState.RODOSTATE_NONE },
+            new TeamMember { Id = secondCaptain.Id, TeamId = second.Id, RodoState = TeamMemberRodoState.RODOSTATE_NONE });
         var otherEdition = Guid.NewGuid();
         var other = AddTeam(db, AddUser(db, "other", true, otherEdition), otherEdition);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         var service = Service(db, new(MockBehavior.Strict));
 
-        var expected = new _TeamResponseDto(first.Id, edition, firstCaptain.Id, guardian.Id, CompetitionTiers.TIER_2, first.Name, first.SchoolId);
+        var expected = new _TeamResponseDto(first.Id, edition, firstCaptain.Id, guardian.Id, CompetitionTiers.TIER_2, first.Name, first.SchoolId, MemberCount: 2);
         Assert.Equal(expected, await service.Internal_GetTeamInfo(first.Id));
         Assert.Null(await service.Internal_GetTeamInfo(Guid.Empty));
+        Assert.Equal(expected, await service.Internal_GetTeamForCaptainAsync(firstCaptain.Id));
+        Assert.Equal(second.Id, (await service.Internal_GetTeamForCaptainAsync(secondCaptain.Id))?.TeamId);
+        Assert.Null(await service.Internal_GetTeamForCaptainAsync(guardian.Id));
         var teams = await service.Internal_GetTeamsForEditionAsync(edition);
         Assert.Equal(new[] { first.Id, second.Id }.Order(), teams.Select(team => team.TeamId).Order());
         Assert.Contains(expected, teams);
-        Assert.Null(Assert.Single(teams, team => team.TeamId == second.Id).GuardianId);
+        var secondTeam = Assert.Single(teams, team => team.TeamId == second.Id);
+        Assert.Null(secondTeam.GuardianId);
+        Assert.Equal(1, secondTeam.MemberCount);
         Assert.Equal(other.Id, Assert.Single(await service.Internal_GetTeamsForEditionAsync(otherEdition)).TeamId);
         Assert.Empty(await service.Internal_GetTeamsForEditionAsync(Guid.Empty));
     }

@@ -95,7 +95,7 @@ public partial class RankingServiceTests
             Row(first.Tier2Ranking, "Same name", 2, 4), Row(second.Tier2Ranking, "Same name", 4, 6),
             Row(edition.Tier1RankingTotal, "Stale", 99, 99), Row(edition.Tier2RankingTotal, "Stale", 99, 99));
         await db.SaveChangesAsync();
-        var service = new RankingService(db, null!);
+        var service = new RankingService(db, Accounts(edition.Id).Object);
 
         await service.GenereteEditionTotalRanking(CoreTestDatabase.Admin(), edition.Id);
         await service.GenereteEditionTotalRanking(CoreTestDatabase.Admin(), edition.Id);
@@ -131,7 +131,7 @@ public partial class RankingServiceTests
         db.RankingDatas.AddRange(previousName, renamed, otherTeam);
         await db.SaveChangesAsync();
 
-        var service = new RankingService(db, null!);
+        var service = new RankingService(db, Accounts(edition.Id).Object);
         await service.GenereteEditionTotalRanking(CoreTestDatabase.Admin(), edition.Id);
 
         var (rows, _) = await service.GetEditionRankingDataAsync(CoreTestDatabase.Admin(), edition.Tier1RankingTotalId, edition.Id, new());
@@ -182,7 +182,7 @@ public partial class RankingServiceTests
         db.RankingDatas.AddRange(Row(ranking, "Beta", 2, 3), Row(ranking, "Alpha", 2, 3), Row(ranking, "Zero", 0, 3));
         await db.SaveChangesAsync();
         var service = new RankingService(db, null!);
-        var page = new PageQueryDto { PageNumber = 0, PageSize = 1 };
+        var page = new RankingDataQueryDto(PageNumber: 0, PageSize: 1);
         var (rows, pagination) = total
             ? await service.GetEditionRankingDataAsync(null!, ranking.RankingId, edition.Id, page)
             : await service.GetEtap1SeriesRankingDataAsync(null!, ranking.RankingId, series.Id, page);

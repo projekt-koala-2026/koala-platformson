@@ -286,21 +286,33 @@ namespace koala.src.Modules.Account.Tests.UnitTests
             Assert.Equal(KoalaErrorCodes.UserIsCaptainOfTeamAlready, exception.ErrorCode);
         }
 
-        [Fact]
-        public async Task CreateTeam_ValidCaptain_CreatesTeamAndCaptainMember()
+        [Theory]
+        [InlineData(0, 1)]
+        [InlineData(1, 2)]
+        [InlineData(2, 3)]
+        public async Task CreateTeam_PersistsAndCountsTheCaptainAndEachAdditionalMember(int additionalMembers, int expectedCount)
         {
             var (service, db, core) = await SetupTestEnvironment();
             core.Setup(module => module.Internal_GetSchoolAsync(TestDataSeeder.MOCK_ID_SCHOOL_1))
                 .ReturnsAsync(School(TestDataSeeder.MOCK_ID_SCHOOL_1));
 
-            var result = await service.CreateTeamAsync(Principal(TestDataSeeder.ID_USER_9, TestDataSeeder.NAME_ROLE_5),
+            var captain = Principal(TestDataSeeder.ID_USER_9, TestDataSeeder.NAME_ROLE_5);
+            var result = await service.CreateTeamAsync(captain,
                 new TeamCreateRequestDto("Created Team", TestDataSeeder.MOCK_ID_SCHOOL_1));
+            core.Verify(module => module.Internal_GetTheActiveEditionAsync(), Times.Once);
+
+            for (int i = 0; i < additionalMembers; i++)
+                await service.AddTeamMemberAsync(captain, result.Id, new TeamMemberUpsertRequestDto("Additional", "Member", null));
 
             Assert.Equal("Created Team", result.Name);
             Assert.Equal(TestDataSeeder.ID_USER_9, result.TeamCaptain.Id);
             Assert.Contains(await db.Teams.ToListAsync(), team => team.Id == result.Id);
-            Assert.Contains(await db.TeamMembers.ToListAsync(), member => member.Id == TestDataSeeder.ID_USER_9 && member.TeamId == result.Id);
-            core.Verify(module => module.Internal_GetTheActiveEditionAsync(), Times.Once);
+            var members = await db.TeamMembers.Where(member => member.TeamId == result.Id).ToListAsync();
+            Assert.Single(members, member => member.Id == TestDataSeeder.ID_USER_9);
+            Assert.Equal(expectedCount, members.Count);
+            var account = new AccountService(db, Mock.Of<ICacheService>(), string.Empty);
+            var team = await account.Internal_GetTeamForCaptainAsync(TestDataSeeder.ID_USER_9);
+            Assert.Equal(expectedCount, team!.MemberCount);
             core.Verify(module => module.Internal_GetSchoolAsync(TestDataSeeder.MOCK_ID_SCHOOL_1), Times.Once);
         }
 

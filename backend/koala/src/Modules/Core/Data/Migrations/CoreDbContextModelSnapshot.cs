@@ -397,6 +397,10 @@ namespace koala.src.Modules.Core.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("has_qualified_to_next_etap");
 
+                    b.Property<bool>("IsPointsCensored")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_points_censored");
+
                     b.Property<int>("PointsAchived")
                         .HasColumnType("integer")
                         .HasColumnName("points_achived");

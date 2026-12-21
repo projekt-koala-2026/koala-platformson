@@ -21,6 +21,7 @@ namespace koala.src.Shared.Account
         Guid? GuardianId,
         string Tier,
         string Name,
-        Guid? SchoolId = null
+        Guid? SchoolId = null,
+        int MemberCount = 0
     );
 }

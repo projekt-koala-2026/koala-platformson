@@ -408,7 +408,6 @@ namespace koala.src.Modules.Core.Services
         public async Task<(List<TaskItemDto>, ApiPagination)> GetActiveTaskItemsAsync(ClaimsPrincipal? claimsPrincipal, PageQueryDto pageQueryDto)
         {
             bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
-            bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
 
             if (!isAuthenticated)
             {
@@ -424,8 +423,22 @@ namespace koala.src.Modules.Core.Services
             }
 
             var activeSeriesIds = Etap1Series.Select(e1s => e1s.Id).ToList();
-            var tasks = await _db.TaskItems.Include(ti => ti.TaskParts).ThenInclude(tp => tp.TaskAnswers).AsNoTracking()
-                .Where(ti => activeSeriesIds.Contains(ti.Etap1SeriesId))
+            var query = _db.TaskItems.AsNoTracking().Where(task => activeSeriesIds.Contains(task.Etap1SeriesId));
+            if (ClaimsHelper.IsRoleCaptain(claimsPrincipal))
+            {
+                var team = await _accountModule.Internal_GetTeamForCaptainAsync(ClaimsHelper.GetUserGuid(claimsPrincipal));
+                if (team == null)
+                    return ([], new ApiPagination(pageQueryDto.PageNumber, pageQueryDto.PageSize, 0));
+
+                bool primary = team.Tier == CompetitionTiers.TIER_1;
+                bool secondary = team.Tier == CompetitionTiers.TIER_2;
+                query = query.Where(task => task.Etap1Series.EditionId == team.EditionId &&
+                    task.Etap1Series.Edition.State == LifecycleStates.STATE_ACTIVE &&
+                    ((primary && task.IsPrimarySchoolTask) || (secondary && task.IsSecondarySchoolTask)));
+            }
+
+            var tasks = await query.Include(task => task.TaskParts)
+                .OrderBy(task => task.Id)
                 .Skip(pageQueryDto.PageSize * pageQueryDto.PageNumber)
                 .Take(pageQueryDto.PageSize)
                 .ToListAsync();
@@ -455,7 +468,7 @@ namespace koala.src.Modules.Core.Services
                     )   
                 ).ToList()
             )).ToList(),
-            new ApiPagination(pageQueryDto.PageNumber, pageQueryDto.PageSize, await _db.TaskItems.CountAsync(ti => activeSeriesIds.Contains(ti.Etap1SeriesId)))
+            new ApiPagination(pageQueryDto.PageNumber, pageQueryDto.PageSize, await query.CountAsync())
             );
         }
 
@@ -907,21 +920,13 @@ namespace koala.src.Modules.Core.Services
             }
 
             if (task.TaskItem.Etap1Series.State != LifecycleStates.STATE_ACTIVE ||
-                !((task.TaskItem.IsPrimarySchoolTask == true && (teamInfo.Tier == CompetitionTiers.TIER_1 || teamInfo.Tier == CompetitionTiers.TIER_2)) ||
-                  (task.TaskItem.IsSecondarySchoolTask == true && teamInfo.Tier == CompetitionTiers.TIER_2)))
+                !((task.TaskItem.IsPrimarySchoolTask && teamInfo.Tier == CompetitionTiers.TIER_1) ||
+                  (task.TaskItem.IsSecondarySchoolTask && teamInfo.Tier == CompetitionTiers.TIER_2)))
             {
                 throw new KoalaException(KoalaErrorCodes.Forbidden, "This task is not available to the team");
             }
 
-            TaskPartSubmission? submission = null;
-            if (teamInfo.Tier == CompetitionTiers.TIER_1)
-            {
-                submission = await _db.TaskSubmissions.Include(e => e.TaskPart).ThenInclude(t => t.TaskItem).FirstOrDefaultAsync(e => e.TaskPartId == task_part_id && e.TaskPart.TaskItem.IsPrimarySchoolTask && e.TeamId == team_id);
-            }
-            if (teamInfo.Tier == CompetitionTiers.TIER_2)
-            {
-                submission = await _db.TaskSubmissions.Include(e => e.TaskPart).ThenInclude(t => t.TaskItem).FirstOrDefaultAsync(e => e.TaskPartId == task_part_id && (e.TaskPart.TaskItem.IsPrimarySchoolTask || e.TaskPart.TaskItem.IsSecondarySchoolTask) && e.TeamId == team_id);
-            }
+            var submission = await _db.TaskSubmissions.FindAsync(team_id, task_part_id);
 
             if (submission == null)
             {
@@ -1005,7 +1010,7 @@ namespace koala.src.Modules.Core.Services
                     (s.TaskPart.TaskItem.Etap1Series.State == LifecycleStates.STATE_ACTIVE ||
                      s.TaskPart.TaskItem.Etap1Series.State == LifecycleStates.STATE_CLOSED) &&
                     s.TaskPart.TaskItem.Etap1Series.AnswerOpen <= timeNow &&
-                    ((s.TaskPart.TaskItem.IsPrimarySchoolTask && (isPrimary || isSecondary)) ||
+                    ((s.TaskPart.TaskItem.IsPrimarySchoolTask && isPrimary) ||
                      (s.TaskPart.TaskItem.IsSecondarySchoolTask && isSecondary)));
         }
 
@@ -1397,7 +1402,7 @@ namespace koala.src.Modules.Core.Services
             var query = from part in parts
                         join answer in teamSubmissions on part.Id equals answer.TaskPartId into answers
                         from answer in answers.DefaultIfEmpty()
-                        where answer != null || (part.TaskItem.IsPrimarySchoolTask && (primary || secondary)) ||
+                        where answer != null || (part.TaskItem.IsPrimarySchoolTask && primary) ||
                             (part.TaskItem.IsSecondarySchoolTask && secondary)
                         select new { Part = part, Task = part.TaskItem, Answer = answer };
 

@@ -1,3 +1,4 @@
+using koala.src.Modules.Core.Dtos;
 using koala.src.Modules.Core.Services;
 using koala.src.Shared;
 using Microsoft.EntityFrameworkCore;
@@ -126,12 +127,12 @@ public partial class TaskServiceTests
 
         async Task AssertPages(int targetScore)
         {
-            var expected = new List<(string Team, int Score)> { (other.Name, otherScore) };
+            var expected = new List<(string Team, int? Score)> { (other.Name, otherScore) };
             if (signedIn || targetScore > 0)
                 expected.Insert(targetScore > otherScore ? 0 : 1, (target.Name, targetScore));
             for (int page = 0; page <= 2; page++)
             {
-                var query = new PageQueryDto(page, 1);
+                var query = new RankingDataQueryDto(page, 1);
                 var (rows, pagination) = total
                     ? await rankings.GetEditionRankingDataAsync(reader!, rankingId, edition.Id, query)
                     : await rankings.GetEtap1SeriesRankingDataAsync(reader!, rankingId, series.Id, query);

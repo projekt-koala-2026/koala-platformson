@@ -155,7 +155,7 @@ public partial class RankingServiceTests
         await db.SaveChangesAsync();
         var service = new RankingService(db, null!);
         var admin = CoreTestDatabase.Admin();
-        var firstPage = new PageQueryDto(0, 1);
+        var firstPage = new RankingDataQueryDto(0, 1);
         var (before, beforeCount) = await ReadRankingPageAsync(service, null, total, ownerId, ranking.RankingId, firstPage);
         Assert.Equal(originalLeader.Id, Assert.Single(before).Id);
         Assert.Equal(new ApiPagination(0, 1, 1), beforeCount);

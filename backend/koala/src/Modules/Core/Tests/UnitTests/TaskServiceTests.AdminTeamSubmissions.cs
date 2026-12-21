@@ -64,6 +64,7 @@ public partial class TaskServiceTests
 
         var expected = new[] { ownPart, otherPart, primaryPart, secondaryPart, retiredPart }
             .Where(p => p.Id != secondaryPart.Id || tier == CompetitionTiers.TIER_2)
+            .Where(p => p.Id != primaryPart.Id || tier == CompetitionTiers.TIER_1)
             .Where(p => taskFilter == null || p.TaskItemId == taskFilter)
             .ToList();
         // Compare by identity so this test stays independent of database GUID ordering.

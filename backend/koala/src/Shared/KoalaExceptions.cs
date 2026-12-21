@@ -329,6 +329,7 @@ namespace koala.src.Shared
                     KoalaErrorCodes.SchoolNotFound or
                     KoalaErrorCodes.TaskNotFound or
                     KoalaErrorCodes.TaskAnswerNotFound or
+                    KoalaErrorCodes.RankingNotFound or
                     KoalaErrorCodes.TaskSubmissionNotFound =>
                         StatusCodes.Status404NotFound,
 
