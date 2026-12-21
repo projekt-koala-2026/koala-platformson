@@ -167,7 +167,7 @@ it("wczytuje i zapisuje zmianę typu w formularzu edycji", async () => {
     );
     const { user } = renderWithRouter(<EditSponsorInfo />);
     await user.click(await screen.findByRole("button", { name: /Edytuj/ }));
-    const select = screen.getByRole("button", { name: "Typ wpisu" });
+    const select = screen.getByRole("button", { name: "Typ sponsora *" });
     expect(select).toHaveTextContent("Organizator");
     const updatedName = "Sponsor nr 12 (2026) — ".padEnd(100, "x");
     const nameInput = screen.getByRole("textbox", { name: /Nazwa/ });
@@ -200,7 +200,7 @@ it("tworzy wpis bez opcjonalnego adresu strony i logo, wysyłając jawne null", 
     const { user } = renderWithRouter(<EditSponsorInfo />);
     await user.click(await screen.findByRole("button", { name: "Dodaj sponsora" }));
     await user.type(screen.getByRole("textbox", { name: "Nazwa *" }), "Nowy sponsor");
-    await user.type(screen.getByRole("textbox", { name: "Opis" }), "Opis testowy");
+    await user.type(screen.getByRole("textbox", { name: "Opis *" }), "Opis testowy");
     expect(screen.getByRole("textbox", { name: "Adres strony (opcjonalnie)" })).not.toBeRequired();
     expect(screen.getByRole("textbox", { name: "Logo — jasny motyw" })).not.toBeRequired();
     await user.click(screen.getByRole("button", { name: "Zapisz" }));
