@@ -27,9 +27,14 @@ public class NameDtoValidationTests
     [InlineData(100)]
     public void EveryCoreNameDtoAcceptsValuesAtAndBelowTheMaximumLength(int length) => AssertAllCoreNamesValid(new string('A', length));
 
-    [Fact]
-    public void EveryCoreNameDtoRejectsEmptyValuesWithTheConfiguredCodeAndMessage() =>
-        AssertAllCoreNameErrors("", KoalaValidationErrorCodes.NameEmpty, NameEmptyMessage, KoalaValidationErrorCodes.TeamNameEmpty, TeamNameEmptyMessage);
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("\t\r\n")]
+    [InlineData("\u00A0")]
+    public void EveryCoreNameDtoRejectsEmptyValuesWithTheConfiguredCodeAndMessage(string? value) =>
+        AssertAllCoreNameErrors(value!, KoalaValidationErrorCodes.NameEmpty, NameEmptyMessage, KoalaValidationErrorCodes.TeamNameEmpty, TeamNameEmptyMessage);
 
     [Fact]
     public void EveryCoreNameDtoRejectsValuesAboveOneHundredCharactersWithTheConfiguredCodeAndMessage() =>
@@ -39,6 +44,14 @@ public class NameDtoValidationTests
     [MemberData(nameof(EmojiTestCases.All), MemberType = typeof(EmojiTestCases))]
     public void EveryCoreNameDtoRejectsEmoji(string emoji) =>
         AssertAllCoreNameErrors(emoji, KoalaValidationErrorCodes.NameInvalidCharacter, NameInvalidMessage, KoalaValidationErrorCodes.TeamNameInvalidCharacter, TeamNameInvalidMessage);
+
+    [Theory]
+    [InlineData("Name\n")]
+    [InlineData("Name\t1")]
+    [InlineData("Name\u0000")]
+    [InlineData("Name\u200B")]
+    public void EveryCoreNameDtoRejectsControlAndInvisibleFormatCharacters(string value) =>
+        AssertAllCoreNameErrors(value, KoalaValidationErrorCodes.NameInvalidCharacter, NameInvalidMessage, KoalaValidationErrorCodes.TeamNameInvalidCharacter, TeamNameInvalidMessage);
 
     private static void AssertAllCoreNamesValid(string value)
     {

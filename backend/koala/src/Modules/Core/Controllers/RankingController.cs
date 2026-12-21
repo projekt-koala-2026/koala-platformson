@@ -93,7 +93,7 @@ namespace koala.src.Modules.Core.Controllers
 
         [AllowAnonymous]
         [HttpGet("edition/{edition_id}/ranking/{ranking_id}")]
-        public async Task<IActionResult> GetEditionRankingData([FromRoute] Guid edition_id, [FromRoute] Guid ranking_id, [FromQuery] PageQueryDto queryDto)
+        public async Task<IActionResult> GetEditionRankingData([FromRoute] Guid edition_id, [FromRoute] Guid ranking_id, [FromQuery] RankingDataQueryDto queryDto)
         {
             (var result, var pagination) = await _rankingService.GetEditionRankingDataAsync(User, ranking_id, edition_id, queryDto);
             return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<List<RankingDataDto>>(true, DateTime.UtcNow, null, pagination, result));
@@ -101,7 +101,7 @@ namespace koala.src.Modules.Core.Controllers
 
         [AllowAnonymous]
         [HttpGet("etap1series/{etap1series_id}/ranking/{ranking_id}")]
-        public async Task<IActionResult> GetEtap1SeriesRankingData([FromRoute] Guid etap1series_id, [FromRoute] Guid ranking_id, [FromQuery] PageQueryDto queryDto)
+        public async Task<IActionResult> GetEtap1SeriesRankingData([FromRoute] Guid etap1series_id, [FromRoute] Guid ranking_id, [FromQuery] RankingDataQueryDto queryDto)
         {
             (var result, var pagination) = await _rankingService.GetEtap1SeriesRankingDataAsync(User, ranking_id, etap1series_id, queryDto);
             return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<List<RankingDataDto>>(true, DateTime.UtcNow, null, pagination, result));

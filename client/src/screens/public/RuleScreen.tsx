@@ -43,7 +43,7 @@ const RuleScreen = () => {
                 <header className="mb-8 flex items-start justify-between gap-4 sm:gap-8">
                     <div className="min-w-0">
                         <p className="text-sm font-semibold uppercase tracking-wider text-brand-text">
-                            Dokumentacja konkursu
+                            Regulamin konkursu
                         </p>
                         <h1 className="mt-2 text-3xl font-bold text-ink-heading">Regulamin</h1>
                         <RecordDates

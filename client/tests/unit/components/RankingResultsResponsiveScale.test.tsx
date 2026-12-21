@@ -43,3 +43,17 @@ it("supports paging and disabled states with a large mocked result set", async (
     expect(onPage).not.toHaveBeenCalled();
     expect(screen.getByRole("table").querySelectorAll("tbody tr")).toHaveLength(20);
 });
+
+it("wyświetla szkołę i miejscowość oraz brak danych w starszych rankingach", () => {
+    const rows = mockRows(2);
+    rows[0].schoolName = "Szkoła Logiczna";
+    rows[0].schoolCity = "Poznań";
+    renderWithRouter(<RankingResults rows={rows} total={2} page={0} onPage={vi.fn()} />);
+    expect(screen.getByRole("columnheader", { name: "Szkoła" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Miejscowość" })).toBeInTheDocument();
+    expect(screen.getByText("Szkoła Logiczna")).toBeInTheDocument();
+    expect(screen.getByText("Poznań")).toBeInTheDocument();
+    const cells = screen.getAllByRole("row")[2].querySelectorAll("td");
+    expect(cells[2]).toHaveTextContent("—");
+    expect(cells[3]).toHaveTextContent("—");
+});

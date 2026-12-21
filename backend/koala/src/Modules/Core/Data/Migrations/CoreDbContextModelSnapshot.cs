@@ -397,6 +397,10 @@ namespace koala.src.Modules.Core.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("has_qualified_to_next_etap");
 
+                    b.Property<bool>("IsPointsCensored")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_points_censored");
+
                     b.Property<int>("PointsAchived")
                         .HasColumnType("integer")
                         .HasColumnName("points_achived");
@@ -408,6 +412,18 @@ namespace koala.src.Modules.Core.Data.Migrations
                     b.Property<Guid>("RankingId")
                         .HasColumnType("uuid")
                         .HasColumnName("ranking_id");
+
+                    b.Property<string>("SchoolCity")
+                        .HasColumnType("text")
+                        .HasColumnName("school_city");
+
+                    b.Property<string>("SchoolName")
+                        .HasColumnType("text")
+                        .HasColumnName("school_name");
+
+                    b.Property<Guid?>("SourceTeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_team_id");
 
                     b.Property<string>("TeamName")
                         .IsRequired()

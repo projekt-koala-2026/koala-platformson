@@ -784,30 +784,35 @@ namespace koala.src.Modules.Account.Tests.UnitTests
         public async Task CensorAdmin_ChangesCensorStateAndVersion(string action, bool censored)
         {
             var (service, db, _) = await Setup();
-            var id = TestDataSeeder.ID_USER_4;
+            await using var testDb = db;
+            var id = censored ? TestDataSeeder.ID_USER_4 : TestDataSeeder.ID_USER_11;
             var request = new UserCensorRequestDto(TestDataSeeder.VERSION);
 
             if (action == "censor") await service.CensorUserAsync(Principal(TestDataSeeder.ID_USER_1, TestDataSeeder.NAME_ROLE_1), id, request);
             else await service.UnCensorUserAsync(Principal(TestDataSeeder.ID_USER_1, TestDataSeeder.NAME_ROLE_1), id, request);
 
-            var user = await db.Users.FindAsync(id);
+            var user = await db.Users.AsNoTracking().SingleAsync(user => user.Id == id);
             Assert.Equal(censored, user!.Censored);
             Assert.Equal(TestDataSeeder.VERSION + 1, user.Version);
         }
 
-        [Theory]
-        [InlineData("anonymous")]
-        [InlineData("missing-id")]
-        [InlineData("editor")]
-        [InlineData("reviewer")]
-        [InlineData("guardian")]
-        [InlineData("captain")]
-        [InlineData("unverified-target")]
-        [InlineData("missing-target")]
-        [InlineData("stale-version")]
-        public async Task CensorEndpoints_EnforceAdminTargetAndVersion(string scenario)
+        public static IEnumerable<object[]> CensorRejectionCases()
         {
-            var (service, _, _) = await Setup();
+            string[] scenarios = ["anonymous", "missing-id", "editor", "reviewer", "guardian", "captain",
+                "unverified-target", "missing-target", "stale-version"];
+            foreach (var scenario in scenarios)
+            {
+                yield return [scenario, true];
+                yield return [scenario, false];
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(CensorRejectionCases))]
+        public async Task CensorEndpoints_EnforceAdminTargetAndVersion(string scenario, bool censor)
+        {
+            var (service, db, _) = await Setup();
+            await using var testDb = db;
             var principal = scenario switch
             {
                 "anonymous" => null,
@@ -822,15 +827,15 @@ namespace koala.src.Modules.Account.Tests.UnitTests
             {
                 "unverified-target" => TestDataSeeder.ID_USER_13,
                 "missing-target" => Guid.NewGuid(),
-                _ => TestDataSeeder.ID_USER_4
+                _ => censor ? TestDataSeeder.ID_USER_4 : TestDataSeeder.ID_USER_11
             };
             var request = new UserCensorRequestDto(scenario == "stale-version" ? 99 : TestDataSeeder.VERSION);
+            var before = await db.Users.AsNoTracking().Where(user => user.Id == id)
+                .Select(user => new { user.Censored, user.Version, user.UpdatedAt }).SingleOrDefaultAsync();
 
-            var exception = await Assert.ThrowsAsync<KoalaException>(async () =>
-            {
-                if (scenario == "uncensor") await service.UnCensorUserAsync(principal, id, request);
-                else await service.CensorUserAsync(principal, id, request);
-            });
+            var exception = await Assert.ThrowsAsync<KoalaException>(() => censor
+                ? service.CensorUserAsync(principal, id, request)
+                : service.UnCensorUserAsync(principal, id, request));
 
             var expected = scenario switch
             {
@@ -840,6 +845,9 @@ namespace koala.src.Modules.Account.Tests.UnitTests
                 _ => KoalaErrorCodes.ResourceVersionConflict
             };
             Assert.Equal(expected, exception.ErrorCode);
+            var after = await db.Users.AsNoTracking().Where(user => user.Id == id)
+                .Select(user => new { user.Censored, user.Version, user.UpdatedAt }).SingleOrDefaultAsync();
+            Assert.Equal(before, after);
         }
     }
 }

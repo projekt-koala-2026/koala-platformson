@@ -1,3 +1,4 @@
+using System.Data;
 using System.Security.Claims;
 using System.Text.Json;
 using koala.src.Modules.Cms.Data;
@@ -6,6 +7,8 @@ using koala.src.Modules.Cms.Entities;
 using koala.src.Shared;
 using koala.src.Shared.Core;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
 
 namespace koala.src.Modules.Cms.Services
 {
@@ -48,13 +51,14 @@ namespace koala.src.Modules.Cms.Services
                 CreatedAt = timeNow,
                 UpdatedAt = timeNow,
                 IsVisible = requestDto.IsVisible,
+                IsPinned = false,
                 Version = 1
             };
 
             await _db.Posts.AddAsync(post);
             await _db.SaveChangesAsync();
 
-            return new PostDto(post.Id, post.EditionId, post.Name, post.ContentJson, post.CreatedAt, post.UpdatedAt, post.IsVisible, post.Version);
+            return new PostDto(post.Id, post.EditionId, post.Name, post.ContentJson, post.CreatedAt, post.UpdatedAt, post.IsVisible, post.IsPinned, post.Version);
         }
 
         public async Task<PostDto> UpdatePostAsync(ClaimsPrincipal? claimsPrincipal, Guid id, UpdatePostRequestDto requestDto)
@@ -72,34 +76,41 @@ namespace koala.src.Modules.Cms.Services
                 throw new KoalaException(KoalaErrorCodes.Forbidden, "User does not have permission to perform this operation.");
             }
 
-            var post = await _db.Posts.FirstOrDefaultAsync(x => x.Id == id);
-            if (post == null)
-            {
-                throw new KoalaException(KoalaErrorCodes.PostNotFound, "Specified post does not exist");
-            }
-            if (post.Version != requestDto.Version)
-            {
-                throw new KoalaException(KoalaErrorCodes.ResourceVersionConflict, "The resource has been modified. Please refresh your data.");
-            }
-
-            await ValidateEditionAsync(requestDto.EditionId, requestDto.IsVisible, isCreate: false, existingPostEditionId: post.EditionId);
-
-            post.EditionId = requestDto.EditionId;
-            post.Name = requestDto.Name;
-            post.ContentJson = requestDto.ContentJson;
-            post.IsVisible = requestDto.IsVisible;
-            post.UpdatedAt = DateTime.UtcNow;
-            post.Version++;
             try
             {
-                await _db.SaveChangesAsync();
+                await using var transaction = await BeginPostTransactionAsync();
+                var post = await _db.Posts.FirstOrDefaultAsync(x => x.Id == id);
+                if (post == null)
+                {
+                    throw new KoalaException(KoalaErrorCodes.PostNotFound, "Specified post does not exist");
+                }
+
+                if (post.Version != requestDto.Version)
+                {
+                    throw new KoalaException(KoalaErrorCodes.ResourceVersionConflict, "The resource has been modified. Please refresh your data.");
+                }
+
+                if (post.IsPinned && post.EditionId != requestDto.EditionId)
+                {
+                    throw new KoalaException(KoalaErrorCodes.Conflict, "Unpin the post before moving it to another edition.");
+                }
+
+                await ValidateEditionAsync(requestDto.EditionId, requestDto.IsVisible, isCreate: false, existingPostEditionId: post.EditionId);
+
+                post.EditionId = requestDto.EditionId;
+                post.Name = requestDto.Name;
+                post.ContentJson = requestDto.ContentJson;
+                post.IsVisible = requestDto.IsVisible;
+                post.UpdatedAt = DateTime.UtcNow;
+                post.Version++;
+
+                await SavePostChangesAsync(transaction);
+                return new PostDto(post.Id, post.EditionId, post.Name, post.ContentJson, post.CreatedAt, post.UpdatedAt, post.IsVisible, post.IsPinned, post.Version);
             }
-            catch (DbUpdateConcurrencyException)
+            catch (Exception exception) when (IsPostConcurrencyConflict(exception))
             {
                 throw new KoalaException(KoalaErrorCodes.ResourceVersionConflict, "The resource has been modified. Please refresh your data.");
             }
-
-            return new PostDto(post.Id, post.EditionId, post.Name, post.ContentJson, post.CreatedAt, post.UpdatedAt, post.IsVisible, post.Version);
         }
 
         private async Task ValidateEditionAsync(Guid editionId, bool isVisible, bool isCreate, Guid? existingPostEditionId = null)
@@ -145,7 +156,14 @@ namespace koala.src.Modules.Cms.Services
             }
 
             _db.Posts.Remove(post);
-            await _db.SaveChangesAsync();
+            try
+            {
+                await _db.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                throw new KoalaException(KoalaErrorCodes.ResourceVersionConflict, "The resource has been modified. Please refresh your data.");
+            }
         }
 
         public async Task<(List<PostDto>, ApiPagination)> GetPostsAsync(ClaimsPrincipal? claimsPrincipal, PageQueryDto pageQueryDto, PostQueryDto postQueryDto)
@@ -180,7 +198,10 @@ namespace koala.src.Modules.Cms.Services
                 var search = postQueryDto.Search.Trim().ToLowerInvariant();
                 query = query.Where(p => p.Name.ToLower().Contains(search));
             }
-            var queryResults = await query.OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id).ToListAsync();
+            var queryResults = await query.OrderByDescending(p => p.IsPinned)
+                                          .ThenByDescending(p => p.CreatedAt)
+                                          .ThenByDescending(p => p.Id)
+                                          .ToListAsync();
             if (!string.IsNullOrWhiteSpace(postQueryDto.Title))
             {
                 var title = postQueryDto.Title.Trim();
@@ -198,6 +219,7 @@ namespace koala.src.Modules.Cms.Services
                         p.CreatedAt,
                         p.UpdatedAt,
                         p.IsVisible,
+                        p.IsPinned,
                         p.Version
                     )
                 ).Skip(pageQueryDto.PageSize * pageQueryDto.PageNumber).Take(pageQueryDto.PageSize).ToList();
@@ -249,10 +271,85 @@ namespace koala.src.Modules.Cms.Services
                 queryResults.CreatedAt,
                 queryResults.UpdatedAt,
                 queryResults.IsVisible,
+                queryResults.IsPinned,
                 queryResults.Version
             );
 
             return post;
         }
+
+        public Task<PostDto> PinPostAsync(ClaimsPrincipal? claimsPrincipal, Guid id) =>
+            SetPostPinAsync(claimsPrincipal, id, isPinned: true);
+
+        public async Task UnPinPostAsync(ClaimsPrincipal? claimsPrincipal, Guid id)
+        {
+            await SetPostPinAsync(claimsPrincipal, id, isPinned: false);
+        }
+
+        private async Task<PostDto> SetPostPinAsync(ClaimsPrincipal? claimsPrincipal, Guid id, bool isPinned)
+        {
+            if (!ClaimsHelper.IsAuthenticated(claimsPrincipal))
+            {
+                throw new KoalaException(KoalaErrorCodes.Unauthenticated, "User is not logged in.");
+            }
+
+            if (!ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal) &&
+                !ClaimsHelper.IsRoleOrganizationEditor(claimsPrincipal))
+            {
+                throw new KoalaException(KoalaErrorCodes.Forbidden, "User does not have permission to perform this operation.");
+            }
+
+            try
+            {
+                await using var transaction = await BeginPostTransactionAsync();
+                var post = await _db.Posts.FirstOrDefaultAsync(x => x.Id == id);
+                if (post == null)
+                {
+                    throw new KoalaException(KoalaErrorCodes.PostNotFound, "Specified post does not exist");
+                }
+
+                if (post.IsPinned == isPinned)
+                {
+                    throw isPinned
+                        ? new KoalaException(KoalaErrorCodes.PostAlreadyPinned, "This post is already pinned.")
+                        : new KoalaException(KoalaErrorCodes.PostAlreadyNotPinned, "This post is already unpinned.");
+                }
+
+                if (isPinned && await _db.Posts.AnyAsync(p => p.EditionId == post.EditionId && p.IsPinned))
+                {
+                    throw new KoalaException(KoalaErrorCodes.EditionHasAPinnedPost, "This edition already has a pinned post");
+                }
+
+                post.IsPinned = isPinned;
+                post.Version++;
+
+                await SavePostChangesAsync(transaction);
+                return new PostDto(post.Id, post.EditionId, post.Name, post.ContentJson, post.CreatedAt, post.UpdatedAt, post.IsVisible, post.IsPinned, post.Version);
+            }
+            catch (Exception exception) when (IsPostConcurrencyConflict(exception))
+            {
+                throw new KoalaException(KoalaErrorCodes.Conflict, "Posts changed during this request. Refresh and try again.");
+            }
+        }
+
+        private async Task<IDbContextTransaction?> BeginPostTransactionAsync() =>
+            _db.Database.IsRelational()
+                ? await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable)
+                : null;
+
+        private async Task SavePostChangesAsync(IDbContextTransaction? transaction)
+        {
+            await _db.SaveChangesAsync(acceptAllChangesOnSuccess: transaction == null);
+            if (transaction != null)
+            {
+                await transaction.CommitAsync();
+                _db.ChangeTracker.AcceptAllChanges();
+            }
+        }
+
+        private static bool IsPostConcurrencyConflict(Exception exception) =>
+            exception is DbUpdateConcurrencyException
+                or PostgresException { SqlState: PostgresErrorCodes.SerializationFailure }
+                or DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.SerializationFailure } };
     }
 }

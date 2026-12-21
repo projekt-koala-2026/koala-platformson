@@ -322,7 +322,7 @@ const EditKoalicjantInfo = () => {
                 )}
             </main>
             <Modal
-                isOpen={modal !== null || creating}
+                isOpen={(modal !== null || creating) && !showImages}
                 onClose={closeModal}
                 title={creating ? "Dodaj koalicjanta" : "Edytuj koalicjanta"}
                 maxWidth="xl"
@@ -409,14 +409,10 @@ const EditKoalicjantInfo = () => {
                                     text={
                                         <>
                                             <FaImage />
-                                            <span className="ml-2">
-                                                {showImages
-                                                    ? "Ukryj bibliotekę"
-                                                    : "Wybierz z biblioteki"}
-                                            </span>
+                                            <span className="ml-2">Wybierz z biblioteki</span>
                                         </>
                                     }
-                                    onClick={() => setShowImages((visible) => !visible)}
+                                    onClick={() => setShowImages(true)}
                                     variant="secondary"
                                 />
                                 <label className="block text-sm font-medium text-ink">
@@ -444,7 +440,7 @@ const EditKoalicjantInfo = () => {
                                                 isVisible: event.target.checked,
                                             }))
                                         }
-                                        className="mt-0.5 h-4 w-4 rounded border-line-strong text-brand-text focus:ring-brand-focus"
+                                        className="mt-0.5"
                                     />
                                     <span>
                                         <span className="block text-sm font-medium text-ink">
@@ -470,13 +466,16 @@ const EditKoalicjantInfo = () => {
                                 )}
                             </div>
                         </div>
-                        {showImages && (
-                            <div className="rounded-2xl border border-line bg-canvas p-4">
-                                <ImagePicker navigate={navigate} onSelect={chooseImage} />
-                            </div>
-                        )}
                     </fieldset>
                 </form>
+            </Modal>
+            <Modal
+                isOpen={showImages}
+                onClose={() => setShowImages(false)}
+                title="Wybierz zdjęcie z biblioteki"
+                maxWidth="xl"
+            >
+                <ImagePicker navigate={navigate} onSelect={chooseImage} />
             </Modal>
             <Modal
                 isOpen={deleting !== null}

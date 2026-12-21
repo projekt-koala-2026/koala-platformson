@@ -45,6 +45,7 @@ const icons: Record<string, IconType> = {
     "/admin/competition-tasks": FaTasks,
     "/admin/review-assignments": FaUserCheck,
     "/admin/reviews": FaClipboardCheck,
+    "/admin/review-corrections": FaClipboardCheck,
     "/admin/rankings": FaTrophy,
     "/admin/posts": FaRegNewspaper,
     "/admin/history": FaHistory,

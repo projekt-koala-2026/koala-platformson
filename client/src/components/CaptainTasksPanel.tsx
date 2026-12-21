@@ -1,19 +1,14 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useNotifications } from "../contexts/NotificationContext";
-import type {
-    ApiEdition,
-    ApiSubedition,
-    ApiTaskItem,
-    ApiTaskPartSubmission,
-    ApiTeam,
-} from "../types/models";
+import type { ApiEdition, ApiSubedition, ApiTaskItem, ApiTeam } from "../types/models";
 import { apiEndpoints, firstPage } from "../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult, apiUrl } from "../utils/apiFetcher";
 import { formatDateTime } from "../utils/dateFormat";
 import { sortTaskParts } from "../utils/taskPartOrder";
 import Button from "./Button";
 import Modal from "./Modal";
+import Pagination from "./Pagination";
 import RecordDates from "./RecordDates";
 import SelectListbox from "./SelectListbox";
 
@@ -26,6 +21,99 @@ type Draft = {
     saved: boolean;
 };
 type Selection = { kind: "series" | "task"; id: string };
+type ApiTeamTaskSubmission = {
+    taskPartId: string;
+    taskName: string;
+    taskPartName: string;
+    submission: string;
+    state: "SUBMITTED" | "PASS" | "FAIL";
+    version: number | null;
+};
+
+function SavedAnswers({ teamId, seriesId }: { teamId: string; seriesId: string }) {
+    const navigate = useNavigate();
+    const [page, setPage] = useState(0);
+    const [revision, setRevision] = useState(0);
+    const [result, setResult] = useState<{
+        page: number;
+        revision: number;
+        rows: ApiTeamTaskSubmission[];
+        total: number;
+        error: boolean;
+    }>();
+    const pageSize = 10;
+
+    useEffect(() => {
+        let active = true;
+        const url = `${apiEndpoints.teamSeriesSubmissions(teamId, seriesId)}?PageNumber=${page}&PageSize=${pageSize}`;
+        void apiRequestResult<ApiTeamTaskSubmission[]>(url, null, "GET", navigate).then(
+            (response) => {
+                if (!active) return;
+                const empty =
+                    response.status === 404 &&
+                    response.error?.code === "KOALA_TASK_SUBMISSION_NOT_FOUND";
+                if (empty && page > 0) {
+                    setPage(0);
+                    return;
+                }
+                setResult({
+                    page,
+                    revision,
+                    rows: response.data ?? [],
+                    total: response.pagination?.totalNumber ?? response.data?.length ?? 0,
+                    error: !response.data && !empty,
+                });
+            }
+        );
+        return () => {
+            active = false;
+        };
+    }, [teamId, seriesId, page, revision, navigate]);
+
+    if (!result || result.page !== page || result.revision !== revision)
+        return <p role="status">Ładowanie odpowiedzi…</p>;
+    if (result.error)
+        return (
+            <div role="alert" className="app-status-danger space-y-3 rounded-xl border p-4">
+                <p>Nie udało się pobrać przesłanych odpowiedzi.</p>
+                <Button text="Spróbuj ponownie" onClick={() => setRevision((value) => value + 1)} />
+            </div>
+        );
+    if (!result.rows.length) return <p>Nie przesłano odpowiedzi w tej serii.</p>;
+    return (
+        <div className="space-y-3">
+            {result.rows.map((row) => (
+                <article
+                    key={row.taskPartId}
+                    className="rounded-xl border border-line bg-surface p-4"
+                >
+                    <h3 className="break-words font-semibold text-ink-heading">
+                        {row.taskName} · {row.taskPartName}
+                    </h3>
+                    <p className="my-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                        {row.submission}
+                    </p>
+                    <p className="text-sm text-ink-secondary">
+                        {row.state === "PASS"
+                            ? "Poprawna"
+                            : row.state === "FAIL"
+                              ? "Niepoprawna"
+                              : "Przesłano"}
+                    </p>
+                </article>
+            ))}
+            {result.total > pageSize && (
+                <Pagination
+                    label="Strony przesłanych odpowiedzi"
+                    page={page}
+                    pageSize={pageSize}
+                    total={result.total}
+                    onPage={setPage}
+                />
+            )}
+        </div>
+    );
+}
 export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
     const notify = useNotifications();
     const navigate = useNavigate();
@@ -88,11 +176,7 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
             if (!active) return;
             const ownEdition = editionResult.data?.find((item) => item.id === team.editionId);
             setEdition(ownEdition ?? null);
-            if (
-                !seriesResult.data ||
-                (!taskResult.data && taskResult.status !== 404) ||
-                !ownEdition
-            )
+            if (!seriesResult.data || !ownEdition)
                 setMessage(
                     "Nie udało się pobrać formularzy odpowiedzi. Odśwież stronę, aby spróbować ponownie."
                 );
@@ -100,13 +184,15 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                 const available = seriesResult.data.filter(
                     (s) =>
                         ownEdition.state === "ACTIVE" &&
-                        s.state === "ACTIVE" &&
-                        Date.parse(s.answerOpen) <= Date.now() &&
-                        Date.parse(s.answerClose) > Date.now()
+                        (s.state === "ACTIVE" || s.state === "CLOSED") &&
+                        Date.parse(s.answerOpen) <= Date.now()
                 );
                 setSeries(available);
-                setSeriesId(available[0]?.id ?? "");
-                if (!taskResult.data && available.length)
+                const accepting = available.find(
+                    (s) => s.state === "ACTIVE" && Date.parse(s.answerClose) > Date.now()
+                );
+                setSeriesId(accepting?.id ?? available[0]?.id ?? "");
+                if (!taskResult.data && accepting)
                     setMessage(
                         "Nie udało się pobrać zadań dostępnej serii. Odśwież stronę, aby spróbować ponownie."
                     );
@@ -114,7 +200,7 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                     (taskResult.data ?? []).filter(
                         (t) =>
                             available.some((s) => s.id === t.etap1SeriesId) &&
-                            (t.isPrimarySchoolTask ||
+                            ((team.tier === "TIER_1" && t.isPrimarySchoolTask) ||
                                 (team.tier === "TIER_2" && t.isSecondarySchoolTask))
                     )
                 );
@@ -125,16 +211,18 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
             active = false;
         };
     }, [team.id, team.editionId, team.tier, navigate]);
-    const availableSeries = series.filter((s) => Date.parse(s.answerClose) > now);
+    const availableSeries = series;
     const selectedSeries = availableSeries.find((s) => s.id === seriesId);
-    const visibleTasks = selectedSeries ? tasks.filter((t) => t.etap1SeriesId === seriesId) : [];
+    const canAnswer =
+        selectedSeries?.state === "ACTIVE" && Date.parse(selectedSeries.answerClose) > now;
+    const visibleTasks = canAnswer ? tasks.filter((t) => t.etap1SeriesId === seriesId) : [];
     const task = visibleTasks.find((t) => t.id === taskId) ?? visibleTasks[0];
     useEffect(() => {
         let active = true;
         setDrafts({});
         if (!task || !selectedSeries) return;
         for (const part of task.taskPartDtos ?? []) {
-            void apiRequestResult<ApiTaskPartSubmission>(
+            void apiRequestResult<ApiTeamTaskSubmission>(
                 apiEndpoints.teamTaskSubmission(part.id, team.id, selectedSeries.id),
                 null,
                 "GET",
@@ -169,6 +257,7 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
             busy ||
             !draft?.loaded ||
             !selectedSeries ||
+            !canAnswer ||
             !part ||
             now >= Date.parse(selectedSeries.answerClose)
         )
@@ -178,7 +267,7 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
             return;
         }
         setBusy(true);
-        const result = await apiRequestResult<ApiTaskPartSubmission>(
+        const result = await apiRequestResult<ApiTeamTaskSubmission>(
             apiEndpoints.teamTaskSubmission(partId, team.id, selectedSeries.id),
             { submission: draft.value, version: draft.version },
             "PUT",
@@ -190,7 +279,7 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                 [partId]: {
                     value: result.data!.submission,
                     savedValue: result.data!.submission,
-                    version: result.data!.version,
+                    version: result.data!.version ?? current[partId]?.version ?? 0,
                     loaded: true,
                     saved: true,
                     error: "",
@@ -245,7 +334,9 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
             {loading ? (
                 <p className="text-ink-secondary">Ładowanie formularzy…</p>
             ) : availableSeries.length === 0 ? (
-                <p className="text-ink-secondary">Nie ma obecnie serii przyjmującej odpowiedzi.</p>
+                <p className="text-ink-secondary">
+                    Nie ma obecnie serii dostępnych dla tej drużyny.
+                </p>
             ) : (
                 <>
                     <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
@@ -286,14 +377,25 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                             </div>
                         )}
                     </fieldset>
-                    {selectedSeries && (
+                    {selectedSeries && canAnswer && (
                         <p className="text-sm text-ink-secondary">
                             Odpowiedzi można zmieniać do{" "}
                             {formatDateTime(selectedSeries.answerClose)}. Obowiązuje ostatnia
                             zapisana odpowiedź na każdy podpunkt.
                         </p>
                     )}
-                    {task ? (
+                    {selectedSeries && !canAnswer ? (
+                        <>
+                            <p className="text-sm text-ink-secondary">
+                                Termin minął. Możesz przeglądać zapisane odpowiedzi.
+                            </p>
+                            <SavedAnswers
+                                key={selectedSeries.id}
+                                teamId={team.id}
+                                seriesId={selectedSeries.id}
+                            />
+                        </>
+                    ) : task ? (
                         sortTaskParts(task.taskPartDtos).map((part) => {
                             const draft = drafts[part.id];
                             return (

@@ -71,6 +71,43 @@ function setup(overrides: RequestHandler[] = []) {
     return renderWithRouter(<CaptainTasksPanel team={team} />);
 }
 
+it("pokazuje nazwane odpowiedzi po zamknięciu serii bez formularza zapisu", async () => {
+    setup([
+        http.get(`${apiUrl}${apiEndpoints.subeditions(team.editionId)}`, () =>
+            HttpResponse.json({
+                data: [
+                    {
+                        ...series,
+                        state: "CLOSED",
+                        answerClose: new Date(Date.now() - 1000).toISOString(),
+                    },
+                ],
+            })
+        ),
+        http.get(
+            `${apiUrl}${apiEndpoints.activeTaskItems}`,
+            () => new HttpResponse(null, { status: 404 })
+        ),
+        http.get(`${apiUrl}${apiEndpoints.teamSeriesSubmissions(team.id, series.id)}`, () =>
+            HttpResponse.json({
+                data: [
+                    {
+                        taskPartId: "part",
+                        taskName: "Obliczenia",
+                        taskPartName: "Wynik",
+                        submission: "42",
+                        state: "PASS",
+                    },
+                ],
+            })
+        ),
+    ]);
+    expect(await screen.findByRole("heading", { name: "Obliczenia · Wynik" })).toBeVisible();
+    expect(screen.getByText("42")).toBeVisible();
+    expect(screen.getByText("Poprawna")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Zapisz odpowiedź" })).not.toBeInTheDocument();
+});
+
 describe("ochrona niezapisanych odpowiedzi kapitana", () => {
     it("pozwala anulować zmianę zadania bez utraty treści i wymaga świadomego odrzucenia zmian", async () => {
         const { user } = setup();
@@ -238,14 +275,19 @@ describe("ochrona niezapisanych odpowiedzi kapitana", () => {
         ).not.toBeInTheDocument();
     });
 
-    it("shows the no-open-series state when every mocked series is closed", async () => {
+    it("pokazuje pusty podgląd dla zakończonej serii bez odpowiedzi", async () => {
         setup([
             http.get(`${apiUrl}${apiEndpoints.subeditions(team.editionId)}`, () =>
                 HttpResponse.json({ data: [{ ...series, state: "CLOSED" }] })
             ),
+            http.get(`${apiUrl}${apiEndpoints.teamSeriesSubmissions(team.id, series.id)}`, () =>
+                HttpResponse.json({ errorCode: "KOALA_TASK_SUBMISSION_NOT_FOUND" }, { status: 404 })
+            ),
         ]);
 
-        expect(await screen.findByText(/Nie ma obecnie serii przyjmuj/)).toBeInTheDocument();
+        expect(
+            await screen.findByText("Nie przesłano odpowiedzi w tej serii.")
+        ).toBeInTheDocument();
         expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     });
 });

@@ -5,10 +5,14 @@ namespace koala.src.Modules.Core.Dtos
         Guid RankingId,
         string TeamName,
         bool HasQualifiedToNextEtap,
-        int PointsAchived,
+        int? PointsAchived,
         int PointsMax,
         DateTime CreatedAt,
         DateTime UpdatedAt,
-        int Version
+        int Version,
+        string? SchoolName,
+        string? SchoolCity,
+        bool IsPointsCensored,
+        Guid? TeamId
     );
 }

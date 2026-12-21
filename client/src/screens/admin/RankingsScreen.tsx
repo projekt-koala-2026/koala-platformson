@@ -8,7 +8,7 @@ import NumberInput from "../../components/NumberInput";
 import RankingResults from "../../components/RankingResults";
 import SelectListbox from "../../components/SelectListbox";
 import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
-import { useRankingBrowser } from "../../hooks/useRankingBrowser";
+import { initialRankingFilters, useRankingBrowser } from "../../hooks/useRankingBrowser";
 import type { ApiRankingData } from "../../types/models";
 import { apiEndpoints } from "../../utils/apiEndpoints";
 import { apiRequestResult } from "../../utils/apiFetcher";
@@ -37,9 +37,13 @@ export default function RankingsScreen() {
     const notifyNotice = useFeedbackNotifier<string>("success");
     const [row, setRow] = useState<ApiRankingData | null>(null);
     const [name, setName] = useState("");
+    const [schoolName, setSchoolName] = useState("");
+    const [schoolCity, setSchoolCity] = useState("");
     const [points, setPoints] = useState("0");
     const [maximum, setMaximum] = useState("1");
     const [qualified, setQualified] = useState(false);
+    const [pointsCensored, setPointsCensored] = useState(false);
+    const [filterDraft, setFilterDraft] = useState(initialRankingFilters);
     const [confirmed, setConfirmed] = useState(false);
     const ranking = browser.ranking;
     const selectedSeries = browser.series.find((series) => series.id === ranking?.etap1SeriesId);
@@ -59,9 +63,12 @@ export default function RankingsScreen() {
         notifyNotice("");
         setRow(item ?? null);
         setName(item?.teamName ?? "");
+        setSchoolName(item?.schoolName ?? "");
+        setSchoolCity(item?.schoolCity ?? "");
         setPoints(String(item?.pointsAchived ?? 0));
         setMaximum(String(item?.pointsMax ?? 1));
         setQualified(item?.hasQualifiedToNextEtap ?? false);
+        setPointsCensored(item?.isPointsCensored ?? false);
         setConfirmed(false);
         setMode(next);
     };
@@ -117,7 +124,10 @@ export default function RankingsScreen() {
                 "PUT",
                 {
                     teamName: name.trim(),
+                    schoolName: schoolName.trim() || null,
+                    schoolCity: schoolCity.trim() || null,
                     hasQualifiedToNextEtap: qualified,
+                    isPointsCensored: pointsCensored,
                     pointsAchived: achieved,
                     pointsMax: max,
                     version: row?.version ?? null,
@@ -300,6 +310,89 @@ export default function RankingsScreen() {
                                 obie kategorie na czas edycji.
                             </p>
                         )}
+                        <form
+                            className="mb-5 space-y-3 rounded-xl border border-line bg-surface p-4"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                browser.applyFilters({
+                                    ...filterDraft,
+                                    schoolName: filterDraft.schoolName.trim(),
+                                    schoolCity: filterDraft.schoolCity.trim(),
+                                });
+                            }}
+                        >
+                            <div className="grid gap-3 md:grid-cols-3">
+                                <label className="text-sm font-medium">
+                                    Szukaj szkoły
+                                    <input
+                                        className={inputClass}
+                                        value={filterDraft.schoolName}
+                                        onChange={(event) =>
+                                            setFilterDraft({
+                                                ...filterDraft,
+                                                schoolName: event.target.value,
+                                            })
+                                        }
+                                    />
+                                </label>
+                                <label className="text-sm font-medium">
+                                    Szukaj miejscowości
+                                    <input
+                                        className={inputClass}
+                                        value={filterDraft.schoolCity}
+                                        onChange={(event) =>
+                                            setFilterDraft({
+                                                ...filterDraft,
+                                                schoolCity: event.target.value,
+                                            })
+                                        }
+                                    />
+                                </label>
+                                <div>
+                                    <p id="ranking-sort" className="mb-1.5 text-sm font-medium">
+                                        Sortuj według
+                                    </p>
+                                    <SelectListbox
+                                        ariaLabelledBy="ranking-sort"
+                                        value={filterDraft.sortBy}
+                                        onChange={(sortBy) =>
+                                            setFilterDraft({ ...filterDraft, sortBy })
+                                        }
+                                        options={[
+                                            { value: "Points", label: "Punkty malejąco" },
+                                            { value: "SchoolName", label: "Nazwa szkoły" },
+                                            { value: "SchoolCity", label: "Miejscowość" },
+                                        ]}
+                                    />
+                                </div>
+                            </div>
+                            {filterDraft.sortBy !== "Points" && (
+                                <label className="flex items-center gap-2 text-sm">
+                                    <input
+                                        type="checkbox"
+                                        checked={filterDraft.sortDescending}
+                                        onChange={(event) =>
+                                            setFilterDraft({
+                                                ...filterDraft,
+                                                sortDescending: event.target.checked,
+                                            })
+                                        }
+                                    />{" "}
+                                    Kolejność od Z do A
+                                </label>
+                            )}
+                            <div className="flex flex-wrap gap-2">
+                                <Button type="submit" text="Zastosuj" />
+                                <Button
+                                    variant="secondary"
+                                    text="Wyczyść filtry"
+                                    onClick={() => {
+                                        setFilterDraft(initialRankingFilters);
+                                        browser.applyFilters(initialRankingFilters);
+                                    }}
+                                />
+                            </div>
+                        </form>
                         <RankingResults
                             paginationRef={browser.paginationRef}
                             onNavigate={browser.requestScroll}
@@ -380,6 +473,30 @@ export default function RankingsScreen() {
                                     />
                                 </label>
                                 <div className="grid gap-4 sm:grid-cols-2">
+                                    <label className="block text-sm font-medium">
+                                        Szkoła
+                                        <input
+                                            value={schoolName}
+                                            onChange={(event) => setSchoolName(event.target.value)}
+                                            className={inputClass}
+                                        />
+                                    </label>
+                                    <label className="block text-sm font-medium">
+                                        Miejscowość
+                                        <input
+                                            value={schoolCity}
+                                            onChange={(event) => setSchoolCity(event.target.value)}
+                                            className={inputClass}
+                                        />
+                                    </label>
+                                </div>
+                                {mode === "edit" && (
+                                    <p className="text-xs text-ink-muted">
+                                        Puste pole szkoły lub miejscowości zachowa dotychczasową
+                                        wartość.
+                                    </p>
+                                )}
+                                <div className="grid gap-4 sm:grid-cols-2">
                                     <div className="block text-sm font-medium">
                                         <NumberInput
                                             data-max-field="PointsMax"
@@ -411,9 +528,18 @@ export default function RankingsScreen() {
                                         type="checkbox"
                                         checked={qualified}
                                         onChange={(e) => setQualified(e.target.checked)}
-                                        className="h-4 w-4 accent-brand"
                                     />
                                     Awans do kolejnego etapu
+                                </label>
+                                <label className="flex items-center gap-3">
+                                    <input
+                                        type="checkbox"
+                                        checked={pointsCensored}
+                                        onChange={(event) =>
+                                            setPointsCensored(event.target.checked)
+                                        }
+                                    />
+                                    Ukryj punkty poza panelem administratora
                                 </label>
                                 {isSeries && (
                                     <p className="text-sm text-ink-secondary">
@@ -438,8 +564,8 @@ export default function RankingsScreen() {
                                 </p>
                                 <p className="app-status-warning rounded-xl border p-3">
                                     Przeliczenie zastąpi dotychczasowe wyniki i usunie ich ręczne
-                                    korekty oraz oznaczenia awansu. Widoczność publiczna pozostanie
-                                    bez zmian.
+                                    korekty, dane szkół oraz oznaczenia awansu. Widoczność publiczna
+                                    pozostanie bez zmian.
                                 </p>
                                 {mode === "generate-total" && (
                                     <p className="text-sm text-ink-secondary">
@@ -453,7 +579,6 @@ export default function RankingsScreen() {
                                         type="checkbox"
                                         checked={confirmed}
                                         onChange={(e) => setConfirmed(e.target.checked)}
-                                        className="h-4 w-4 accent-brand"
                                     />
                                     Potwierdzam zastąpienie wyników obu kategorii
                                 </label>

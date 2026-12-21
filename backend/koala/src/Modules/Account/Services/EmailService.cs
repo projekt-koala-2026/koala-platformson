@@ -1,4 +1,5 @@
 using MailKit.Net.Smtp;
+using MailKit.Security;
 using MimeKit;
 using Microsoft.Extensions.Configuration;
 using Hangfire;
@@ -22,6 +23,7 @@ namespace koala.src.Modules.Account.Services
         public Task SendBulkEmailToSchoolsAsync(ClaimsPrincipal? claimsPrincipal, EmailSendRequestDto requestDto);
         public Task SendBulkEmailToCaptainsAsync(ClaimsPrincipal? claimsPrincipal, EmailSendRequestDto requestDto);
         public Task SendBulkEmailToGuardiansAsync(ClaimsPrincipal? claimsPrincipal, EmailSendRequestDto requestDto);
+        public Task SendEmailToUsersAsync(ClaimsPrincipal? claimsPrincipal, EmailSendRequestDto requestDto, List<Guid> users);
     }
     public class EmailService : IEmailService
     {
@@ -31,6 +33,7 @@ namespace koala.src.Modules.Account.Services
         private readonly AccountDbContext _db;
         private readonly string _emailSender;
         private readonly string _smtpHost;
+        private readonly SecureSocketOptions _smtpSecurity;
         private readonly int _smtpPort;         
         private readonly string _smtpUser;          
         private readonly string _smtpPass; 
@@ -82,10 +85,17 @@ namespace koala.src.Modules.Account.Services
 
             _frontEndUrl = _configuration["Urls:Frontend"] ?? "http://localhost:5173";
             _emailSender = _configuration["EmailSettings:SenderEmail"] ?? "noreply-koala@project.local";
-            _smtpUser = _configuration["EmailSettings:SmtpUser"] ?? "localUser";
-            _smtpPass = _configuration["EmailSettings:SmtpPass"] ?? "localPass";
+            _smtpUser = _configuration["EmailSettings:SmtpUser"] ?? string.Empty;
+            _smtpPass = _configuration["EmailSettings:SmtpPass"] ?? string.Empty;
             _smtpHost = _configuration["EmailSettings:SmtpHost"] ?? "localhost";
             _smtpPort = int.Parse(_configuration["EmailSettings:SmtpPort"] ?? "1025");
+            _smtpSecurity = _configuration["EmailSettings:SmtpSecurity"]?.Trim().ToUpperInvariant() switch
+            {
+                null or "" or "SSLONCONNECT" => SecureSocketOptions.SslOnConnect,
+                "STARTTLS" => SecureSocketOptions.StartTls,
+                "NONE" => SecureSocketOptions.None,
+                _ => throw new InvalidOperationException("EmailSettings:SmtpSecurity must be SslOnConnect, StartTls or None.")
+            };
 
             _htmlHeader = @"
                 <!DOCTYPE html>
@@ -157,9 +167,9 @@ namespace koala.src.Modules.Account.Services
 
             message.Body = builder.ToMessageBody();
 
-            using var client = new SmtpClient();
+            using var client = CreateSmtpClient();
 
-            await client.ConnectAsync(_smtpHost, _smtpPort, MailKit.Security.SecureSocketOptions.SslOnConnect);
+            await client.ConnectAsync(_smtpHost, _smtpPort, _smtpSecurity);
 
             if (!string.IsNullOrEmpty(_smtpUser) && !string.IsNullOrEmpty(_smtpPass))
             {
@@ -169,6 +179,8 @@ namespace koala.src.Modules.Account.Services
             await client.SendAsync(message);
             await client.DisconnectAsync(true);
         }
+
+        protected virtual ISmtpClient CreateSmtpClient() => new SmtpClient();
 
         public async Task SendPasswordResetEmailAsync(string toEmail, string resetToken, string accountArea)
         {
@@ -215,7 +227,7 @@ namespace koala.src.Modules.Account.Services
                     
                     Jeśli nie prosiłeś(-aś) o zmianę hasła, zignoruj tę wiadomość. Twoje obecne hasło pozostanie bez zmian.";
 
-            BackgroundJob.Enqueue<EmailService>("critical", x => x.SendEmailAsync(toEmail, "Password Reset", htmlMessage, textMessage, true));
+            _backgroundJobClient.Enqueue<EmailService>("critical", x => x.SendEmailAsync(toEmail, "Password Reset", htmlMessage, textMessage, true));
             await Task.CompletedTask;
         }
 
@@ -265,7 +277,7 @@ namespace koala.src.Modules.Account.Services
                 Skopiuj ten link i wklej go do przeglądarki:
                 {registerLink}";
 
-            BackgroundJob.Enqueue<EmailService>("critical", x => x.SendEmailAsync(toEmail, "Zaproszenie do wzięcia udziału w konkursie Koala", htmlMessage, textMessage, true));
+            _backgroundJobClient.Enqueue<EmailService>("critical", x => x.SendEmailAsync(toEmail, "Zaproszenie do wzięcia udziału w konkursie Koala", htmlMessage, textMessage, true));
             await Task.CompletedTask;
         }
 /*        string htmlMessage = $@"
@@ -323,6 +335,28 @@ namespace koala.src.Modules.Account.Services
             await Task.CompletedTask;
         }
 
+        public async Task SendEmailToUsersAsync(ClaimsPrincipal? claimsPrincipal, EmailSendRequestDto requestDto, List<Guid> users)
+        {
+            bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
+
+            if (!isOrganizationAdmin)
+            {
+                throw new KoalaException(KoalaErrorCodes.Forbidden, "Only admin can send emails");
+            }
+
+            var distinctUserIds = users.Distinct().ToList();
+
+            var verifiedUsersCount = await _db.Users.Where(u => distinctUserIds.Contains(u.Id) && u.Verified == true).CountAsync();
+
+            if (verifiedUsersCount != distinctUserIds.Count)
+            {
+                throw new KoalaException(KoalaErrorCodes.UserNotFound, "One or more users do not exist or are not verified");
+            }
+
+            _backgroundJobClient.Enqueue<EmailService>(processor => processor.UsersEmailSendBulkWithGuidListAsync(distinctUserIds, requestDto.MessageSubject, FormatPlainTextAsHtmlBody(requestDto.MessageBody, requestDto.MessageSubject), requestDto.MessageBody, false));
+            await Task.CompletedTask;
+        }
+
         public async Task SchoolEmailSendBulkJobAsync(int pageSize, int pageNumber, string subject, string htmlMessage, string textMessage,  bool isHighPriority)
         {
             (var response, var pagination) = await _coreModule.Internal_GetSchoolsEmailsAsync(new PageQueryDto(pageNumber, pageSize));
@@ -361,6 +395,20 @@ namespace koala.src.Modules.Account.Services
 
             _backgroundJobClient.Enqueue<EmailService>(processor => processor.CaptainsEmailSendBulkJobAsync(80, 0, requestDto.MessageSubject, FormatPlainTextAsHtmlBody(requestDto.MessageBody, requestDto.MessageSubject), requestDto.MessageBody, false));
             await Task.CompletedTask;
+        }
+        public async Task UsersEmailSendBulkWithGuidListAsync(List<Guid> userIds ,string subject, string htmlMessage, string textMessage,  bool isHighPriority)
+        {
+            List<string> emails = await _db.Users.Where(u => userIds.Contains(u.Id) && u.Verified == true).Select(u => u.Email).ToListAsync();
+            
+            string queueName = isHighPriority ? "critical" : "default";
+
+            foreach (var userEmail in emails)
+            {
+                _backgroundJobClient.Enqueue<IEmailService>(
+                    queueName,
+                    service => service.SendEmailAsync(userEmail, subject, htmlMessage, textMessage, isHighPriority)
+                );
+            }
         }
 
         public async Task CaptainsEmailSendBulkJobAsync(int pageSize, int pageNumber, string subject, string htmlMessage, string textMessage,  bool isHighPriority)

@@ -9,6 +9,7 @@ namespace koala.src.Modules.Cms.Dtos
         DateTime CreatedAt,
         DateTime UpdatedAt,
         bool IsVisible,
+        bool IsPinned,
         int Version
     );
 }

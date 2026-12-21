@@ -1434,7 +1434,7 @@ const CaptainHomeScreen = () => {
                     ))}
                 </form>
             </Modal>
-            <PublicFooter />
+            <PublicFooter showSponsors={false} />
         </div>
     );
 };

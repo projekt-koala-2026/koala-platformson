@@ -5,10 +5,12 @@ import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
+import SelectListbox from "../../components/SelectListbox";
 import { useFeedbackNotifier, useFeedbackState } from "../../hooks/useFeedbackState";
 import type { Role, User } from "../../types/models";
 import { apiEndpoints } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
+import { isValidPersonName, NAME_MAX_LENGTH } from "../../utils/textValidation";
 
 const USERS_ENDPOINT = apiEndpoints.users;
 const editableRoles = [
@@ -22,12 +24,13 @@ const roleLabels: Partial<Record<Role, string>> = {
     ORGANIZATION_EDITOR: "edytor",
     ORGANIZATION_REVIEWER: "recenzent",
     ORGANIZATION_RODO_MODERATOR: "moderator RODO",
+    TEAM_CAPTAIN: "kapitan",
+    TEAM_GUARDIAN: "opiekun",
 };
-const organizationUsersQuery = new URLSearchParams({
-    PageNumber: "0",
-    PageSize: "100",
-});
-editableRoles.forEach((role) => organizationUsersQuery.append("UserRoles", role));
+const roleOptions = [
+    { value: "", label: "Wszystkie role" },
+    ...Object.entries(roleLabels).map(([value, label]) => ({ value, label })),
+];
 const inputClass =
     "mt-2 w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink-heading shadow-sm outline-none transition focus:border-brand-focus focus:ring-2 focus:ring-brand-muted";
 
@@ -43,21 +46,21 @@ const normalizeSearch = (value: string) =>
         .replace(/ł/g, "l");
 
 const UsersScreen = () => {
-    const rolesFormId = useId();
-
     const inviteFormId = useId();
 
     const navigate = useNavigate();
     const currentUserId = useMemo(() => localStorage.getItem("userId"), []);
     const [users, setUsers] = useState<User[]>([]);
     const [search, setSearch] = useState("");
+    const [roleFilter, setRoleFilter] = useState("");
     const filteredUsers = useMemo(() => {
         const terms = normalizeSearch(search).trim().split(/\s+/).filter(Boolean);
         return users.filter((user) => {
+            if (roleFilter && !user.roles.includes(roleFilter as Role)) return false;
             const text = normalizeSearch(`${fullName(user)} ${user.email}`);
             return terms.every((term) => text.includes(term));
         });
-    }, [users, search]);
+    }, [users, search, roleFilter]);
     const [loading, setLoading] = useState(true);
     const [feedback, setFeedback, notifyFeedback] = useFeedbackState<Feedback>(null, "error");
     const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -67,27 +70,35 @@ const UsersScreen = () => {
     const notifyCreateError = useFeedbackNotifier<string>("error");
     const [creating, setCreating] = useState(false);
     const [editingUser, setEditingUser] = useState<User | null>(null);
+    const [nameFirst, setNameFirst] = useState("");
+    const [nameLast, setNameLast] = useState("");
     const [editedRoles, setEditedRoles] = useState<Role[]>([]);
     const notifyEditError = useFeedbackNotifier<string>("error");
-    const [updatingRoles, setUpdatingRoles] = useState(false);
+    const [savingSection, setSavingSection] = useState<"name" | "roles" | null>(null);
+    const editingOwnAccount = editingUser?.id === currentUserId;
+    const hasTeamRole = editingUser?.roles.some(
+        (role) => role === "TEAM_CAPTAIN" || role === "TEAM_GUARDIAN"
+    );
 
     useEffect(() => {
         let active = true;
-        void apiListRequestResult<User>(
-            `${USERS_ENDPOINT}?${organizationUsersQuery}`,
-            null,
-            "GET",
-            navigate
-        ).then(({ data }) => {
-            if (!active) return;
-            if (data) setUsers(sortUsers(data));
-            else setFeedback({ tone: "error", message: "Nie udało się pobrać użytkowników." });
-            setLoading(false);
-        });
+        const query = new URLSearchParams({ PageNumber: "0", PageSize: "100" });
+        if (roleFilter) query.set("UserRoles", roleFilter);
+        void apiListRequestResult<User>(`${USERS_ENDPOINT}?${query}`, null, "GET", navigate).then(
+            ({ data }) => {
+                if (!active) return;
+                if (data) setUsers(sortUsers(data));
+                else {
+                    setUsers([]);
+                    setFeedback({ tone: "error", message: "Nie udało się pobrać użytkowników." });
+                }
+                setLoading(false);
+            }
+        );
         return () => {
             active = false;
         };
-    }, [navigate, setFeedback]);
+    }, [navigate, setFeedback, roleFilter]);
 
     const closeCreate = () => {
         if (creating) return;
@@ -99,6 +110,8 @@ const UsersScreen = () => {
 
     const openRoleEditor = (user: User) => {
         setEditingUser(user);
+        setNameFirst(user.nameFirst ?? "");
+        setNameLast(user.nameLast ?? "");
         setEditedRoles(
             user.roles.filter((role) =>
                 editableRoles.includes(role as (typeof editableRoles)[number])
@@ -108,7 +121,7 @@ const UsersScreen = () => {
     };
 
     const closeRoleEditor = () => {
-        if (updatingRoles) return;
+        if (savingSection) return;
         setEditingUser(null);
         setEditedRoles([]);
         notifyEditError("");
@@ -171,7 +184,11 @@ const UsersScreen = () => {
             });
             return;
         }
-        if (!window.confirm(`Czy na pewno chcesz usunąć użytkownika ${user.email}?`)) return;
+        const consequence = user.roles.includes("TEAM_CAPTAIN")
+            ? " Usunięcie konta kapitana usuwa również jego drużynę."
+            : "";
+        if (!window.confirm(`Czy na pewno chcesz usunąć użytkownika ${user.email}?${consequence}`))
+            return;
 
         setDeletingId(user.id);
         notifyFeedback(null);
@@ -190,42 +207,71 @@ const UsersScreen = () => {
         setDeletingId(null);
     };
 
-    const updateRoles = async () => {
-        if (!editingUser) return;
+    const saveAccount = async (section: "name" | "roles", scope: HTMLFormElement) => {
+        if (!editingUser || savingSection) return;
+        if (section === "roles" && (editingOwnAccount || hasTeamRole)) return;
         notifyEditError("");
-        if (editedRoles.length === 0) {
+        const first = nameFirst.trim();
+        const last = nameLast.trim();
+        if (section === "name" && (!isValidPersonName(first) || !isValidPersonName(last))) {
+            notifyEditError(
+                "Imię i nazwisko mogą zawierać tylko litery, spacje, łączniki i apostrofy."
+            );
+            return;
+        }
+        if (section === "roles" && editedRoles.length === 0) {
             notifyEditError("Wybierz co najmniej jedną rolę.");
             return;
         }
-        if (
-            editedRoles.length === editingUser.roles.length &&
-            editedRoles.every((role) => editingUser.roles.includes(role))
-        ) {
+        const unchanged =
+            section === "name"
+                ? first === editingUser.nameFirst && last === editingUser.nameLast
+                : editedRoles.length === editingUser.roles.length &&
+                  editedRoles.every((role) => editingUser.roles.includes(role));
+        if (unchanged) {
             notifyEditError("Nie wprowadzono żadnych zmian.");
             return;
         }
 
-        setUpdatingRoles(true);
-        const { data, error } = await apiRequestResult<User>(
-            `${USERS_ENDPOINT}/${editingUser.id}/roles`,
-            { userRoles: editedRoles, version: editingUser.version },
+        setSavingSection(section);
+        const accountUrl = `${USERS_ENDPOINT}/${editingUser.id}`;
+        const { data, error, status } = await apiRequestResult<User>(
+            `${accountUrl}/${section}`,
+            section === "name"
+                ? { nameFirst: first, nameLast: last, version: editingUser.version }
+                : { userRoles: editedRoles, version: editingUser.version },
             "PUT",
             navigate,
-            document.getElementById(rolesFormId)
+            scope
         );
         if (!data) {
-            notifyEditError(error?.message ?? "Nie udało się zapisać ról użytkownika.");
-            setUpdatingRoles(false);
+            if (status === 409) {
+                const fresh = await apiRequestResult<User>(accountUrl, null, "GET", navigate);
+                if (fresh.data) {
+                    openRoleEditor(fresh.data);
+                    setUsers((current) =>
+                        sortUsers(
+                            current.map((user) => (user.id === fresh.data!.id ? fresh.data! : user))
+                        )
+                    );
+                    notifyEditError("Wczytano aktualne dane konta. Wprowadź zmiany ponownie.");
+                } else
+                    notifyEditError("Dane konta zmieniły się. Odśwież listę i spróbuj ponownie.");
+            } else notifyEditError(error?.message ?? "Nie udało się zapisać zmian konta.");
+            setSavingSection(null);
             return;
         }
 
         setUsers((current) =>
             sortUsers(current.map((user) => (user.id === data.id ? data : user)))
         );
-        notifyFeedback({ tone: "success", message: `Zmieniono role konta ${data.email}.` });
-        setUpdatingRoles(false);
-        setEditingUser(null);
-        setEditedRoles([]);
+        setEditingUser(data);
+        notifyFeedback({
+            tone: "success",
+            message:
+                section === "name" ? "Zapisano imię i nazwisko." : "Zapisano role użytkownika.",
+        });
+        setSavingSection(null);
     };
 
     return (
@@ -237,9 +283,7 @@ const UsersScreen = () => {
                         <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
                             Administracja
                         </p>
-                        <h1 className="mt-1 text-3xl font-bold tracking-tight">
-                            Użytkownicy panelu
-                        </h1>
+                        <h1 className="mt-1 text-3xl font-bold tracking-tight">Użytkownicy</h1>
                         <p className="mt-2 max-w-2xl text-sm text-ink-secondary">
                             Zapraszaj użytkowników panelu i przypisuj im role. Zaproszona osoba
                             kończy rejestrację przez odnośnik wysłany w wiadomości e-mail.
@@ -269,6 +313,24 @@ const UsersScreen = () => {
 
                 <section className="mt-8 space-y-4">
                     <div className="rounded-2xl border border-line bg-surface p-5">
+                        <div className="mb-4 max-w-sm">
+                            <p
+                                id="user-role-filter"
+                                className="mb-2 text-sm font-semibold text-ink"
+                            >
+                                Rola
+                            </p>
+                            <SelectListbox
+                                value={roleFilter}
+                                options={roleOptions}
+                                onChange={(value) => {
+                                    if (value === roleFilter) return;
+                                    setLoading(true);
+                                    setRoleFilter(value);
+                                }}
+                                ariaLabelledBy="user-role-filter"
+                            />
+                        </div>
                         <label
                             htmlFor="user-search"
                             className="block text-sm font-semibold text-ink"
@@ -350,13 +412,10 @@ const UsersScreen = () => {
                                                         <FaEdit aria-hidden="true" />
                                                     </>
                                                 }
-                                                disabled={isCurrentUser || updatingRoles}
-                                                onClick={() => openRoleEditor(user)}
-                                                title={
-                                                    isCurrentUser
-                                                        ? "Nie można zmienić ról aktualnie używanego konta."
-                                                        : "Edytuj role"
+                                                disabled={
+                                                    deletingId !== null || savingSection !== null
                                                 }
+                                                onClick={() => openRoleEditor(user)}
                                                 className="px-3"
                                             />
                                             <Button
@@ -455,65 +514,111 @@ const UsersScreen = () => {
             <Modal
                 isOpen={editingUser !== null}
                 onClose={closeRoleEditor}
-                title="Edytuj role użytkownika"
+                title="Edytuj użytkownika"
                 maxWidth="md"
                 footer={
                     <div className="flex flex-wrap items-center justify-end gap-3">
                         <Button
                             variant="secondary"
-                            text="Anuluj"
-                            disabled={updatingRoles}
+                            text="Zamknij"
+                            disabled={savingSection !== null}
                             onClick={closeRoleEditor}
-                        />
-                        <Button
-                            type="submit"
-                            form={rolesFormId}
-                            text={updatingRoles ? "Zapisywanie…" : "Zapisz role"}
-                            disabled={updatingRoles}
                         />
                     </div>
                 }
             >
+                <p className="mb-4 break-words text-sm text-ink-secondary">
+                    Konto: <span className="font-semibold text-ink">{editingUser?.email}</span>
+                </p>
                 <form
-                    id={rolesFormId}
-                    className="space-y-4"
+                    className="space-y-3"
                     onSubmit={(event) => {
                         event.preventDefault();
-                        void updateRoles();
+                        void saveAccount("name", event.currentTarget);
                     }}
                 >
-                    <p className="text-sm text-ink-secondary">
-                        Konto: <span className="font-semibold text-ink">{editingUser?.email}</span>
-                    </p>
-
-                    <div
-                        data-field="UserRoles"
-                        data-validation="required"
-                        data-validation-label="Role"
-                        data-validation-value={editedRoles.join(",")}
-                        tabIndex={-1}
+                    <fieldset
+                        disabled={savingSection !== null}
+                        className="grid gap-3 sm:grid-cols-2"
                     >
-                        <p className="mb-2 text-sm font-semibold text-ink">Role</p>
-                        <div className="flex flex-wrap gap-3">
-                            {editableRoles.map((role) => (
-                                <label
-                                    key={role}
-                                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink transition hover:bg-brand-soft"
-                                >
-                                    <input
-                                        type="checkbox"
-                                        checked={editedRoles.includes(role)}
-                                        disabled={updatingRoles}
-                                        onChange={() =>
-                                            toggleRole(role, editedRoles, setEditedRoles)
-                                        }
-                                    />
-                                    {roleLabels[role]}
-                                </label>
-                            ))}
-                        </div>
-                    </div>
+                        <legend className="mb-2 text-sm font-semibold">Dane użytkownika</legend>
+                        <label className="block text-sm">
+                            Imię
+                            <input
+                                className={inputClass}
+                                data-field="NameFirst"
+                                data-validation="person-name"
+                                required
+                                maxLength={NAME_MAX_LENGTH}
+                                value={nameFirst}
+                                onChange={(event) => setNameFirst(event.target.value)}
+                            />
+                        </label>
+                        <label className="block text-sm">
+                            Nazwisko
+                            <input
+                                className={inputClass}
+                                data-field="NameLast"
+                                data-validation="person-name"
+                                required
+                                maxLength={NAME_MAX_LENGTH}
+                                value={nameLast}
+                                onChange={(event) => setNameLast(event.target.value)}
+                            />
+                        </label>
+                    </fieldset>
+                    <Button
+                        type="submit"
+                        text={savingSection === "name" ? "Zapisywanie…" : "Zapisz imię i nazwisko"}
+                        disabled={savingSection !== null}
+                    />
                 </form>
+                {editingUser && (editingOwnAccount || hasTeamRole) ? (
+                    <div className="mt-5 space-y-2 border-t border-line pt-5 text-sm">
+                        <p className="font-semibold text-ink">Aktualne role</p>
+                        <p className="text-ink-secondary">
+                            {editingUser.roles.map((role) => roleLabels[role] ?? role).join(", ") ||
+                                "Brak ról"}
+                        </p>
+                    </div>
+                ) : (
+                    <form
+                        className="mt-5 space-y-4 border-t border-line pt-5"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            void saveAccount("roles", event.currentTarget);
+                        }}
+                    >
+                        <fieldset data-field="UserRoles" disabled={savingSection !== null}>
+                            <legend className="mb-2 text-sm font-semibold text-ink">
+                                Role organizacyjne
+                            </legend>
+                            <div className="flex flex-wrap gap-3">
+                                {editableRoles.map((role) => (
+                                    <label
+                                        key={role}
+                                        className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink transition hover:bg-brand-soft"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={editedRoles.includes(role)}
+                                            onChange={() =>
+                                                toggleRole(role, editedRoles, setEditedRoles)
+                                            }
+                                        />
+                                        {roleLabels[role]}
+                                    </label>
+                                ))}
+                            </div>
+                            <Button
+                                className="mt-3"
+                                type="submit"
+                                text={savingSection === "roles" ? "Zapisywanie…" : "Zapisz role"}
+                                disabled={savingSection !== null}
+                            />
+                        </fieldset>
+                    </form>
+                )}
             </Modal>
         </div>
     );

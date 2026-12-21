@@ -120,4 +120,9 @@ public static class CompetitionTiers
 public static class TaskSubmissionStates
 {
     public const string STATE_UNCHECKED = "UN_CHECKED";
+    public const string STATE_UNANSWERED = "UNANSWERED";
+    public const string STATE_SUBMITTED = "SUBMITTED";
+    public const string STATE_CONFLICT = "CONFLICT";
+    public const string STATE_PASS = "PASS";
+    public const string STATE_FAIL = "FAIL";
 }

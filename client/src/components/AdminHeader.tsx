@@ -46,6 +46,7 @@ const administratorLinks: NavigationLink[] = [
         indentLevel: 2,
     },
     { label: "Przydzielanie recenzentów", path: "/admin/review-assignments" },
+    { label: "Odpowiedzi i oceny", path: "/admin/review-corrections" },
     { label: "Rankingi", path: "/admin/rankings", indentLevel: 1 },
     ...editorLinks,
     { label: "Szkoły", path: "/admin/schools", separatorBefore: true },
@@ -149,6 +150,10 @@ const AdminHeader = ({ navigate }: AdminHeaderProps) => {
                         <ThemeToggle />
                         <ProfileButton
                             options={[
+                                {
+                                    label: "Publiczna strona",
+                                    onClick: () => navigate("/"),
+                                },
                                 {
                                     label: "Zmień hasło",
                                     onClick: () => setIsPasswordOpen(true),

@@ -1,3 +1,4 @@
+import { isValidAssetUrl } from "./assetUrl";
 import {
     containsEmoji,
     isValidEntityName,
@@ -160,6 +161,8 @@ export const fieldMessage = (element: HTMLElement): string | null => {
             return "Uzupełnij to pole.";
     }
     const rule = element.dataset.validation;
+    if (rule === "asset-url" && value.trim() && !isValidAssetUrl(value.trim()))
+        return "Podaj adres HTTP lub HTTPS albo wybierz plik z biblioteki.";
     if (
         ["entity-name", "person-name", "optional-person-name"].includes(rule ?? "") &&
         containsEmoji(value)
