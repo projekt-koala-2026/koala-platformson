@@ -46,11 +46,9 @@ it("wybiera logo z biblioteki i zachowuje dane edytowanego sponsora", async () =
     );
     const { user } = renderWithRouter(<EditSponsorInfo />);
     await user.click(await screen.findByRole("button", { name: /Edytuj/ }));
-    await user.click(screen.getByRole("button", { name: "Wybierz logo z biblioteki" }));
+    await user.click(screen.getAllByRole("button", { name: "Wybierz z biblioteki" })[0]);
     await user.click(await screen.findByRole("button", { name: /Logo fundacji/ }));
-    expect(screen.getByLabelText("Adres logo (opcjonalnie)")).toHaveValue(
-        new URL(`${apiUrl}/api/koala/content/logo.png`, window.location.origin).href
-    );
+    expect(screen.getByLabelText("Logo — jasny motyw")).toHaveValue("/api/koala/content/logo.png");
     expect(screen.getByRole("textbox", { name: /Nazwa/ })).toHaveValue("Firma a");
 });
 
@@ -58,6 +56,60 @@ it("klasyfikuje stare wpisy i nieznany typ jako sponsorów", () => {
     expect(adaptSponsor(sponsor("a")).type).toBe("sponsor");
     expect(adaptSponsor(sponsor("a", "unknown")).type).toBe("sponsor");
     expect(adaptSponsor(sponsor("a", "organizer")).type).toBe("organizer");
+});
+
+it("zapisuje stare względne logo razem z pełnym adresem drugiego wariantu i pokazuje oba podglądy", async () => {
+    const old = {
+        ...sponsor("legacy"),
+        contentJson: JSON.stringify({
+            version: "1",
+            sponsor_logo_image_url: "/api/koala/content/logo.png",
+            body_pl: "Opis firmy",
+            sponsor_type: "organizer",
+        }),
+    };
+    let payload: Record<string, unknown> | undefined;
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.sponsors}`, () => HttpResponse.json({ data: [old] })),
+        http.put(`${apiUrl}${apiEndpoints.sponsors}/legacy`, async ({ request }) => {
+            payload = (await request.json()) as Record<string, unknown>;
+            return HttpResponse.json({ data: { ...old, ...payload, version: 3 } });
+        })
+    );
+    const { user } = renderWithRouter(<EditSponsorInfo />);
+    await user.click(await screen.findByRole("button", { name: /Edytuj/ }));
+    expect(screen.getByRole("img", { name: "Podgląd logo — jasny motyw" })).toHaveAttribute(
+        "src",
+        `${apiUrl}/api/koala/content/logo.png`
+    );
+    await user.type(
+        screen.getByRole("textbox", { name: "Logo — ciemny motyw" }),
+        "https://example.org/dark.png"
+    );
+    expect(screen.getByRole("img", { name: "Podgląd logo — ciemny motyw" })).toHaveAttribute(
+        "src",
+        "https://example.org/dark.png"
+    );
+    await user.click(screen.getByRole("button", { name: "Zapisz" }));
+    await waitFor(() => expect(payload).toBeDefined());
+    expect(JSON.parse(payload!.contentJson as string)).toMatchObject({
+        sponsor_logo_image_url_light_theme: "/api/koala/content/logo.png",
+        sponsor_logo_image_url_dark_theme: "https://example.org/dark.png",
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+it("odczytuje nowe warianty logo, pozostawiając zgodność ze starym rekordem", () => {
+    const modern = adaptSponsor({
+        ...sponsor("a"),
+        contentJson: JSON.stringify({
+            sponsor_logo_image_url_light_theme: "https://example.org/light.svg",
+            sponsor_logo_image_url_dark_theme: "https://example.org/dark.svg",
+        }),
+    });
+    expect(modern.logoLightUrl).toBe("https://example.org/light.svg");
+    expect(modern.logoDarkUrl).toBe("https://example.org/dark.svg");
+    expect(adaptSponsor(sponsor("old")).logoUrl).toBe("https://example.org/logo.svg");
 });
 
 it("stopka panelu drużyny pomija sponsorów i nie pobiera ich listy", async () => {
@@ -150,12 +202,13 @@ it("tworzy wpis bez opcjonalnego adresu strony i logo, wysyłając jawne null", 
     await user.type(screen.getByRole("textbox", { name: "Nazwa *" }), "Nowy sponsor");
     await user.type(screen.getByRole("textbox", { name: "Opis" }), "Opis testowy");
     expect(screen.getByRole("textbox", { name: "Adres strony (opcjonalnie)" })).not.toBeRequired();
-    expect(screen.getByRole("textbox", { name: "Adres logo (opcjonalnie)" })).not.toBeRequired();
+    expect(screen.getByRole("textbox", { name: "Logo — jasny motyw" })).not.toBeRequired();
     await user.click(screen.getByRole("button", { name: "Zapisz" }));
     await waitFor(() => expect(payload).toBeDefined());
     expect(JSON.parse(payload!.contentJson as string)).toMatchObject({
         sponsor_web_url: null,
-        sponsor_logo_image_url: null,
+        sponsor_logo_image_url_light_theme: null,
+        sponsor_logo_image_url_dark_theme: null,
         sponsor_type: "sponsor",
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

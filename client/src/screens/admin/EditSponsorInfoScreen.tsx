@@ -8,11 +8,13 @@ import ImagePicker from "../../components/ImagePicker";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
 import SelectListbox from "../../components/SelectListbox";
+import SponsorLogo from "../../components/SponsorLogo";
 import { useFeedbackState } from "../../hooks/useFeedbackState";
 import type { ApiSponsor, Sponsor, SponsorType } from "../../types/models";
 import { adaptSponsor } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult, resolveApiAssetUrl } from "../../utils/apiFetcher";
+import { isValidAssetUrl } from "../../utils/assetUrl";
 import { sponsorTypeOptions } from "../../utils/sponsorTypes";
 import { isValidEntityName, NAME_MAX_LENGTH, NAME_RULE_HINT } from "../../utils/textValidation";
 
@@ -20,7 +22,8 @@ interface SponsorForm {
     type: SponsorType;
     name: string;
     websiteUrl: string;
-    logoUrl: string;
+    logoLightUrl: string;
+    logoDarkUrl: string;
     description: string;
     isVisible: boolean;
 }
@@ -28,7 +31,8 @@ const emptyForm: SponsorForm = {
     type: "sponsor",
     name: "",
     websiteUrl: "",
-    logoUrl: "",
+    logoLightUrl: "",
+    logoDarkUrl: "",
     description: "",
     isVisible: true,
 };
@@ -53,7 +57,9 @@ const EditSponsorInfo = () => {
     const [modal, setModal] = useState<"create" | Sponsor | null>(null);
     const [form, setForm] = useState<SponsorForm>(emptyForm);
     const [saving, setSaving] = useState(false);
-    const [showImagePicker, setShowImagePicker] = useState(false);
+    const [showImagePicker, setShowImagePicker] = useState<"logoLightUrl" | "logoDarkUrl" | null>(
+        null
+    );
     const [pendingId, setPendingId] = useState<string | null>(null);
     const [feedback, setFeedback, notifyFeedback] = useFeedbackState<{
         tone: "success" | "error";
@@ -94,7 +100,8 @@ const EditSponsorInfo = () => {
             type: sponsor.type,
             name: sponsor.name,
             websiteUrl: sponsor.websiteUrl,
-            logoUrl: sponsor.logoUrl ?? "",
+            logoLightUrl: sponsor.logoLightUrl ?? sponsor.logoUrl ?? "",
+            logoDarkUrl: sponsor.logoDarkUrl ?? "",
             description: sponsor.description ?? "",
             isVisible: sponsor.isVisible,
         });
@@ -118,7 +125,8 @@ const EditSponsorInfo = () => {
             type: form.type,
             name: form.name.trim(),
             websiteUrl: form.websiteUrl.trim(),
-            logoUrl: form.logoUrl.trim(),
+            logoLightUrl: form.logoLightUrl.trim(),
+            logoDarkUrl: form.logoDarkUrl.trim(),
             description: form.description.trim(),
             isVisible: form.isVisible,
         };
@@ -140,10 +148,14 @@ const EditSponsorInfo = () => {
             });
             return;
         }
-        if (normalized.logoUrl && !isHttpUrl(normalized.logoUrl)) {
+        if (
+            [normalized.logoLightUrl, normalized.logoDarkUrl].some(
+                (url) => url && !isValidAssetUrl(url)
+            )
+        ) {
             notifyFeedback({
                 tone: "error",
-                message: "Adres logo musi być poprawnym URL-em HTTP lub HTTPS.",
+                message: "Podaj adres logo HTTP lub HTTPS albo wybierz plik z biblioteki.",
             });
             return;
         }
@@ -156,7 +168,8 @@ const EditSponsorInfo = () => {
             contentJson: JSON.stringify({
                 version: "1",
                 sponsor_web_url: normalized.websiteUrl || null,
-                sponsor_logo_image_url: normalized.logoUrl || null,
+                sponsor_logo_image_url_light_theme: normalized.logoLightUrl || null,
+                sponsor_logo_image_url_dark_theme: normalized.logoDarkUrl || null,
                 sponsor_type: normalized.type,
                 body_pl: normalized.description,
             }),
@@ -285,14 +298,12 @@ const EditSponsorInfo = () => {
                                 <div className="flex items-start gap-4">
                                     <div className="relative grid h-20 w-28 shrink-0 place-items-center overflow-hidden rounded-xl bg-surface-muted text-xl font-bold text-ink-subtle">
                                         <span>{sponsor.name.charAt(0).toUpperCase()}</span>
-                                        {sponsor.logoUrl && (
-                                            <img
-                                                src={sponsor.logoUrl}
-                                                alt={`Logo ${sponsor.name}`}
-                                                className="absolute inset-0 h-full w-full bg-surface object-contain p-2"
-                                                onError={(event) => {
-                                                    event.currentTarget.hidden = true;
-                                                }}
+                                        {(sponsor.logoLightUrl ||
+                                            sponsor.logoDarkUrl ||
+                                            sponsor.logoUrl) && (
+                                            <SponsorLogo
+                                                sponsor={sponsor}
+                                                className="max-h-20 max-w-32"
                                             />
                                         )}
                                     </div>
@@ -433,40 +444,59 @@ const EditSponsorInfo = () => {
                             placeholder="https://…"
                         />
                     </label>
-                    <label className="block text-sm font-medium text-ink">
-                        Adres logo (opcjonalnie)
-                        <input
-                            data-validation="http-url"
-                            data-field="LogoUrl"
-                            type="url"
-                            value={form.logoUrl}
-                            onChange={(event) =>
-                                setForm((value) => ({ ...value, logoUrl: event.target.value }))
-                            }
-                            className={inputClass}
-                            placeholder="https://…"
-                        />
-                    </label>
                     <p className="text-xs text-ink-muted">
-                        Bez logo wyświetlimy nazwę. Bez adresu strony wpis nie będzie odnośnikiem.
+                        Możesz dodać logo dla każdego motywu. Jeśli podasz tylko jedno, będzie
+                        używane w obu. Bez logo wyświetlimy nazwę.
                     </p>
-                    <button
-                        type="button"
-                        onClick={() => setShowImagePicker(true)}
-                        disabled={saving}
-                        className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-brand-text hover:bg-brand-soft"
-                    >
-                        Wybierz logo z biblioteki
-                    </button>
-                    {form.logoUrl && isHttpUrl(form.logoUrl) && (
-                        <div className="grid min-h-28 place-items-center rounded-xl border border-line bg-canvas p-4">
-                            <img
-                                src={form.logoUrl}
-                                alt="Podgląd logo"
-                                className="max-h-20 max-w-full object-contain"
-                            />
-                        </div>
-                    )}
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        {(["logoLightUrl", "logoDarkUrl"] as const).map((field) => (
+                            <div
+                                key={field}
+                                className="space-y-3 rounded-xl border border-line p-3"
+                            >
+                                <label className="block text-sm font-medium text-ink">
+                                    {field === "logoLightUrl"
+                                        ? "Logo — jasny motyw"
+                                        : "Logo — ciemny motyw"}
+                                    <input
+                                        type="text"
+                                        inputMode="url"
+                                        data-validation="asset-url"
+                                        value={form[field]}
+                                        onChange={(event) =>
+                                            setForm((value) => ({
+                                                ...value,
+                                                [field]: event.target.value,
+                                            }))
+                                        }
+                                        className={inputClass}
+                                        placeholder="https://…"
+                                    />
+                                </label>
+                                <Button
+                                    variant="secondary"
+                                    text="Wybierz z biblioteki"
+                                    onClick={() => setShowImagePicker(field)}
+                                    disabled={saving}
+                                />
+                                {form[field] && isValidAssetUrl(form[field]) && (
+                                    <div
+                                        className={`grid h-28 place-items-center rounded-lg border border-line p-3 ${field === "logoLightUrl" ? "bg-white" : "bg-neutral-900"}`}
+                                    >
+                                        <img
+                                            src={resolveApiAssetUrl(form[field])}
+                                            alt={
+                                                field === "logoLightUrl"
+                                                    ? "Podgląd logo — jasny motyw"
+                                                    : "Podgląd logo — ciemny motyw"
+                                            }
+                                            className="max-h-20 max-w-full object-contain"
+                                        />
+                                    </div>
+                                )}
+                            </div>
+                        ))}
+                    </div>
                     <label className="block text-sm font-medium text-ink">
                         Opis
                         <textarea
@@ -503,20 +533,18 @@ const EditSponsorInfo = () => {
                 </form>
             </Modal>
             <Modal
-                isOpen={showImagePicker}
-                onClose={() => setShowImagePicker(false)}
+                isOpen={showImagePicker !== null}
+                onClose={() => setShowImagePicker(null)}
                 title="Wybierz logo z biblioteki"
                 maxWidth="xl"
             >
                 <ImagePicker
                     navigate={navigate}
                     onSelect={(image) => {
-                        const logoUrl = new URL(
-                            resolveApiAssetUrl(image.filePath),
-                            window.location.origin
-                        ).href;
-                        setForm((value) => ({ ...value, logoUrl }));
-                        setShowImagePicker(false);
+                        const logoUrl = image.filePath;
+                        if (showImagePicker)
+                            setForm((value) => ({ ...value, [showImagePicker]: logoUrl }));
+                        setShowImagePicker(null);
                     }}
                 />
             </Modal>

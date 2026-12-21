@@ -37,6 +37,8 @@ export default function RankingsScreen() {
     const notifyNotice = useFeedbackNotifier<string>("success");
     const [row, setRow] = useState<ApiRankingData | null>(null);
     const [name, setName] = useState("");
+    const [schoolName, setSchoolName] = useState("");
+    const [schoolCity, setSchoolCity] = useState("");
     const [points, setPoints] = useState("0");
     const [maximum, setMaximum] = useState("1");
     const [qualified, setQualified] = useState(false);
@@ -59,6 +61,8 @@ export default function RankingsScreen() {
         notifyNotice("");
         setRow(item ?? null);
         setName(item?.teamName ?? "");
+        setSchoolName(item?.schoolName ?? "");
+        setSchoolCity(item?.schoolCity ?? "");
         setPoints(String(item?.pointsAchived ?? 0));
         setMaximum(String(item?.pointsMax ?? 1));
         setQualified(item?.hasQualifiedToNextEtap ?? false);
@@ -117,6 +121,8 @@ export default function RankingsScreen() {
                 "PUT",
                 {
                     teamName: name.trim(),
+                    schoolName: schoolName.trim() || null,
+                    schoolCity: schoolCity.trim() || null,
                     hasQualifiedToNextEtap: qualified,
                     pointsAchived: achieved,
                     pointsMax: max,
@@ -380,6 +386,30 @@ export default function RankingsScreen() {
                                     />
                                 </label>
                                 <div className="grid gap-4 sm:grid-cols-2">
+                                    <label className="block text-sm font-medium">
+                                        Szkoła
+                                        <input
+                                            value={schoolName}
+                                            onChange={(event) => setSchoolName(event.target.value)}
+                                            className={inputClass}
+                                        />
+                                    </label>
+                                    <label className="block text-sm font-medium">
+                                        Miejscowość
+                                        <input
+                                            value={schoolCity}
+                                            onChange={(event) => setSchoolCity(event.target.value)}
+                                            className={inputClass}
+                                        />
+                                    </label>
+                                </div>
+                                {mode === "edit" && (
+                                    <p className="text-xs text-ink-muted">
+                                        Puste pole szkoły lub miejscowości zachowa dotychczasową
+                                        wartość.
+                                    </p>
+                                )}
+                                <div className="grid gap-4 sm:grid-cols-2">
                                     <div className="block text-sm font-medium">
                                         <NumberInput
                                             data-max-field="PointsMax"
@@ -438,8 +468,8 @@ export default function RankingsScreen() {
                                 </p>
                                 <p className="app-status-warning rounded-xl border p-3">
                                     Przeliczenie zastąpi dotychczasowe wyniki i usunie ich ręczne
-                                    korekty oraz oznaczenia awansu. Widoczność publiczna pozostanie
-                                    bez zmian.
+                                    korekty, dane szkół oraz oznaczenia awansu. Widoczność publiczna
+                                    pozostanie bez zmian.
                                 </p>
                                 {mode === "generate-total" && (
                                     <p className="text-sm text-ink-secondary">

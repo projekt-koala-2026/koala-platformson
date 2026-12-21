@@ -8,6 +8,13 @@ export const apiEndpoints = {
     allSessions: `${API_ROOT}/account/sessions/all`,
     links: `${API_ROOT}/account/links`,
     users: `${API_ROOT}/account/users`,
+    adminReviewConflicts: `${API_ROOT}/core/tasks/review-conflicts`,
+    adminTeamSubmissions: (seriesId: string, teamId: string) =>
+        `${API_ROOT}/core/tasks/admin/etap1series/${seriesId}/team/${teamId}/submissions`,
+    adminReview: (seriesId: string, teamId: string, partId: string, conflict: boolean) =>
+        conflict
+            ? `${API_ROOT}/core/tasks/review-conflicts/submission/${partId}/team/${teamId}/etap1series/${seriesId}`
+            : `${API_ROOT}/core/tasks/admin/etap1series/${seriesId}/team/${teamId}/submissions/${partId}/review`,
     bulkEmails: (group: "schools" | "captains" | "guardians") =>
         `${API_ROOT}/account/emails/${group}`,
     teams: `${API_ROOT}/account/teams`,

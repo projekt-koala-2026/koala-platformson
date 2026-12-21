@@ -18,6 +18,7 @@ it("renders a large mocked news feed responsively and filters hidden or inactive
         http.get(postsUrl, ({ request }) => {
             const url = new URL(request.url);
             expect(url.searchParams.get("ShowHidden")).toBe("false");
+            expect(url.searchParams.get("EditionId")).toBe("active-edition");
             return HttpResponse.json({
                 data: Array.from({ length: 50 }, (_, index) => ({
                     id: `post-${index}`,

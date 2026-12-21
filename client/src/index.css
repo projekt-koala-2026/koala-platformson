@@ -437,6 +437,16 @@ input[type="radio"][data-validation-error] {
 }
 
 /* Reserve space for the shared stepper instead of the browser's native arrows. */
+.sponsor-logo-dark {
+    display: none;
+}
+:root[data-theme="dark"] .sponsor-logo-light {
+    display: none;
+}
+:root[data-theme="dark"] .sponsor-logo-dark {
+    display: block;
+}
+
 .number-input-field {
     appearance: textfield;
     padding-right: 2.25rem;
