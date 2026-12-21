@@ -92,12 +92,13 @@ public partial class RankingServiceTests
     [InlineData("invalidTier")]
     [InlineData("noParts")]
     [InlineData("noPrimaryTasks")]
+    [InlineData("noSecondaryTasks")]
     public async Task GenerateSeries_RejectsInvalidSourceData(string invalid)
     {
         await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition();
         var series = CoreTestDatabase.Series(edition, LifecycleStates.STATE_CLOSED, true);
-        var task = CoreTestDatabase.Task(series, primary: invalid != "noPrimaryTasks");
+        var task = CoreTestDatabase.Task(series, primary: invalid != "noPrimaryTasks", secondary: invalid != "noSecondaryTasks");
         db.TaskItems.Add(task);
         if (invalid != "noParts") db.TaskParts.Add(CoreTestDatabase.Part(task));
         await db.SaveChangesAsync();
@@ -105,7 +106,9 @@ public partial class RankingServiceTests
             : new[] { Team(edition.Id, invalid == "invalidTier" ? "UNKNOWN" : CompetitionTiers.TIER_1, "Team") };
         var error = await Assert.ThrowsAsync<KoalaException>(() => new RankingService(db, Accounts(edition.Id, teams).Object)
             .CreateRankingsFromEtap1SeriesAsync(CoreTestDatabase.Admin(), edition.Id, series.Id));
-        Assert.Equal(invalid == "noPrimaryTasks" ? KoalaErrorCodes.TaskNotFound : KoalaErrorCodes.Conflict, error.ErrorCode);
+        var expectedError = invalid is "noPrimaryTasks" or "noSecondaryTasks"
+            ? KoalaErrorCodes.TaskNotFound : KoalaErrorCodes.Conflict;
+        Assert.Equal(expectedError, error.ErrorCode);
         Assert.Empty(db.RankingDatas);
     }
 

@@ -188,7 +188,7 @@ public class AccountServiceTests
         db.ChangeTracker.Clear();
         var service = Service(db, new(MockBehavior.Strict));
 
-        var expected = new _TeamResponseDto(first.Id, edition, firstCaptain.Id, guardian.Id, CompetitionTiers.TIER_2, first.Name);
+        var expected = new _TeamResponseDto(first.Id, edition, firstCaptain.Id, guardian.Id, CompetitionTiers.TIER_2, first.Name, first.SchoolId);
         Assert.Equal(expected, await service.Internal_GetTeamInfo(first.Id));
         Assert.Null(await service.Internal_GetTeamInfo(Guid.Empty));
         var teams = await service.Internal_GetTeamsForEditionAsync(edition);

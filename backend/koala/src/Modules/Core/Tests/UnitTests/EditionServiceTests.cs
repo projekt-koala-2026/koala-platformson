@@ -3,6 +3,7 @@ using koala.src.Modules.Core.Services;
 using koala.src.Modules.Core.Entities;
 using koala.src.Shared;
 using koala.src.Shared.Account;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 using Xunit;
 
@@ -176,7 +177,7 @@ public partial class EditionServiceTests
     }
 
     [Fact]
-    public async Task CloseEdition_RemovesTaskPartsAndSubmissionsAndNotifiesAccountModule()
+    public async Task CloseEdition_ClearsRankingTeamIdsBeforeRemovingAccountsAndPreservesSchoolData()
     {
         await using var db = CoreTestDatabase.CreateRelational();
         var edition = CoreTestDatabase.Edition(state: LifecycleStates.STATE_ACTIVE);
@@ -195,10 +196,41 @@ public partial class EditionServiceTests
             TaskPartId = part.Id, TaskPart = part, TeamId = Guid.NewGuid(), Submission = "answer", State = "SUBMITTED",
             CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 1
         });
+        var secondSeries = NewSubedition(edition, "Round two");
+        var otherEdition = CoreTestDatabase.Edition();
+        db.Etap1Series.Add(secondSeries);
+        db.Editions.Add(otherEdition);
+        var editionRankings = new[]
+        {
+            edition.Tier1RankingTotal, edition.Tier2RankingTotal, subedition.Tier1Ranking,
+            subedition.Tier2Ranking, secondSeries.Tier1Ranking, secondSeries.Tier2Ranking
+        };
+        var sourceTeamId = Guid.NewGuid();
+        foreach (var ranking in editionRankings.Append(otherEdition.Tier1RankingTotal))
+        {
+            db.RankingDatas.Add(new RankingData
+            {
+                Id = Guid.NewGuid(), Ranking = ranking, SourceTeamId = sourceTeamId, TeamName = "Team",
+                SchoolName = "Example School", SchoolCity = "City", PointsAchived = 1, PointsMax = 2,
+                CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Version = 1
+            });
+        }
         await db.SaveChangesAsync();
 
         var account = new Mock<IAccountModule>();
-        account.Setup(module => module.Internal_DeleteUserAndTeamDataAfterEditionCloses(edition.Id)).Returns(Task.CompletedTask);
+        account.Setup(module => module.Internal_DeleteUserAndTeamDataAfterEditionCloses(edition.Id)).Returns(async () =>
+        {
+            var rankingIds = editionRankings.Select(ranking => ranking.RankingId).ToArray();
+            var rows = await db.RankingDatas.AsNoTracking().Where(row => rankingIds.Contains(row.RankingId)).ToListAsync();
+            Assert.Equal(editionRankings.Length, rows.Count);
+            Assert.All(rows, row =>
+            {
+                Assert.Null(row.SourceTeamId);
+                Assert.Equal("Example School", row.SchoolName);
+                Assert.Equal("City", row.SchoolCity);
+                Assert.Equal(1, row.PointsAchived);
+            });
+        });
         var files = new Mock<ITaskItemFileOperations>();
 
         var result = await new EditionService(db, account.Object, "private-files", files.Object)
@@ -209,6 +241,8 @@ public partial class EditionServiceTests
         Assert.Empty(db.TaskAnswers);
         Assert.Empty(db.TaskSubmissions);
         Assert.Empty(db.TaskParts);
+        var otherRow = await db.RankingDatas.SingleAsync(row => row.RankingId == otherEdition.Tier1RankingTotalId);
+        Assert.Equal(sourceTeamId, otherRow.SourceTeamId);
         account.Verify(module => module.Internal_DeleteUserAndTeamDataAfterEditionCloses(edition.Id), Times.Once);
     }
 

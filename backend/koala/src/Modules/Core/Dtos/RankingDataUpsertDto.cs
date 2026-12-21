@@ -8,7 +8,9 @@ namespace koala.src.Modules.Core.Dtos
         bool HasQualifiedToNextEtap,
         int PointsAchived,
         int PointsMax,
-        int? Version
+        int? Version,
+        string? SchoolName = null,
+        string? SchoolCity = null
     );
 
     public class RankingDataUpsertDtoValidator : AbstractValidator<RankingDataUpsertDto>

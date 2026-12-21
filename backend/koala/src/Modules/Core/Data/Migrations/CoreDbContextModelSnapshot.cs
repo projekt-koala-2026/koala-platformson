@@ -409,6 +409,18 @@ namespace koala.src.Modules.Core.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("ranking_id");
 
+                    b.Property<string>("SchoolCity")
+                        .HasColumnType("text")
+                        .HasColumnName("school_city");
+
+                    b.Property<string>("SchoolName")
+                        .HasColumnType("text")
+                        .HasColumnName("school_name");
+
+                    b.Property<Guid?>("SourceTeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_team_id");
+
                     b.Property<string>("TeamName")
                         .IsRequired()
                         .HasColumnType("text")

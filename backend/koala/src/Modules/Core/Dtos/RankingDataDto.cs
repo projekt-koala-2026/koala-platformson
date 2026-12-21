@@ -9,6 +9,8 @@ namespace koala.src.Modules.Core.Dtos
         int PointsMax,
         DateTime CreatedAt,
         DateTime UpdatedAt,
-        int Version
+        int Version,
+        string? SchoolName,
+        string? SchoolCity
     );
 }

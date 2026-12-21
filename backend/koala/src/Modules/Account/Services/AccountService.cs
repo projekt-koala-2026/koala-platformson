@@ -111,14 +111,14 @@ namespace koala.src.Modules.Account.Services
         {
             return await _db.Teams.AsNoTracking()
                 .Where(team => team.Id == team_id)
-                .Select(team => new _TeamResponseDto(team.Id, team.EditionId, team.CaptainId, team.GuardianId, team.Tier, team.Name))
+                .Select(team => new _TeamResponseDto(team.Id, team.EditionId, team.CaptainId, team.GuardianId, team.Tier, team.Name, team.SchoolId))
                 .FirstOrDefaultAsync();
         }
 
         public async Task<List<_TeamResponseDto>> Internal_GetTeamsForEditionAsync(Guid editionId)
         {
             return await _db.Teams.AsNoTracking().Where(team => team.EditionId == editionId)
-                .Select(team => new _TeamResponseDto(team.Id, team.EditionId, team.CaptainId, team.GuardianId, team.Tier, team.Name))
+                .Select(team => new _TeamResponseDto(team.Id, team.EditionId, team.CaptainId, team.GuardianId, team.Tier, team.Name, team.SchoolId))
                 .ToListAsync();
         }
 

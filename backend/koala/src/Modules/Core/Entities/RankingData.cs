@@ -9,8 +9,14 @@ namespace koala.src.Modules.Core
         public Guid Id { get; set; }
         [Column("ranking_id")]
         public Guid RankingId { get; set; }
+        [Column("source_team_id")]
+        public Guid? SourceTeamId { get; set; }
         [Column("team_name")]
         public string TeamName { get; set; }
+        [Column("school_name")]
+        public string? SchoolName { get; set; }
+        [Column("school_city")]
+        public string? SchoolCity { get; set; }
         [Column("has_qualified_to_next_etap")]
         public bool HasQualifiedToNextEtap { get; set; }
         [Column("points_achived")]
