@@ -960,7 +960,7 @@ namespace koala.src.Modules.Core.Services
 
             await SaveSubmissionsAsync();
 
-            return ToTeamSubmissionDto(submission, task.TaskItem, timeNow);
+            return ToTeamSubmissionDto(submission, task, timeNow);
         }
 
         public async Task<TeamTaskSubmissionDto> GetTaskSubmissionTeamAsync(ClaimsPrincipal? claimsPrincipal, Guid Etap1Series_id, Guid task_part_id, Guid team_id)
@@ -971,7 +971,7 @@ namespace koala.src.Modules.Core.Services
             if (submission == null)
                 throw new KoalaException(KoalaErrorCodes.TaskSubmissionNotFound, "Submission for this team and task does not exist");
 
-            return ToTeamSubmissionDto(submission, submission.TaskPart.TaskItem, timeNow);
+            return ToTeamSubmissionDto(submission, submission.TaskPart, timeNow);
         }
 
         public async Task<(List<TeamTaskSubmissionDto>, ApiPagination)> GetTaskSubmissionsTeamAsync(ClaimsPrincipal? claimsPrincipal, Guid Etap1Series_id, Guid team_id, PageQueryDto pageQueryDto)
@@ -984,7 +984,7 @@ namespace koala.src.Modules.Core.Services
             if (submissions.Count == 0)
                 throw new KoalaException(KoalaErrorCodes.TaskSubmissionNotFound, "Submission for this team and task does not exist");
 
-            var rows = submissions.Select(s => ToTeamSubmissionDto(s, s.TaskPart.TaskItem, timeNow)).ToList();
+            var rows = submissions.Select(s => ToTeamSubmissionDto(s, s.TaskPart, timeNow)).ToList();
             return (rows, new ApiPagination(pageQueryDto.PageNumber, pageQueryDto.PageSize, totalCount));
         }
 
@@ -1014,8 +1014,9 @@ namespace koala.src.Modules.Core.Services
                      (s.TaskPart.TaskItem.IsSecondarySchoolTask && isSecondary)));
         }
 
-        private static TeamTaskSubmissionDto ToTeamSubmissionDto(TaskPartSubmission submission, TaskItem task, DateTime timeNow)
+        private static TeamTaskSubmissionDto ToTeamSubmissionDto(TaskPartSubmission submission, TaskPart part, DateTime timeNow)
         {
+            var task = part.TaskItem;
             var series = task.Etap1Series;
             var state = series.State == LifecycleStates.STATE_CLOSED
                 ? (submission.Review1Score, submission.Review2Score) switch
@@ -1029,7 +1030,8 @@ namespace koala.src.Modules.Core.Services
             // Review operations also update these fields, so expose them only while a captain can edit.
             bool canEdit = series.State == LifecycleStates.STATE_ACTIVE && series.AnswerOpen <= timeNow && timeNow <= series.AnswerClose;
             return new TeamTaskSubmissionDto(submission.TeamId, task.Id, submission.TaskPartId, submission.Submission,
-                state, submission.CreatedAt, canEdit ? submission.UpdatedAt : null, canEdit ? submission.Version : null);
+                state, submission.CreatedAt, canEdit ? submission.UpdatedAt : null, canEdit ? submission.Version : null,
+                task.Name, part.Name);
         }
 
         public async Task<(List<TaskSubmissionDto>, ApiPagination)> GetTaskItemSubmissionsAsync(ClaimsPrincipal? claimsPrincipal, Guid task_item_id, PageQueryDto pageQueryDto)

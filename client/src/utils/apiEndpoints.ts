@@ -8,6 +8,8 @@ export const apiEndpoints = {
     allSessions: `${API_ROOT}/account/sessions/all`,
     links: `${API_ROOT}/account/links`,
     users: `${API_ROOT}/account/users`,
+    teamSeriesSubmissions: (teamId: string, seriesId: string) =>
+        `${API_ROOT}/core/tasks/team/${teamId}/etap1series/${seriesId}/submissions`,
     adminReviewConflicts: `${API_ROOT}/core/tasks/review-conflicts`,
     adminTeamSubmissions: (seriesId: string, teamId: string) =>
         `${API_ROOT}/core/tasks/admin/etap1series/${seriesId}/team/${teamId}/submissions`,

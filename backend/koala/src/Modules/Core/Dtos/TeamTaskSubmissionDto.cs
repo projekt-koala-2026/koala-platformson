@@ -8,6 +8,8 @@ namespace koala.src.Modules.Core.Dtos
         string State,
         DateTime CreatedAt,
         DateTime? UpdatedAt,
-        int? Version
+        int? Version,
+        string TaskName,
+        string TaskPartName
     );
 }
