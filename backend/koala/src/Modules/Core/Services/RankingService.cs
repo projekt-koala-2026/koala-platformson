@@ -640,6 +640,9 @@ namespace koala.src.Modules.Core.Services
                     captainTeamId = team.TeamId;
             }
 
+            if (request.OwnTeamOnly)
+                rows = rows.Where(row => captainTeamId != null && row.SourceTeamId == captainTeamId);
+
             var sortBy = isAdmin ? request.SortBy : RankingDataSortBy.Points;
             if (isAdmin && !string.IsNullOrWhiteSpace(request.SchoolName))
             {

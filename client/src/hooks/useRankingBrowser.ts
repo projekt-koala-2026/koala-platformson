@@ -3,7 +3,21 @@ import { useNavigate } from "react-router-dom";
 import type { ApiEdition, ApiRanking, ApiRankingData, ApiSubedition } from "../types/models";
 import { apiEndpoints, firstPage } from "../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../utils/apiFetcher";
+import { getUserRoles } from "../utils/authService";
 import { usePaginationScroll } from "./usePaginationScroll";
+
+export type RankingFilters = {
+    sortBy: "Points" | "SchoolName" | "SchoolCity";
+    sortDescending: boolean;
+    schoolName: string;
+    schoolCity: string;
+};
+export const initialRankingFilters: RankingFilters = {
+    sortBy: "Points",
+    sortDescending: false,
+    schoolName: "",
+    schoolCity: "",
+};
 
 export function useRankingBrowser(publicOnly = false) {
     const navigate = useNavigate();
@@ -15,12 +29,49 @@ export function useRankingBrowser(publicOnly = false) {
     const [rankingId, setRankingId] = useState("");
     const [page, setPage] = useState(0);
     const [pageSize, setPageSize] = useState(20);
+    const [filters, setFilters] = useState(initialRankingFilters);
     const [revision, setRevision] = useState(0);
     const [error, setError] = useState("");
     const [editionsLoaded, setEditionsLoaded] = useState(false);
     const [catalogKey, setCatalogKey] = useState("");
     const [data, setData] = useState({ key: "", rows: [] as ApiRankingData[], total: 0 });
-    const key = `${editionId}/${rankingId}/${pageSize}/${page}/${revision}`;
+    const query = new URLSearchParams({ PageNumber: String(page), PageSize: String(pageSize) });
+    if (!publicOnly) {
+        query.set("SortBy", filters.sortBy);
+        query.set("SortDescending", String(filters.sortDescending));
+        if (filters.schoolName) query.set("SchoolName", filters.schoolName);
+        if (filters.schoolCity) query.set("SchoolCity", filters.schoolCity);
+    }
+    const queryString = query.toString();
+    const key = `${editionId}/${rankingId}/${queryString}/${revision}`;
+    const [ownResult, setOwnResult] = useState<{ key: string; censored: boolean }>();
+    const ranking = rankings.find((r) => r.rankingId === rankingId);
+    const rankingUrl = ranking?.etap1SeriesId
+        ? apiEndpoints.seriesRanking(ranking.etap1SeriesId, rankingId)
+        : ranking && apiEndpoints.ranking(editionId, rankingId);
+    const showOwnResult = publicOnly && getUserRoles().isCaptain;
+
+    useEffect(() => {
+        if (!showOwnResult || !rankingUrl) return;
+        let active = true;
+        void apiRequestResult<ApiRankingData[]>(
+            `${rankingUrl}?OwnTeamOnly=true&PageNumber=0&PageSize=1`,
+            null,
+            "GET",
+            navigate
+        ).then((result) => {
+            if (active)
+                setOwnResult({
+                    key: rankingUrl,
+                    censored:
+                        result.data?.some((row) => Boolean(row.teamId && row.isPointsCensored)) ??
+                        false,
+                });
+        });
+        return () => {
+            active = false;
+        };
+    }, [showOwnResult, rankingUrl, navigate, revision]);
 
     useEffect(() => {
         let active = true;
@@ -110,7 +161,7 @@ export function useRankingBrowser(publicOnly = false) {
             ? apiEndpoints.seriesRanking(selected.etap1SeriesId, rankingId)
             : apiEndpoints.ranking(editionId, rankingId);
         void apiRequestResult<ApiRankingData[]>(
-            `${url}?PageNumber=${page}&PageSize=${pageSize}`,
+            `${url}?${queryString}`,
             null,
             "GET",
             navigate
@@ -132,7 +183,18 @@ export function useRankingBrowser(publicOnly = false) {
         return () => {
             active = false;
         };
-    }, [editionId, rankingId, pageSize, page, revision, navigate, key, catalogKey, rankings]);
+    }, [
+        editionId,
+        rankingId,
+        pageSize,
+        page,
+        revision,
+        navigate,
+        key,
+        catalogKey,
+        rankings,
+        queryString,
+    ]);
 
     const chooseEdition = (id: string) => {
         setError("");
@@ -167,7 +229,14 @@ export function useRankingBrowser(publicOnly = false) {
         rankingId,
         chooseRanking,
         edition: editions.find((e) => e.id === editionId),
-        ranking: rankings.find((r) => r.rankingId === rankingId),
+        ranking,
+        ownPointsCensored: showOwnResult && ownResult?.key === rankingUrl && ownResult?.censored,
+        filters,
+        applyFilters: (next: RankingFilters) => {
+            setError("");
+            setPage(0);
+            setFilters(next);
+        },
         rows: data.key === key ? data.rows : [],
         total: data.key === key ? data.total : 0,
         loading,

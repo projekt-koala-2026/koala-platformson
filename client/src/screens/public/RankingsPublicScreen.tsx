@@ -89,6 +89,15 @@ export default function RankingsPublicScreen() {
                             Kolumna awansu pokazuje kwalifikację oznaczoną przez organizatorów w tym
                             rankingu.
                         </p>
+                        {browser.ownPointsCensored && (
+                            <p
+                                role="status"
+                                className="app-status-warning my-4 rounded-xl border p-4"
+                            >
+                                Punkty Twojej drużyny są ukryte w tym rankingu. Skontaktuj się z
+                                organizatorami, jeśli potrzebujesz wyjaśnienia.
+                            </p>
+                        )}
                         <RankingResults
                             paginationRef={browser.paginationRef}
                             onNavigate={browser.requestScroll}

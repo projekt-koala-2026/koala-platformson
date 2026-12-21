@@ -147,7 +147,9 @@ export interface ApiRankingData {
     rankingId: string;
     teamName: string;
     hasQualifiedToNextEtap: boolean;
-    pointsAchived: number;
+    pointsAchived: number | null;
+    isPointsCensored?: boolean;
+    teamId?: string | null;
     pointsMax: number;
     createdAt: string;
     updatedAt: string;

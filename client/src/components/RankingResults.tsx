@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import { FaEdit, FaTrash } from "react-icons/fa";
+import { FaEdit, FaExclamationCircle, FaTrash } from "react-icons/fa";
 import type { ApiRankingData } from "../types/models";
 import Button from "./Button";
 import Pagination from "./Pagination";
@@ -79,7 +79,27 @@ export default function RankingResults({
                                         {row.schoolCity || "—"}
                                     </td>
                                     <td className="whitespace-nowrap px-4 py-3 text-right">
-                                        {row.pointsAchived} / {row.pointsMax}
+                                        {row.pointsAchived === null ||
+                                        (!onEdit && row.isPointsCensored) ? (
+                                            <span className="text-ink-muted">
+                                                {row.teamId && (
+                                                    <FaExclamationCircle
+                                                        className="mr-1 inline text-warning-text"
+                                                        aria-hidden="true"
+                                                    />
+                                                )}
+                                                Ukryte
+                                            </span>
+                                        ) : (
+                                            <>
+                                                {row.pointsAchived} / {row.pointsMax}
+                                                {row.isPointsCensored && (
+                                                    <span className="block text-xs text-ink-muted">
+                                                        Ukryte publicznie
+                                                    </span>
+                                                )}
+                                            </>
+                                        )}
                                     </td>
                                     <td className="px-4 py-3">
                                         {row.hasQualifiedToNextEtap ? (

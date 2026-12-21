@@ -15,6 +15,7 @@ namespace koala.src.Modules.Core.Dtos
         RankingDataSortBy SortBy = RankingDataSortBy.Points,
         bool SortDescending = false,
         string? SchoolName = null,
-        string? SchoolCity = null
+        string? SchoolCity = null,
+        bool OwnTeamOnly = false
     ) : PageQueryDto(PageNumber, PageSize);
 }
