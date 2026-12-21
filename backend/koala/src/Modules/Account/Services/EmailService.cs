@@ -1,4 +1,5 @@
 using MailKit.Net.Smtp;
+using MailKit.Security;
 using MimeKit;
 using Microsoft.Extensions.Configuration;
 using Hangfire;
@@ -32,6 +33,7 @@ namespace koala.src.Modules.Account.Services
         private readonly AccountDbContext _db;
         private readonly string _emailSender;
         private readonly string _smtpHost;
+        private readonly SecureSocketOptions _smtpSecurity;
         private readonly int _smtpPort;         
         private readonly string _smtpUser;          
         private readonly string _smtpPass; 
@@ -83,10 +85,17 @@ namespace koala.src.Modules.Account.Services
 
             _frontEndUrl = _configuration["Urls:Frontend"] ?? "http://localhost:5173";
             _emailSender = _configuration["EmailSettings:SenderEmail"] ?? "noreply-koala@project.local";
-            _smtpUser = _configuration["EmailSettings:SmtpUser"] ?? "localUser";
-            _smtpPass = _configuration["EmailSettings:SmtpPass"] ?? "localPass";
+            _smtpUser = _configuration["EmailSettings:SmtpUser"] ?? string.Empty;
+            _smtpPass = _configuration["EmailSettings:SmtpPass"] ?? string.Empty;
             _smtpHost = _configuration["EmailSettings:SmtpHost"] ?? "localhost";
             _smtpPort = int.Parse(_configuration["EmailSettings:SmtpPort"] ?? "1025");
+            _smtpSecurity = _configuration["EmailSettings:SmtpSecurity"]?.Trim().ToUpperInvariant() switch
+            {
+                null or "" or "SSLONCONNECT" => SecureSocketOptions.SslOnConnect,
+                "STARTTLS" => SecureSocketOptions.StartTls,
+                "NONE" => SecureSocketOptions.None,
+                _ => throw new InvalidOperationException("EmailSettings:SmtpSecurity must be SslOnConnect, StartTls or None.")
+            };
 
             _htmlHeader = @"
                 <!DOCTYPE html>
@@ -160,7 +169,7 @@ namespace koala.src.Modules.Account.Services
 
             using var client = CreateSmtpClient();
 
-            await client.ConnectAsync(_smtpHost, _smtpPort, MailKit.Security.SecureSocketOptions.SslOnConnect);
+            await client.ConnectAsync(_smtpHost, _smtpPort, _smtpSecurity);
 
             if (!string.IsNullOrEmpty(_smtpUser) && !string.IsNullOrEmpty(_smtpPass))
             {

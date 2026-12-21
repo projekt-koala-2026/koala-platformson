@@ -60,5 +60,20 @@ docker build -f koala_test_mailpit.Dockerfile -t koala_test_mailpit .
 
 ## Launch Test Email Server Container
 ```dockerfile
-docker run -d --name koala_test_mailpit_container --network koala_network -p 1025:1025 -p 8025:8025 koala_test_mailpit 
+docker run -d --name koala_test_mailpit_container --network koala_network -p 127.0.0.1:8025:8025 koala_test_mailpit
 ```
+
+For Mailpit on the Docker network, set these values in the backend `.env`.
+
+```dotenv
+EmailSettings__SmtpHost=koala_test_mailpit_container
+EmailSettings__SmtpPort=1025
+EmailSettings__SmtpSecurity=None
+EmailSettings__SenderEmail=koala-ui@example.test
+EmailSettings__SmtpUser=
+EmailSettings__SmtpPass=
+```
+
+Open the test inbox at `http://localhost:8025`. For external SMTP, use the provider's host, port,
+authorized sender and credentials. Use `SslOnConnect` for implicit TLS (the default, commonly port
+465), or `StartTls` when the provider requires an upgrade (commonly port 587).

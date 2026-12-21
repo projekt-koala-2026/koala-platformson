@@ -24,18 +24,20 @@ public partial class EmailDeliveryTests
     private const string Frontend = "https://koala.example.test";
 
     [Theory]
-    [InlineData(true, "user", "secret", true)]
-    [InlineData(false, "user", "secret", true)]
-    [InlineData(false, "", "secret", false)]
-    [InlineData(false, "user", "", false)]
-    [InlineData(true, "", "", false)]
-    public async Task SendEmail_UsesTlsAndSendsBothBodiesWithConfiguredPriority(bool highPriority,
-        string user, string password, bool expectAuthentication)
+    [InlineData(true, "user", "secret", true, null, SecureSocketOptions.SslOnConnect)]
+    [InlineData(false, "user", "secret", true, "SslOnConnect", SecureSocketOptions.SslOnConnect)]
+    [InlineData(false, "", "secret", false, null, SecureSocketOptions.SslOnConnect)]
+    [InlineData(false, "user", "", false, null, SecureSocketOptions.SslOnConnect)]
+    [InlineData(true, "", "", false, "None", SecureSocketOptions.None)]
+    [InlineData(false, "user", "secret", true, "StartTls", SecureSocketOptions.StartTls)]
+    [InlineData(false, "", "", false, "", SecureSocketOptions.SslOnConnect)]
+    public async Task SendEmail_UsesConfiguredSmtpSecurityAndSendsBothBodiesWithConfiguredPriority(bool highPriority,
+        string user, string password, bool expectAuthentication, string? smtpSecurity, SecureSocketOptions expectedSecurity)
     {
         await using var db = CreateDatabase();
         var client = new Mock<ISmtpClient>(MockBehavior.Strict);
         var sequence = new MockSequence();
-        client.InSequence(sequence).Setup(c => c.ConnectAsync(Host, Port, SecureSocketOptions.SslOnConnect, default)).Returns(Task.CompletedTask);
+        client.InSequence(sequence).Setup(c => c.ConnectAsync(Host, Port, expectedSecurity, default)).Returns(Task.CompletedTask);
         if (expectAuthentication)
             client.InSequence(sequence).Setup(c => c.AuthenticateAsync(user, password, default)).Returns(Task.CompletedTask);
         MimeMessage? sent = null;
@@ -44,7 +46,7 @@ public partial class EmailDeliveryTests
             .ReturnsAsync("accepted");
         client.InSequence(sequence).Setup(c => c.DisconnectAsync(true, default)).Returns(Task.CompletedTask);
         client.InSequence(sequence).Setup(c => c.Dispose());
-        var service = new TestEmailService(Configuration(user, password), db, client.Object);
+        var service = new TestEmailService(Configuration(user, password, smtpSecurity), db, client.Object);
 
         await service.SendEmailAsync(Recipient, "Wiadomość", "<strong>Treść HTML</strong>", "Treść tekstowa", highPriority);
 
@@ -59,6 +61,15 @@ public partial class EmailDeliveryTests
         Assert.Equal(highPriority ? MessagePriority.Urgent : MessagePriority.Normal, sent.Priority);
         Assert.Equal(highPriority ? XMessagePriority.Highest : XMessagePriority.Normal, sent.XPriority);
         client.Verify(c => c.Dispose(), Times.Once);
+    }
+
+    [Fact]
+    public void EmailService_RejectsAnUnrecognizedSmtpSecurityMode()
+    {
+        using var db = CreateDatabase();
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            new TestEmailService(Configuration("", "", "StartTlsWhenAvailable"), db, Mock.Of<ISmtpClient>()));
+        Assert.Contains("EmailSettings:SmtpSecurity", error.Message);
     }
 
     [Theory]
@@ -123,7 +134,7 @@ public partial class EmailDeliveryTests
     private static AccountDbContext CreateDatabase() =>
         new(new DbContextOptionsBuilder<AccountDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 
-    private static IConfiguration Configuration(string user, string password) =>
+    private static IConfiguration Configuration(string user, string password, string? smtpSecurity = null) =>
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["EmailSettings:SenderEmail"] = Sender,
@@ -131,6 +142,7 @@ public partial class EmailDeliveryTests
             ["EmailSettings:SmtpPort"] = Port.ToString(),
             ["EmailSettings:SmtpUser"] = user,
             ["EmailSettings:SmtpPass"] = password,
+            ["EmailSettings:SmtpSecurity"] = smtpSecurity,
             ["Urls:Frontend"] = Frontend
         }).Build();
 
