@@ -10,7 +10,6 @@ import { adaptEdition, adaptPost } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
 
-const POSTS_ENDPOINT = `${apiEndpoints.posts}?${firstPage}&ShowHidden=false`;
 const ACTIVE_EDITION_ENDPOINT = apiEndpoints.activeEdition;
 
 const HomeScreen = () => {
@@ -23,10 +22,24 @@ const HomeScreen = () => {
 
     useEffect(() => {
         let active = true;
-        void Promise.all([
-            apiListRequestResult<ApiPost>(POSTS_ENDPOINT, null, "GET", navigate),
-            apiRequestResult<ApiEdition>(ACTIVE_EDITION_ENDPOINT, null, "GET", navigate),
-        ]).then(([postsResult, editionResult]) => {
+        void (async () => {
+            const editionResult = await apiRequestResult<ApiEdition>(
+                ACTIVE_EDITION_ENDPOINT,
+                null,
+                "GET",
+                navigate
+            );
+            const postsResult = editionResult.data
+                ? await apiListRequestResult<ApiPost>(
+                      `${apiEndpoints.posts}?${firstPage}&ShowHidden=false&EditionId=${editionResult.data.id}`,
+                      null,
+                      "GET",
+                      navigate
+                  )
+                : {
+                      data: [] as ApiPost[],
+                      status: editionResult.status === 404 ? 200 : editionResult.status,
+                  };
             if (!active) return;
             const postData = postsResult.data ?? [];
             const editionData = editionResult.data;
@@ -38,7 +51,7 @@ const HomeScreen = () => {
                     (editionResult.status !== 200 && editionResult.status !== 404)
             );
             setLoading(false);
-        });
+        })();
         return () => {
             active = false;
         };

@@ -85,6 +85,15 @@ export default function TeamMemberModal({
             });
             onClose();
         } else {
+            if (result.status === 404 && result.error?.code === "KOALA_TEAM_NOT_FOUND") {
+                notify({
+                    tone: "error",
+                    message: "Ta drużyna nie jest już dostępna. Odświeżono listę drużyn.",
+                });
+                onReload();
+                onClose();
+                return;
+            }
             setConflict(result.status === 409);
             notify({
                 tone: "error",

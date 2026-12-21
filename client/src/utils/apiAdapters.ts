@@ -112,6 +112,8 @@ export const adaptSponsor = (sponsor: ApiSponsor): Sponsor => {
         id: sponsor.id,
         name: sponsor.name,
         websiteUrl: stringField(content.sponsor_web_url) || stringField(content.websiteUrl),
+        logoLightUrl: stringField(content.sponsor_logo_image_url_light_theme) || undefined,
+        logoDarkUrl: stringField(content.sponsor_logo_image_url_dark_theme) || undefined,
         logoUrl:
             stringField(content.sponsor_logo_image_url) ||
             stringField(content.logoUrl) ||

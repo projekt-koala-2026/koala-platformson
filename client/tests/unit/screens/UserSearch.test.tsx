@@ -92,32 +92,53 @@ it("filtruje przez API wszystkie sześć ról i zachowuje wyszukiwanie", async (
     expect(requests[requests.length - 1]).toEqual([]);
 });
 
-it("przy zmianie uprawnień organizacyjnych zachowuje rolę kapitana", async () => {
+it("zapisuje role z aktualną wersją konta po zmianie nazwiska w tym samym oknie", async () => {
     const person = {
         id: "mixed",
         email: "anna@koala.test",
-        roles: ["ORGANIZATION_EDITOR", "TEAM_CAPTAIN"],
+        nameFirst: "Anna",
+        nameLast: "Nowak",
+        roles: ["ORGANIZATION_EDITOR"],
         version: 5,
     };
     let payload: unknown;
     server.use(
         http.get(`${apiUrl}${apiEndpoints.users}`, () => HttpResponse.json({ data: [person] })),
+        http.put(`${apiUrl}${apiEndpoints.users}/mixed/name`, async ({ request }) => {
+            expect(await request.json()).toEqual({
+                nameFirst: "Anna",
+                nameLast: "Kowalska",
+                version: 5,
+            });
+            return HttpResponse.json({ data: { ...person, nameLast: "Kowalska", version: 6 } });
+        }),
         http.put(`${apiUrl}${apiEndpoints.users}/mixed/roles`, async ({ request }) => {
             payload = await request.json();
             return HttpResponse.json({
-                data: { ...person, roles: ["ORGANIZATION_REVIEWER", "TEAM_CAPTAIN"], version: 6 },
+                data: {
+                    ...person,
+                    nameLast: "Kowalska",
+                    roles: ["ORGANIZATION_REVIEWER"],
+                    version: 7,
+                },
             });
         })
     );
     const { user } = renderWithRouter(<UsersScreen />);
     await user.click(await screen.findByRole("button", { name: "Edytuj" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Nazwisko" }), {
+        target: { value: "Kowalska" },
+    });
+    await user.click(screen.getByRole("button", { name: "Zapisz imię i nazwisko" }));
+    await screen.findByRole("heading", { name: "Anna Kowalska" });
+    expect(screen.getByRole("dialog", { name: "Edytuj użytkownika" })).toBeVisible();
     await user.click(screen.getByRole("checkbox", { name: "edytor" }));
     await user.click(screen.getByRole("checkbox", { name: "recenzent" }));
     await user.click(screen.getByRole("button", { name: "Zapisz role" }));
     await waitFor(() =>
         expect(payload).toEqual({
-            userRoles: ["ORGANIZATION_REVIEWER", "TEAM_CAPTAIN"],
-            version: 5,
+            userRoles: ["ORGANIZATION_REVIEWER"],
+            version: 6,
         })
     );
 });
