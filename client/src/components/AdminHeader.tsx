@@ -151,6 +151,10 @@ const AdminHeader = ({ navigate }: AdminHeaderProps) => {
                         <ProfileButton
                             options={[
                                 {
+                                    label: "Publiczna strona",
+                                    onClick: () => navigate("/"),
+                                },
+                                {
                                     label: "Zmień hasło",
                                     onClick: () => setIsPasswordOpen(true),
                                 },

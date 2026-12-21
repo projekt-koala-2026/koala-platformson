@@ -379,8 +379,11 @@ const EditProblemsScreen = () => {
                                                                 <span className="block truncate group-hover:underline">
                                                                     {pdf.title || pdf.fileName}
                                                                 </span>
+                                                                <span className="mt-1 block text-sm font-bold text-ink-muted">
+                                                                    PDF
+                                                                </span>
                                                                 {pdf.description && (
-                                                                    <span className="mt-1 block truncate text-xs font-normal text-ink-muted">
+                                                                    <span className="mt-1 block overflow-x-auto whitespace-nowrap text-sm text-ink">
                                                                         {pdf.description}
                                                                     </span>
                                                                 )}

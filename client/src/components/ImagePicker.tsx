@@ -213,17 +213,26 @@ const ImagePicker = forwardRef<ImagePickerHandle, ImagePickerProps>(
                                     </span>
                                 );
                                 const title = (
-                                    <span className="block break-words p-2 text-xs font-medium text-ink [overflow-wrap:anywhere]">
+                                    <span className="block break-words pt-2 pl-2 pr-2 text-xs font-medium text-ink [overflow-wrap:anywhere]">
                                         {file.name}
-                                        <span className="mt-1 block text-ink-muted">
+                                        <span className="mt-1 block font-bold text-ink-muted">
                                             {file.type.slice(1).toUpperCase()}
                                         </span>
+                                    </span>
+                                );
+                                const description = (
+                                    <span>
+                                        {file.description && (
+                                            <span className="block text-xs font-medium text-ink mt-1 mb-1 pt-1 pb-2 pl-2 pr-2 break-words max-h-12 overflow-y-auto overflow-x-hidden">
+                                                {file.description}
+                                            </span>
+                                        )}
                                     </span>
                                 );
                                 return (
                                     <div
                                         key={file.id}
-                                        className="min-w-0 overflow-hidden rounded-xl border border-line bg-surface shadow-sm"
+                                        className="min-w-0 flex flex-col h-full overflow-y-hidden rounded-xl border border-line bg-surface shadow-sm"
                                     >
                                         {mode === "manage" ? (
                                             <>
@@ -232,10 +241,11 @@ const ImagePicker = forwardRef<ImagePickerHandle, ImagePickerProps>(
                                                     target="_blank"
                                                     rel="noopener noreferrer"
                                                     aria-label={`Otwórz plik ${file.name}`}
-                                                    className="block rounded-t-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-focus"
+                                                    className="block h-full rounded-t-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-focus"
                                                 >
                                                     {preview}
                                                     {title}
+                                                    {description}
                                                 </a>
                                                 <button
                                                     type="button"
