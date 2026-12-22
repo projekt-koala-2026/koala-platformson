@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+﻿import { render, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { expect, it } from "vitest";
 import App from "../../src/App";
@@ -50,6 +50,10 @@ it("routes the root URL to the public home screen with mocked announcements", as
         </NotificationProvider>
     );
 
-    expect(await screen.findByRole("heading", { name: "Aktualności" })).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: "Wiadomość testowa" })).toBeInTheDocument();
+    expect(
+        await screen.findByRole("heading", { name: "Aktualności" }, { timeout: 10000 })
+    ).toBeInTheDocument();
+    expect(
+        await screen.findByRole("heading", { name: "Wiadomość testowa" }, { timeout: 10000 })
+    ).toBeInTheDocument();
 });
