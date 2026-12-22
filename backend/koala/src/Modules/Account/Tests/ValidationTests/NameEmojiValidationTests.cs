@@ -14,7 +14,7 @@ public class NameEmojiValidationTests
         AssertError(new TeamCreateRequestDtoValidator(), new TeamCreateRequestDto(emoji, Guid.NewGuid()), "Name", KoalaValidationErrorCodes.TeamNameInvalidCharacter, "Name field can contain letters, numbers, spaces, and punctuation, but no emoji!");
         AssertError(new TeamUpdateNameRequestDtoValidator(), new TeamUpdateNameRequestDto(emoji, 1), "Name", KoalaValidationErrorCodes.TeamNameInvalidCharacter, "Name field can contain letters, numbers, spaces, and punctuation, but no emoji!");
         AssertError(new TeamQueryDtoValidator(), new TeamQueryDto(null, null, null, null, emoji), "Name", KoalaValidationErrorCodes.TeamNameInvalidCharacter, "Name field can contain letters, numbers, spaces, and punctuation, but no emoji!");
-        AssertError(new AdminTeamQueryDtoValidator(), new AdminTeamQueryDto(null, null, emoji), "Name", KoalaValidationErrorCodes.TeamNameInvalidCharacter, "Name field can contain letters, numbers, spaces, and punctuation, but no emoji!");
+        AssertError(new TeamQueryDtoValidator(), new TeamQueryDto(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), emoji), "Name", KoalaValidationErrorCodes.TeamNameInvalidCharacter, "Name field can contain letters, numbers, spaces, and punctuation, but no emoji!");
 
         AssertError(new UserChangeNamesDtoValidator(), new UserChangeNamesDto(emoji, "Nowak", 1), "NameFirst", KoalaValidationErrorCodes.NameFirstInvalidCharacter, "NameFirst field can only contain letters, spaces, hyphens, or apostrophes (no emoji)!");
         AssertError(new UserChangeNamesDtoValidator(), new UserChangeNamesDto("Jan", emoji, 1), "NameLast", KoalaValidationErrorCodes.NameLastInvalidCharacter, "NameLast field can only contain letters, spaces, hyphens, or apostrophes (no emoji)!");
@@ -35,7 +35,7 @@ public class NameEmojiValidationTests
         ValidationAssertions.IsValid(new TeamCreateRequestDtoValidator(), new TeamCreateRequestDto(value, Guid.NewGuid()));
         ValidationAssertions.IsValid(new TeamUpdateNameRequestDtoValidator(), new TeamUpdateNameRequestDto(value, 1));
         ValidationAssertions.IsValid(new TeamQueryDtoValidator(), new TeamQueryDto(null, null, null, null, value));
-        ValidationAssertions.IsValid(new AdminTeamQueryDtoValidator(), new AdminTeamQueryDto(null, null, value));
+        ValidationAssertions.IsValid(new TeamQueryDtoValidator(), new TeamQueryDto(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), value));
     }
 
     [Theory]

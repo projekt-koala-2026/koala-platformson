@@ -14,6 +14,51 @@ const edition = { id: "edition-current", name: "Mock 2026", state: "ACTIVE" };
 const bottomPagination = () =>
     within(screen.getByRole("navigation", { name: "Strony wyników — pod wynikami" }));
 
+it("pokazuje kapitanowi komunikat o ukrytych punktach także poza stroną jego drużyny", async () => {
+    localStorage.setItem("userRoles", JSON.stringify({ isCaptain: true }));
+    try {
+        const rankingId = "ranking";
+        const own = {
+            id: "own",
+            teamId: "team",
+            teamName: "Moja drużyna",
+            isPointsCensored: true,
+            pointsAchived: null,
+            pointsMax: 10,
+        };
+        const other = { id: "other", teamName: "Inna drużyna", pointsAchived: 8, pointsMax: 10 };
+        server.use(
+            http.get(`${apiUrl}${apiEndpoints.editions}`, () =>
+                HttpResponse.json({ data: [edition] })
+            ),
+            http.get(`${apiUrl}${apiEndpoints.editionRankings(edition.id)}`, () =>
+                HttpResponse.json({
+                    data: [
+                        {
+                            rankingId,
+                            editionId: edition.id,
+                            name: "Ranking",
+                            isPublic: true,
+                            tier: "TIER_1",
+                        },
+                    ],
+                })
+            ),
+            http.get(`${apiUrl}${apiEndpoints.ranking(edition.id, rankingId)}`, ({ request }) =>
+                HttpResponse.json({
+                    data: new URL(request.url).searchParams.has("OwnTeamOnly") ? [own] : [other],
+                })
+            )
+        );
+        renderWithRouter(<RankingsPublicScreen />);
+        expect(await screen.findByText(/Punkty Twojej drużyny są ukryte/)).toBeVisible();
+        expect(screen.getByText("Inna drużyna")).toBeVisible();
+        expect(screen.queryByText("Moja drużyna")).not.toBeInTheDocument();
+    } finally {
+        localStorage.removeItem("userRoles");
+    }
+});
+
 it("pages a large published ranking from the API while keeping its table horizontally scrollable", async () => {
     const pages: number[] = [];
     const sizes: number[] = [];

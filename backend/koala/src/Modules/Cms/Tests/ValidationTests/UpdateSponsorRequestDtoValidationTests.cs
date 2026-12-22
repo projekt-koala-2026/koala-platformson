@@ -6,12 +6,15 @@ namespace koala.src.Modules.Cms.Tests.ValidationTests;
 
 public class UpdateSponsorRequestDtoValidationTests
 {
-    private const string ValidContent = "{\"sponsor_web_url\":\"https://example.test\",\"sponsor_logo_image_url\":\"/logo.svg\",\"body_pl\":\"Opis\",\"version\":\"1\"}";
+    private const string ValidContent = "{\"sponsor_web_url\":\"https://example.test\",\"sponsor_logo_image_url_light_theme\":\"/logo.svg\",\"sponsor_logo_image_url_dark_theme\":\"/logo-dark.svg\",\"body_pl\":\"Opis\",\"version\":\"1\"}";
     private static UpdateSponsorRequestDtoValidator Validator => new();
     private static UpdateSponsorRequestDto Model(string name = "Sponsor", string? content = null, int version = 1) => new(name, content ?? ValidContent, true, version);
-    private static string RequiredPropertyMessage(string key) => key is "sponsor_web_url" or "sponsor_logo_image_url"
-        ? $"ContentJson filed must contain valid string or null for '{key}'!"
-        : $"ContentJson filed must contain valid '{key}' field!";
+    private static string RequiredPropertyMessage(string key) => key switch
+    {
+        "sponsor_web_url" => $"ContentJson filed must contain valid string or null for '{key}'!",
+        "sponsor_logo_image_url_light_theme" => $"ContentJson filed must contain valid string for '{key}' or null!",
+        _ => $"ContentJson filed must contain valid '{key}' field!"
+    };
 
     [Fact] public void AcceptsValidDto() => ValidationAssertions.IsValid(Validator, Model());
     [Theory]
@@ -47,18 +50,18 @@ public class UpdateSponsorRequestDtoValidationTests
     public void RejectsInvalidJson(string json) => ValidationAssertions.HasError(Validator, Model(content: json), KoalaValidationErrorCodes.ContentJsonInvalid, "ContentJson field must be a valid json!");
     [Theory]
     [InlineData("sponsor_web_url", "sponsor_web_url", KoalaValidationErrorCodes.ContentJsonSponsorWebUrlFieldInvalid)]
-    [InlineData("sponsor_logo_image_url", "sponsor_logo_image_url", KoalaValidationErrorCodes.ContentJsonSponsorLogoImageUrlFieldInvalid)]
+    [InlineData("sponsor_logo_image_url_light_theme", "sponsor_logo_image_url_light_theme", KoalaValidationErrorCodes.ContentJsonSponsorLogoImageUrlFieldInvalid)]
     [InlineData("body_pl", "body_pl", KoalaValidationErrorCodes.ContentJsonBodyPLFieldInvalid)]
     [InlineData("version", "version", KoalaValidationErrorCodes.ContentJsonVersionFieldInvalid)]
     public void RejectsMissingJsonProperty(string key, string label, string code)
     {
-        var fields = new Dictionary<string, string> { ["sponsor_web_url"] = "url", ["sponsor_logo_image_url"] = "logo", ["body_pl"] = "body", ["version"] = "1" };
+        var fields = new Dictionary<string, string> { ["sponsor_web_url"] = "url", ["sponsor_logo_image_url_light_theme"] = "logo", ["sponsor_logo_image_url_dark_theme"] = "logo-dark", ["body_pl"] = "body", ["version"] = "1" };
         fields.Remove(key);
         ValidationAssertions.HasError(Validator, Model(content: System.Text.Json.JsonSerializer.Serialize(fields)), code, RequiredPropertyMessage(label));
     }
     [Theory]
     [InlineData("sponsor_web_url", "1")] [InlineData("sponsor_web_url", "{}")] [InlineData("sponsor_web_url", "[]")]
-    [InlineData("sponsor_logo_image_url", "1")] [InlineData("sponsor_logo_image_url", "{}")] [InlineData("sponsor_logo_image_url", "[]")]
+    [InlineData("sponsor_logo_image_url_light_theme", "1")] [InlineData("sponsor_logo_image_url_light_theme", "{}")] [InlineData("sponsor_logo_image_url_light_theme", "[]")]
     [InlineData("body_pl", "null")] [InlineData("body_pl", "1")] [InlineData("body_pl", "{}")] [InlineData("body_pl", "[]")]
     [InlineData("version", "null")] [InlineData("version", "1")] [InlineData("version", "{}")] [InlineData("version", "[]")]
     public void RejectsInvalidJsonValueTypes(string key, string encoded)
@@ -66,12 +69,12 @@ public class UpdateSponsorRequestDtoValidationTests
         var fields = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(ValidContent)!;
         fields[key] = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(encoded);
         var json = System.Text.Json.JsonSerializer.Serialize(fields);
-        var code = key switch { "sponsor_web_url" => KoalaValidationErrorCodes.ContentJsonSponsorWebUrlFieldInvalid, "sponsor_logo_image_url" => KoalaValidationErrorCodes.ContentJsonSponsorLogoImageUrlFieldInvalid, "body_pl" => KoalaValidationErrorCodes.ContentJsonBodyPLFieldInvalid, _ => KoalaValidationErrorCodes.ContentJsonVersionFieldInvalid };
+        var code = key switch { "sponsor_web_url" => KoalaValidationErrorCodes.ContentJsonSponsorWebUrlFieldInvalid, "sponsor_logo_image_url_light_theme" => KoalaValidationErrorCodes.ContentJsonSponsorLogoImageUrlFieldInvalid, "body_pl" => KoalaValidationErrorCodes.ContentJsonBodyPLFieldInvalid, _ => KoalaValidationErrorCodes.ContentJsonVersionFieldInvalid };
         ValidationAssertions.HasError(Validator, Model(content: json), code, RequiredPropertyMessage(key));
     }
     [Theory]
     [InlineData("sponsor_web_url", null)] [InlineData("sponsor_web_url", "")] [InlineData("sponsor_web_url", " ")]
-    [InlineData("sponsor_logo_image_url", null)] [InlineData("sponsor_logo_image_url", "")] [InlineData("sponsor_logo_image_url", " ")]
+    [InlineData("sponsor_logo_image_url_light_theme", null)] [InlineData("sponsor_logo_image_url_light_theme", "")] [InlineData("sponsor_logo_image_url_light_theme", " ")]
     public void AcceptsOptionalUrls(string key, string? value)
     {
         var fields = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(ValidContent)!;
@@ -82,8 +85,8 @@ public class UpdateSponsorRequestDtoValidationTests
     [InlineData("body_pl", "")] [InlineData("body_pl", " ")] [InlineData("version", "")] [InlineData("version", " ")]
     public void RejectsBlankJsonString(string key, string value)
     {
-        var fields = new Dictionary<string, string> { ["sponsor_web_url"] = "url", ["sponsor_logo_image_url"] = "logo", ["body_pl"] = "body", ["version"] = "1", [key] = value };
-        var code = key switch { "sponsor_web_url" => KoalaValidationErrorCodes.ContentJsonSponsorWebUrlFieldInvalid, "sponsor_logo_image_url" => KoalaValidationErrorCodes.ContentJsonSponsorLogoImageUrlFieldInvalid, "body_pl" => KoalaValidationErrorCodes.ContentJsonBodyPLFieldInvalid, _ => KoalaValidationErrorCodes.ContentJsonVersionFieldInvalid };
+        var fields = new Dictionary<string, string> { ["sponsor_web_url"] = "url", ["sponsor_logo_image_url_light_theme"] = "logo", ["sponsor_logo_image_url_dark_theme"] = "logo-dark", ["body_pl"] = "body", ["version"] = "1", [key] = value };
+        var code = key switch { "sponsor_web_url" => KoalaValidationErrorCodes.ContentJsonSponsorWebUrlFieldInvalid, "sponsor_logo_image_url_light_theme" => KoalaValidationErrorCodes.ContentJsonSponsorLogoImageUrlFieldInvalid, "body_pl" => KoalaValidationErrorCodes.ContentJsonBodyPLFieldInvalid, _ => KoalaValidationErrorCodes.ContentJsonVersionFieldInvalid };
         ValidationAssertions.HasError(Validator, Model(content: System.Text.Json.JsonSerializer.Serialize(fields)), code, $"ContentJson filed must contain valid '{key}' field!");
     }
     [Fact]

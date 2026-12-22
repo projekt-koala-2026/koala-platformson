@@ -1,3 +1,4 @@
+using System.Data;
 using System.Security.Claims;
 using koala.src.Modules.Core.Data;
 using koala.src.Modules.Core.Dtos;
@@ -260,6 +261,7 @@ namespace koala.src.Modules.Core.Services
                 throw new KoalaException(KoalaErrorCodes.Forbidden, "User does not have permission to perform this operation on resource");
             }
 
+            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
             var edition = await _db.Editions
                 .Include(e => e.Etap1Series)
                 .ThenInclude(se => se.TaskItems)
@@ -275,15 +277,25 @@ namespace koala.src.Modules.Core.Services
             edition.State = LifecycleStates.STATE_CLOSED;
             edition.UpdatedAt = timeNow;
 
-            if (edition != null)
+            var rankingIds = edition.Etap1Series.SelectMany(series => new[] { series.Tier1RankingId, series.Tier2RankingId })
+                .Append(edition.Tier1RankingTotalId)
+                .Append(edition.Tier2RankingTotalId)
+                .ToArray();
+            var linkedRows = await _db.RankingDatas
+                .Where(row => rankingIds.Contains(row.RankingId) && row.SourceTeamId != null)
+                .ToListAsync();
+            foreach (var row in linkedRows)
             {
-                foreach(var e1s in edition.Etap1Series)
-                {
-                    _db.TaskItems.RemoveRange(e1s.TaskItems);
-                }
+                row.SourceTeamId = null;
+            }
+
+            foreach (var series in edition.Etap1Series)
+            {
+                _db.TaskItems.RemoveRange(series.TaskItems);
             }
 
             await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
             await _accountModule.Internal_DeleteUserAndTeamDataAfterEditionCloses(id);
 
             return new EditionDto(

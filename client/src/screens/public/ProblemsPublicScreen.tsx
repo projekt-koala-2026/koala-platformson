@@ -68,9 +68,6 @@ const ProblemsPublicScreen = () => {
                         <h1 className="mt-2 text-3xl font-bold text-ink-heading">
                             Poprzednie zadania
                         </h1>
-                        <p className="mt-3 max-w-2xl text-ink-secondary">
-                            Wybierz edycję i pobierz oficjalne zestawy zadań oraz dokumentację.
-                        </p>
                         <RecordDates
                             updatedAt={problemsUpdatedAt}
                             className="mt-4"
@@ -135,24 +132,29 @@ const ProblemsPublicScreen = () => {
                                         key={stage}
                                         aria-labelledby={`stage-${selectedEditionId}-${stageIndex}`}
                                     >
-                                        <div className="space-y-3">
+                                        <div className="space-y-8">
                                             {files.map((file) => (
                                                 <a
                                                     key={file.id}
                                                     href={resolveApiAssetUrl(file.url)}
                                                     target="_blank"
                                                     rel="noopener noreferrer"
-                                                    className="flex items-center justify-between gap-4 rounded-xl border border-line bg-surface p-4 shadow-sm transition hover:border-brand-focus hover:shadow-md focus:outline-none focus:ring-2 focus:ring-brand-focus sm:p-5"
+                                                    className="flex items-center gap-4 rounded-xl border border-line bg-surface p-4 shadow-sm transition hover:border-brand-focus hover:shadow-md focus:outline-none focus:ring-2 focus:ring-brand-focus sm:p-5"
                                                 >
-                                                    <span className="flex min-w-0 items-center gap-4">
+                                                    <span className="flex min-w-0 flex-1 items-center gap-4">
                                                         <FaFilePdf className="shrink-0 text-3xl text-danger-icon" />
-                                                        <span className="min-w-0">
+                                                        <span className="min-w-0 flex-1">
                                                             <span className="block truncate font-semibold text-ink-strong">
                                                                 {file.title}
                                                             </span>
-                                                            <span className="mt-1 block text-sm text-ink-muted">
-                                                                {file.description || "Dokument PDF"}
+                                                            <span className="mt-1 block text-sm font-bold text-ink-muted">
+                                                                PDF
                                                             </span>
+                                                            {file.description && (
+                                                                <span className="mt-1 block overflow-x-auto whitespace-nowrap text-sm text-ink">
+                                                                    {file.description}
+                                                                </span>
+                                                            )}
                                                         </span>
                                                     </span>
                                                     <span className="hidden shrink-0 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-ink-inverse sm:block">

@@ -136,7 +136,7 @@ namespace koala.src.Modules.Core.Controllers
         public async Task<IActionResult> UpsertTaskPartSubmissionTeam([FromRoute] Guid task_part_id, [FromRoute] Guid team_id, [FromRoute] Guid Etap1Series_id, [FromBody] UpsertTaskSubmissionDto submitTaskSubmissionDto)
         {
             var response = await _taskService.UpdateTaskSubmissionTeamAsync(User, Etap1Series_id, task_part_id, team_id, submitTaskSubmissionDto);
-            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<TaskSubmissionDto>(true, DateTime.UtcNow, null, null, response));
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<TeamTaskSubmissionDto>(true, DateTime.UtcNow, null, null, response));
         }
 
         [Authorize]
@@ -144,7 +144,15 @@ namespace koala.src.Modules.Core.Controllers
         public async Task<IActionResult> GetTaskSubmissionTeam([FromRoute] Guid task_part_id, [FromRoute] Guid team_id, [FromRoute] Guid Etap1Series_id)
         {
             var response = await _taskService.GetTaskSubmissionTeamAsync(User, Etap1Series_id, task_part_id, team_id);
-            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<TaskSubmissionDto>(true, DateTime.UtcNow, null, null, response));
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<TeamTaskSubmissionDto>(true, DateTime.UtcNow, null, null, response));
+        }
+
+        [Authorize]
+        [HttpGet("team/{team_id}/Etap1Series/{Etap1Series_id}/submissions")]
+        public async Task<IActionResult> GetTaskSubmissionsTeam([FromRoute] Guid team_id, [FromRoute] Guid Etap1Series_id, [FromQuery] PageQueryDto pageQueryDto)
+        {
+            var (rows, pagination) = await _taskService.GetTaskSubmissionsTeamAsync(User, Etap1Series_id, team_id, pageQueryDto);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<List<TeamTaskSubmissionDto>>(true, DateTime.UtcNow, null, pagination, rows));
         }
 
         [Authorize]
@@ -209,6 +217,40 @@ namespace koala.src.Modules.Core.Controllers
         {
             (var responseData, var responsePagination) = await _taskService.GetTasksWithConflictsAsync(User, ClaimsHelper.GetUserGuid(User), pageQueryDto);
             return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<List<TaskSubmissionDto>>(true, DateTime.UtcNow, null, responsePagination, responseData));
+        }
+
+        [Authorize]
+        [HttpGet("review-conflicts")]
+        public async Task<IActionResult> GetAdminReviewConflicts([FromQuery] PageQueryDto pageQueryDto, [FromQuery] Guid? etap1SeriesId)
+        {
+            var (rows, pagination) = await _taskService.GetAdminReviewConflictsAsync(User, pageQueryDto, etap1SeriesId);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<List<AdminTaskReviewDto>>(true, DateTime.UtcNow, null, pagination, rows));
+        }
+
+        [Authorize]
+        [HttpPut("review-conflicts/submission/{task_part_id}/team/{team_id}/Etap1Series/{Etap1Series_id}")]
+        public async Task<IActionResult> ResolveReviewConflict([FromRoute] Guid task_part_id, [FromRoute] Guid team_id, [FromRoute] Guid Etap1Series_id, [FromBody] ResolveReviewConflictDto request)
+        {
+            var response = await _taskService.ResolveReviewConflictAsync(User, Etap1Series_id, task_part_id, team_id, request);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<AdminTaskReviewDto>(true, DateTime.UtcNow, null, null, response));
+        }
+
+        [Authorize]
+        [HttpGet("admin/etap1series/{series_id}/team/{team_id}/submissions")]
+        public async Task<IActionResult> GetAdminTeamSubmissions([FromRoute] Guid series_id, [FromRoute] Guid team_id,
+            [FromQuery] PageQueryDto pageQueryDto, [FromQuery] Guid? taskItemId)
+        {
+            var (rows, pagination) = await _taskService.GetAdminTeamSubmissionsAsync(User, series_id, team_id, pageQueryDto, taskItemId);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<List<AdminTaskReviewDto>>(true, DateTime.UtcNow, null, pagination, rows));
+        }
+
+        [Authorize]
+        [HttpPut("admin/etap1series/{series_id}/team/{team_id}/submissions/{task_part_id}/review")]
+        public async Task<IActionResult> UpdateAdminSubmissionReview([FromRoute] Guid series_id, [FromRoute] Guid team_id,
+            [FromRoute] Guid task_part_id, [FromBody] UpdateSubmissionReviewDto request)
+        {
+            var response = await _taskService.UpdateAdminSubmissionReviewAsync(User, series_id, team_id, task_part_id, request);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<AdminTaskReviewDto>(true, DateTime.UtcNow, null, null, response));
         }
 
         [Authorize]

@@ -3,6 +3,9 @@ using koala.src.Modules.Core.Dtos;
 using koala.src.Modules.Core.Entities;
 using koala.src.Modules.Core.Services;
 using koala.src.Shared;
+using koala.src.Shared.Account;
+using Moq;
+using System.Security.Claims;
 using Xunit;
 
 namespace koala.src.Modules.Core.Tests.UnitTests;
@@ -80,16 +83,42 @@ public class TaskItemServiceTests
         var (empty, _) = await Service(db).GetTaskItemsAsync(CoreTestDatabase.Admin(), series.Id, new PageQueryDto { PageNumber = 8, PageSize = 2 }); Assert.Empty(empty);
     }
 
-    [Fact]
-    public async Task ActiveTaskItems_OnlyOpenActiveSeriesAndNeverExposeAnswerKeys()
+    [Theory]
+    [InlineData(CompetitionTiers.TIER_1)]
+    [InlineData(CompetitionTiers.TIER_2)]
+    public async Task ActiveTaskItems_FilterCaptainsByEditionAndSchoolFlagBeforePagination(string tier)
     {
-        await using var db = CoreTestDatabase.Create(); var (series, _, part) = await SeedAsync(db);
+        await using var db = CoreTestDatabase.CreateRelational();
+        var (series, shared, part) = await SeedAsync(db);
+        series.Edition.State = LifecycleStates.STATE_ACTIVE;
+        var primary = CoreTestDatabase.Task(series, true, false, "Primary only");
+        var secondary = CoreTestDatabase.Task(series, false, true, "Secondary only");
+        var unassigned = CoreTestDatabase.Task(series, false, false, "No school flag");
+        var foreignEdition = CoreTestDatabase.Edition(state: LifecycleStates.STATE_ACTIVE, name: "Foreign edition");
+        db.TaskItems.AddRange(primary, secondary, unassigned, CoreTestDatabase.Task(CoreTestDatabase.Series(foreignEdition)));
         db.TaskAnswers.Add(new() { Id = Guid.NewGuid(), TaskPartId = part.Id, Answer = "secret" });
         foreach (var state in new[] { LifecycleStates.STATE_INACTIVE, LifecycleStates.STATE_CLOSED })
             db.TaskItems.Add(CoreTestDatabase.Task(CoreTestDatabase.Series(series.Edition, state, name: state)));
-        db.TaskItems.Add(CoreTestDatabase.Task(CoreTestDatabase.Series(series.Edition, expired: true, name: "Expired"))); await db.SaveChangesAsync();
-        var (rows, pagination) = await Service(db).GetActiveTaskItemsAsync(CoreTestDatabase.Principal(RoleNames.NAME_TEAM_CAPTAIN), new());
-        Assert.Equal(series.Id, Assert.Single(rows).Etap1SeriesId); Assert.Null(Assert.Single(rows[0].TaskPartDtos!).TaskAnswerDtos); Assert.Equal(1, pagination.TotalNumber);
+        db.TaskItems.Add(CoreTestDatabase.Task(CoreTestDatabase.Series(series.Edition, expired: true, name: "Expired")));
+        await db.SaveChangesAsync();
+
+        var captainId = Guid.NewGuid();
+        var captain = CoreTestDatabase.Principal(RoleNames.NAME_TEAM_CAPTAIN);
+        ((ClaimsIdentity)captain.Identity!).AddClaim(new(ClaimTypes.NameIdentifier, captainId.ToString()));
+        var account = new Mock<IAccountModule>(MockBehavior.Strict);
+        account.Setup(a => a.Internal_GetTeamForCaptainAsync(captainId))
+            .ReturnsAsync(new _TeamResponseDto(Guid.NewGuid(), series.EditionId, captainId, null, tier, "Team"));
+        var service = new TaskService(db, account.Object);
+
+        var (first, page1) = await service.GetActiveTaskItemsAsync(captain, new(0, 1));
+        var (second, page2) = await service.GetActiveTaskItemsAsync(captain, new(1, 1));
+        var rows = first.Concat(second).ToArray();
+        var eligible = tier == CompetitionTiers.TIER_1 ? primary : secondary;
+
+        Assert.Equal(new[] { shared.Id, eligible.Id }.Order(), rows.Select(row => row.Id).Order());
+        Assert.Equal(new ApiPagination(0, 1, 2), page1);
+        Assert.Equal(new ApiPagination(1, 1, 2), page2);
+        Assert.Null(Assert.Single(Assert.Single(rows, row => row.Id == shared.Id).TaskPartDtos!).TaskAnswerDtos);
     }
 
     [Fact]

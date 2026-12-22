@@ -17,14 +17,9 @@ export default function RankingsPublicScreen() {
                 <header className="mb-8 flex items-start justify-between gap-4 sm:gap-8">
                     <div>
                         <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
-                            Wyniki konkursu
-                        </p>
-                        <h1 className="mt-2 text-3xl font-bold text-ink-heading">
-                            Rankingi drużyn
-                        </h1>
-                        <p className="mt-3 text-ink-secondary">
                             Sprawdź wyniki poszczególnych serii i sumę I etapu konkursu.
                         </p>
+                        <h1 className="mt-2 text-3xl font-bold text-ink-heading">Wyniki I etapu</h1>
                     </div>
                     <KoalaIllustration
                         src={`${import.meta.env.BASE_URL}images/koala/koala_mis2d.png`}
@@ -94,6 +89,15 @@ export default function RankingsPublicScreen() {
                             Kolumna awansu pokazuje kwalifikację oznaczoną przez organizatorów w tym
                             rankingu.
                         </p>
+                        {browser.ownPointsCensored && (
+                            <p
+                                role="status"
+                                className="app-status-warning my-4 rounded-xl border p-4"
+                            >
+                                Punkty Twojej drużyny są ukryte w tym rankingu. Skontaktuj się z
+                                organizatorami, jeśli potrzebujesz wyjaśnienia.
+                            </p>
+                        )}
                         <RankingResults
                             paginationRef={browser.paginationRef}
                             onNavigate={browser.requestScroll}

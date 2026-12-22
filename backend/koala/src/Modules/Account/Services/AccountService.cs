@@ -109,18 +109,25 @@ namespace koala.src.Modules.Account.Services
         }
         public async Task<_TeamResponseDto?> Internal_GetTeamInfo(Guid team_id)
         {
-            return await _db.Teams.AsNoTracking()
-                .Where(team => team.Id == team_id)
-                .Select(team => new _TeamResponseDto(team.Id, team.EditionId, team.CaptainId, team.GuardianId, team.Tier, team.Name))
+            return await ProjectTeamInfo(_db.Teams.AsNoTracking().Where(team => team.Id == team_id))
                 .FirstOrDefaultAsync();
+        }
+
+        public async Task<_TeamResponseDto?> Internal_GetTeamForCaptainAsync(Guid captainId)
+        {
+            return await ProjectTeamInfo(_db.Teams.AsNoTracking().Where(team => team.CaptainId == captainId))
+                .SingleOrDefaultAsync();
         }
 
         public async Task<List<_TeamResponseDto>> Internal_GetTeamsForEditionAsync(Guid editionId)
         {
-            return await _db.Teams.AsNoTracking().Where(team => team.EditionId == editionId)
-                .Select(team => new _TeamResponseDto(team.Id, team.EditionId, team.CaptainId, team.GuardianId, team.Tier, team.Name))
+            return await ProjectTeamInfo(_db.Teams.AsNoTracking().Where(team => team.EditionId == editionId))
                 .ToListAsync();
         }
+
+        private static IQueryable<_TeamResponseDto> ProjectTeamInfo(IQueryable<Team> teams) => teams
+            .Select(team => new _TeamResponseDto(team.Id, team.EditionId, team.CaptainId, team.GuardianId,
+                team.Tier, team.Name, team.SchoolId, team.TeamMembers.Count));
 
         public async Task<List<Guid>> Internal_GetReviewerIdsAsync(List<Guid> userIds)
         {

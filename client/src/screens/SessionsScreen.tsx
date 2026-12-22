@@ -320,7 +320,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
                     )
                 )}
             </main>
-            {area === "team" && <PublicFooter />}
+            {area === "team" && <PublicFooter showSponsors={false} />}
             <Modal
                 isOpen={action !== null}
                 onClose={() => {

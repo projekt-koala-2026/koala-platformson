@@ -1,3 +1,4 @@
+using System.Data;
 using System.Security.Claims;
 using koala.src.Modules.Account.Services;
 using koala.src.Modules.Core.Data;
@@ -48,6 +49,8 @@ namespace koala.src.Modules.Core.Services
             {
                 throw new KoalaException(KoalaErrorCodes.Conflict, "Rankings can only be generated for a closed Etap1Series");
             }
+
+            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
             if (await _db.TaskSubmissions.Include(ts=> ts.TaskPart).ThenInclude(tp => tp.TaskItem).AnyAsync(ts => ts.TaskPart.TaskItem.Etap1SeriesId == Etap1Series_id &&
                 (ts.Reviewer1Id == null || ts.Reviewer2Id == null || ts.Reviewer1Id == ts.Reviewer2Id ||
                 ts.Review1Score == null || ts.Review2Score == null || ts.Review1Score != ts.Review2Score)))
@@ -61,7 +64,7 @@ namespace koala.src.Modules.Core.Services
                     (t.IsPrimarySchoolTask == true || t.IsSecondarySchoolTask == true))
                 .ToListAsync();
             var tier1Tasks = eligibleTasks.Where(t => t.IsPrimarySchoolTask == true).ToList();
-            var tier2Tasks = eligibleTasks.Where(t => t.IsPrimarySchoolTask == true || t.IsSecondarySchoolTask == true).ToList();
+            var tier2Tasks = eligibleTasks.Where(t => t.IsSecondarySchoolTask == true).ToList();
 
             if (tier1Tasks.Count == 0 || tier2Tasks.Count == 0)
             {
@@ -79,6 +82,16 @@ namespace koala.src.Modules.Core.Services
             if (teams.Count == 0)
             {
                 throw new KoalaException(KoalaErrorCodes.Conflict, "No teams are registered for this edition");
+            }
+
+            var schoolIds = teams.Select(team => team.SchoolId).Distinct().ToArray();
+            var schools = await _db.Schools.AsNoTracking()
+                .Where(school => schoolIds.Contains(school.Id))
+                .ToDictionaryAsync(school => school.Id);
+
+            if (!await _db.Editions.AnyAsync(e => e.Id == edition_id && e.State != LifecycleStates.STATE_CLOSED))
+            {
+                throw new KoalaException(KoalaErrorCodes.Conflict, "The edition is closed");
             }
 
             var tier1RankingData = await _db.RankingDatas.Where(rd => rd.RankingId == Etap1Series.Tier1RankingId).ToListAsync();
@@ -100,46 +113,34 @@ namespace koala.src.Modules.Core.Services
 
             foreach (var teamInfo in teams)
             {
-
                 if (teamInfo.Tier != CompetitionTiers.TIER_1 && teamInfo.Tier != CompetitionTiers.TIER_2)
                 {
                     throw new KoalaException(KoalaErrorCodes.Conflict, "A team has an invalid tier");
                 }
-                if (teamInfo.Tier == CompetitionTiers.TIER_1)
+
+                var school = teamInfo.SchoolId is Guid schoolId ? schools.GetValueOrDefault(schoolId) : null;
+                bool isTier1 = teamInfo.Tier == CompetitionTiers.TIER_1;
+                var tasks = isTier1 ? tier1Tasks : tier2Tasks;
+                var rankingRows = isTier1 ? RankingDataTier1 : RankingDataTier2;
+                rankingRows.Add(new RankingData
                 {
-                    var rankingData = new RankingData
-                    {
-                        Id = Guid.CreateVersion7(),
-                        RankingId = Etap1Series.Tier1Ranking.RankingId,
-                        TeamName = teamInfo.Name,
-                        HasQualifiedToNextEtap = false,
-                        PointsAchived = ScoreTasks(teamInfo.TeamId, tier1Tasks, submissionsByTeamAndPart),
-                        PointsMax = tier1Tasks.Count,
-                        CreatedAt = timeNow,
-                        UpdatedAt = timeNow,
-                        Version = 1
-                    };
-                    RankingDataTier1.Add(rankingData);
-                }
-                if (teamInfo.Tier == CompetitionTiers.TIER_2)
-                {
-                    var rankingData = new RankingData
-                    {
-                        Id = Guid.CreateVersion7(),
-                        RankingId = Etap1Series.Tier2Ranking.RankingId,
-                        TeamName = teamInfo.Name,
-                        HasQualifiedToNextEtap = false,
-                        PointsAchived = ScoreTasks(teamInfo.TeamId, tier2Tasks, submissionsByTeamAndPart),
-                        PointsMax = tier2Tasks.Count,
-                        CreatedAt = timeNow,
-                        UpdatedAt = timeNow,
-                        Version = 1
-                    };
-                    RankingDataTier2.Add(rankingData);
-                }
+                    Id = Guid.CreateVersion7(),
+                    RankingId = isTier1 ? Etap1Series.Tier1RankingId : Etap1Series.Tier2RankingId,
+                    SourceTeamId = teamInfo.TeamId,
+                    TeamName = teamInfo.Name,
+                    SchoolName = school?.NameFull,
+                    SchoolCity = school?.City,
+                    HasQualifiedToNextEtap = false,
+                    PointsAchived = ScoreTasks(teamInfo.TeamId, tasks, submissionsByTeamAndPart),
+                    IsPointsCensored = RequiresAutomaticPointsCensorship(teamInfo),
+                    PointsMax = tasks.Count,
+                    CreatedAt = timeNow,
+                    UpdatedAt = timeNow,
+                    Version = 1
+                });
             }
 
-            await using var transaction = await _db.Database.BeginTransactionAsync();
+            PreserveCensorship(tier1RankingData.Concat(tier2RankingData), RankingDataTier1.Concat(RankingDataTier2));
             _db.RankingDatas.RemoveRange(tier1RankingData);
             _db.RankingDatas.RemoveRange(tier2RankingData);
             await _db.RankingDatas.AddRangeAsync(RankingDataTier1);
@@ -154,6 +155,9 @@ namespace koala.src.Modules.Core.Services
             return tasks.Count(task => task.TaskParts.All(part =>
                 submissions[(teamId, part.Id)].Any(s => s.Review1Score == true && s.Review2Score == true)));
         }
+
+        private static bool RequiresAutomaticPointsCensorship(_TeamResponseDto team) =>
+            team.MemberCount <= 2 || team.GuardianId == null;
 
         public async Task GenereteEditionTotalRanking(ClaimsPrincipal claimsPrincipal, Guid edition_id)
         {
@@ -197,84 +201,81 @@ namespace koala.src.Modules.Core.Services
                 throw new KoalaException(KoalaErrorCodes.Conflict, "Close all first-stage series before generating the total ranking");
             }
 
+            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            bool keepSourceTeamIds = await _db.Editions.AnyAsync(e => e.Id == edition_id && e.State != LifecycleStates.STATE_CLOSED);
+            var teams = keepSourceTeamIds ? await _accountModule.Internal_GetTeamsForEditionAsync(edition_id) : [];
+            var teamsRequiringCensorship = teams.Where(RequiresAutomaticPointsCensorship).Select(team => team.TeamId).ToHashSet();
             DateTime timeNow = DateTime.UtcNow;
+            var tier1SeriesRankingIds = edition.Etap1Series.Select(series => series.Tier1RankingId).ToHashSet();
+            var tier2SeriesRankingIds = edition.Etap1Series.Select(series => series.Tier2RankingId).ToHashSet();
+            var seriesRankingIds = tier1SeriesRankingIds.Concat(tier2SeriesRankingIds).ToArray();
+            var seriesRows = await _db.RankingDatas.AsNoTracking()
+                .Where(row => seriesRankingIds.Contains(row.RankingId))
+                .ToListAsync();
 
-
-            var tier1TotalRankingData = await _db.RankingDatas.Where(rd => rd.RankingId == edition.Tier1RankingTotalId).ToListAsync();
-            var tier2TotalRankingData = await _db.RankingDatas.Where(rd => rd.RankingId == edition.Tier2RankingTotalId).ToListAsync();
-            var previousTier1TotalRankingData = tier1TotalRankingData;
-            var previousTier2TotalRankingData = tier2TotalRankingData;
-            tier1TotalRankingData = new List<RankingData>();
-            tier2TotalRankingData = new List<RankingData>();         
-
-            foreach(var series in edition.Etap1Series)
-            {
-                var seriesTier1RankingData = await _db.RankingDatas.Where(rd => rd.RankingId == series.Tier1RankingId).ToListAsync();
-                var seriesTier2RankingData = await _db.RankingDatas.Where(rd => rd.RankingId == series.Tier2RankingId).ToListAsync();
-
-                foreach(var rd in seriesTier1RankingData)
-                {
-                    var existing = tier1TotalRankingData.FirstOrDefault(trd => trd.TeamName == rd.TeamName);
-
-                    if (existing != null)
-                    {
-                        existing.PointsAchived = existing.PointsAchived + rd.PointsAchived;
-                        existing.PointsMax = existing.PointsMax + rd.PointsMax;
-                    }
-                    else
-                    {
-                        var rankingData = new RankingData
-                        {
-                            Id = Guid.CreateVersion7(),
-                            RankingId = edition.Tier1RankingTotalId,
-                            TeamName = rd.TeamName,
-                            HasQualifiedToNextEtap = false,
-                            PointsAchived = rd.PointsAchived,
-                            PointsMax = rd.PointsMax,
-                            CreatedAt = timeNow,
-                            UpdatedAt = timeNow,
-                            Version = 1
-                        };
-                        tier1TotalRankingData.Add(rankingData);
-                    }
-                }
-
-                foreach(var rd in seriesTier2RankingData)
-                {
-                    var existing = tier2TotalRankingData.FirstOrDefault(trd => trd.TeamName == rd.TeamName);
-
-                    if (existing != null)
-                    {
-                        existing.PointsAchived = existing.PointsAchived + rd.PointsAchived;
-                        existing.PointsMax = existing.PointsMax + rd.PointsMax;
-                    }
-                    else
-                    {
-                        var rankingData = new RankingData
-                        {
-                            Id = Guid.CreateVersion7(),
-                            RankingId = edition.Tier2RankingTotalId,
-                            TeamName = rd.TeamName,
-                            HasQualifiedToNextEtap = false,
-                            PointsAchived = rd.PointsAchived,
-                            PointsMax = rd.PointsMax,
-                            CreatedAt = timeNow,
-                            UpdatedAt = timeNow,
-                            Version = 1
-                        };
-                        tier2TotalRankingData.Add(rankingData);
-                    }
-                }
-            }
-
-            await using var transaction = await _db.Database.BeginTransactionAsync();
-            _db.RankingDatas.RemoveRange(previousTier1TotalRankingData);
-            _db.RankingDatas.RemoveRange(previousTier2TotalRankingData);
-            await _db.RankingDatas.AddRangeAsync(tier1TotalRankingData);
-            await _db.RankingDatas.AddRangeAsync(tier2TotalRankingData);
+            var previousTotalRows = await _db.RankingDatas
+                .Where(row => row.RankingId == edition.Tier1RankingTotalId || row.RankingId == edition.Tier2RankingTotalId)
+                .ToListAsync();
+            var totalRows = CreateTotalRows(edition.Tier1RankingTotalId,
+                seriesRows.Where(row => tier1SeriesRankingIds.Contains(row.RankingId)).ToList(), timeNow, keepSourceTeamIds, teamsRequiringCensorship)
+                .Concat(CreateTotalRows(edition.Tier2RankingTotalId,
+                    seriesRows.Where(row => tier2SeriesRankingIds.Contains(row.RankingId)).ToList(), timeNow, keepSourceTeamIds, teamsRequiringCensorship))
+                .ToList();
+            PreserveCensorship(previousTotalRows, totalRows);
+            _db.RankingDatas.RemoveRange(previousTotalRows);
+            await _db.RankingDatas.AddRangeAsync(totalRows);
 
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
+        }
+
+        private static void PreserveCensorship(IEnumerable<RankingData> previousRows, IEnumerable<RankingData> newRows)
+        {
+            static (Guid RankingId, Guid? TeamId, string? LegacyName) Identity(RankingData row) =>
+                (row.RankingId, row.SourceTeamId, row.SourceTeamId.HasValue ? null : row.TeamName);
+
+            var censoredRows = previousRows.Where(row => row.IsPointsCensored).Select(Identity).ToHashSet();
+            foreach (var row in newRows)
+                row.IsPointsCensored |= censoredRows.Contains(Identity(row));
+        }
+
+        private static IEnumerable<RankingData> CreateTotalRows(Guid rankingId, List<RankingData> seriesRows,
+            DateTime timeNow, bool keepSourceTeamIds, IReadOnlySet<Guid> teamsRequiringCensorship)
+        {
+            // Older and manually added rows can be matched by name only when it identifies a single team.
+            var teamIdsByName = seriesRows.Where(row => row.SourceTeamId.HasValue)
+                .GroupBy(row => row.TeamName)
+                .Select(rows => new { Name = rows.Key, Ids = rows.Select(row => row.SourceTeamId).Distinct().Take(2).ToArray() })
+                .Where(team => team.Ids.Length == 1)
+                .ToDictionary(team => team.Name, team => team.Ids[0]);
+
+            var rowsByTeam = seriesRows.GroupBy(row =>
+            {
+                var teamId = row.SourceTeamId ?? teamIdsByName.GetValueOrDefault(row.TeamName);
+                return (TeamId: teamId, LegacyTeamName: teamId.HasValue ? null : row.TeamName);
+            });
+
+            foreach (var rows in rowsByTeam)
+            {
+                var latestRows = rows.OrderByDescending(row => row.UpdatedAt).ThenByDescending(row => row.Id).ToList();
+                var school = latestRows.FirstOrDefault(row => row.SchoolName != null || row.SchoolCity != null);
+                yield return new RankingData
+                {
+                    Id = Guid.CreateVersion7(),
+                    RankingId = rankingId,
+                    SourceTeamId = keepSourceTeamIds ? rows.Key.TeamId : null,
+                    TeamName = latestRows[0].TeamName,
+                    SchoolName = school?.SchoolName,
+                    SchoolCity = school?.SchoolCity,
+                    PointsAchived = rows.Sum(row => row.PointsAchived),
+                    IsPointsCensored = rows.Any(row => row.IsPointsCensored) ||
+                        (rows.Key.TeamId is Guid teamId && teamsRequiringCensorship.Contains(teamId)),
+                    PointsMax = rows.Sum(row => row.PointsMax),
+                    CreatedAt = timeNow,
+                    UpdatedAt = timeNow,
+                    Version = 1
+                };
+            }
         }
 
         public async Task<RankingDataDto> UpsertRankingDataAsync(ClaimsPrincipal claimsPrincipal, Guid ranking_id, Guid ranking_data_id, RankingDataUpsertDto requestDto)
@@ -308,9 +309,12 @@ namespace koala.src.Modules.Core.Services
                 }
                 if (rankingData.Version != requestDto.Version) throw new KoalaException(KoalaErrorCodes.ResourceVersionConflict, "The ranking row changed; refresh before saving.");
                 rankingData.TeamName = requestDto.TeamName;
+                rankingData.SchoolName = requestDto.SchoolName ?? rankingData.SchoolName;
+                rankingData.SchoolCity = requestDto.SchoolCity ?? rankingData.SchoolCity;
                 rankingData.HasQualifiedToNextEtap = requestDto.HasQualifiedToNextEtap;
                 rankingData.PointsAchived = requestDto.PointsAchived;
                 rankingData.PointsMax = requestDto.PointsMax;
+                rankingData.IsPointsCensored = requestDto.IsPointsCensored ?? rankingData.IsPointsCensored;
                 rankingData.UpdatedAt = timeNow;
                 rankingData.Version++;
 
@@ -330,9 +334,12 @@ namespace koala.src.Modules.Core.Services
                     Id = Guid.CreateVersion7(),
                     RankingId = ranking_id,
                     TeamName = requestDto.TeamName,
+                    SchoolName = requestDto.SchoolName,
+                    SchoolCity = requestDto.SchoolCity,
                     HasQualifiedToNextEtap = requestDto.HasQualifiedToNextEtap,
                     PointsAchived = requestDto.PointsAchived,
                     PointsMax = requestDto.PointsMax,
+                    IsPointsCensored = requestDto.IsPointsCensored ?? false,
                     CreatedAt = timeNow,
                     UpdatedAt = timeNow,
                     Version = 1
@@ -351,7 +358,11 @@ namespace koala.src.Modules.Core.Services
                 rankingData.PointsMax,
                 rankingData.CreatedAt,
                 rankingData.UpdatedAt,
-                rankingData.Version
+                rankingData.Version,
+                rankingData.SchoolName,
+                rankingData.SchoolCity,
+                rankingData.IsPointsCensored,
+                null
             );
         }
 
@@ -570,7 +581,7 @@ namespace koala.src.Modules.Core.Services
             return rankingDtos;
         }
 
-        public async Task<(List<RankingDataDto>, ApiPagination)> GetEtap1SeriesRankingDataAsync(ClaimsPrincipal claimsPrincipal, Guid rankingId, Guid etap1series_id, PageQueryDto queryDto)
+        public async Task<(List<RankingDataDto>, ApiPagination)> GetEtap1SeriesRankingDataAsync(ClaimsPrincipal? claimsPrincipal, Guid rankingId, Guid etap1series_id, RankingDataQueryDto queryDto)
         {
             var query = _db.Etap1Series.AsNoTracking().AsQueryable();
 
@@ -588,50 +599,10 @@ namespace koala.src.Modules.Core.Services
                 throw new KoalaException(KoalaErrorCodes.RankingNotFound, "Ranking not found");
             }
 
-            bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
-
-            if (!isAuthenticated)
-            {
-                return (await _db.RankingDatas.Where(r => r.RankingId == rankingId && r.PointsAchived>0)
-                .OrderByDescending(rd => rd.PointsAchived).ThenBy(rd => rd.TeamName).ThenBy(rd => rd.Id)
-                .Skip(queryDto.PageSize * queryDto.PageNumber)
-                .Take(queryDto.PageSize)
-                .Select(rd => new RankingDataDto
-                (
-                    rd.Id,
-                    rd.RankingId,
-                    rd.TeamName,
-                    rd.HasQualifiedToNextEtap,
-                    rd.PointsAchived,
-                    rd.PointsMax,
-                    rd.CreatedAt,
-                    rd.UpdatedAt,
-                    rd.Version
-                )).ToListAsync(),
-                new ApiPagination(queryDto.PageNumber, queryDto.PageSize, await _db.RankingDatas.CountAsync(r => r.RankingId == rankingId && r.PointsAchived>0)));
-            }
-            {
-                return (await _db.RankingDatas.Where(r => r.RankingId == rankingId)
-                .OrderByDescending(rd => rd.PointsAchived).ThenBy(rd => rd.TeamName).ThenBy(rd => rd.Id)
-                .Skip(queryDto.PageSize * queryDto.PageNumber)
-                .Take(queryDto.PageSize)
-                .Select(rd => new RankingDataDto
-                (
-                    rd.Id,
-                    rd.RankingId,
-                    rd.TeamName,
-                    rd.HasQualifiedToNextEtap,
-                    rd.PointsAchived,
-                    rd.PointsMax,
-                    rd.CreatedAt,
-                    rd.UpdatedAt,
-                    rd.Version
-                )).ToListAsync(),
-                new ApiPagination(queryDto.PageNumber, queryDto.PageSize, await _db.RankingDatas.CountAsync(r => r.RankingId == rankingId)));   
-            }
+            return await ReadRankingPageAsync(claimsPrincipal, rankingId, series.EditionId, isOrganizationAdmin, queryDto);
         }
 
-        public async Task<(List<RankingDataDto>, ApiPagination)> GetEditionRankingDataAsync(ClaimsPrincipal claimsPrincipal, Guid rankingId, Guid edition_id, PageQueryDto queryDto)
+        public async Task<(List<RankingDataDto>, ApiPagination)> GetEditionRankingDataAsync(ClaimsPrincipal? claimsPrincipal, Guid rankingId, Guid edition_id, RankingDataQueryDto queryDto)
         {
             var query = _db.Editions.AsNoTracking().AsQueryable();
 
@@ -649,49 +620,66 @@ namespace koala.src.Modules.Core.Services
                 throw new KoalaException(KoalaErrorCodes.RankingNotFound, "Ranking not found");
             }
 
-            bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
-
-            if (!isAuthenticated)
-            {
-                return (await _db.RankingDatas.Where(r => r.RankingId == rankingId && r.PointsAchived>0)
-                .OrderByDescending(rd => rd.PointsAchived).ThenBy(rd => rd.TeamName).ThenBy(rd => rd.Id)
-                .Skip(queryDto.PageSize * queryDto.PageNumber)
-                .Take(queryDto.PageSize)
-                .Select(rd => new RankingDataDto
-                (
-                    rd.Id,
-                    rd.RankingId,
-                    rd.TeamName,
-                    rd.HasQualifiedToNextEtap,
-                    rd.PointsAchived,
-                    rd.PointsMax,
-                    rd.CreatedAt,
-                    rd.UpdatedAt,
-                    rd.Version
-                )).ToListAsync(),
-                new ApiPagination(queryDto.PageNumber, queryDto.PageSize, await _db.RankingDatas.CountAsync(r => r.RankingId == rankingId && r.PointsAchived>0)));
-            }
-            {
-                return (await _db.RankingDatas.Where(r => r.RankingId == rankingId)
-                .OrderByDescending(rd => rd.PointsAchived).ThenBy(rd => rd.TeamName).ThenBy(rd => rd.Id)
-                .Skip(queryDto.PageSize * queryDto.PageNumber)
-                .Take(queryDto.PageSize)
-                .Select(rd => new RankingDataDto
-                (
-                    rd.Id,
-                    rd.RankingId,
-                    rd.TeamName,
-                    rd.HasQualifiedToNextEtap,
-                    rd.PointsAchived,
-                    rd.PointsMax,
-                    rd.CreatedAt,
-                    rd.UpdatedAt,
-                    rd.Version
-                )).ToListAsync(),
-                new ApiPagination(queryDto.PageNumber, queryDto.PageSize, await _db.RankingDatas.CountAsync(r => r.RankingId == rankingId)));   
-            }
+            return await ReadRankingPageAsync(claimsPrincipal, rankingId, edition.Id, isOrganizationAdmin, queryDto);
         }
 
+        private async Task<(List<RankingDataDto>, ApiPagination)> ReadRankingPageAsync(ClaimsPrincipal? caller,
+            Guid rankingId, Guid editionId, bool isAdmin, RankingDataQueryDto request)
+        {
+            bool signedIn = ClaimsHelper.IsAuthenticated(caller);
+            var rows = _db.RankingDatas.AsNoTracking().Where(row => row.RankingId == rankingId);
+            if (!signedIn)
+                rows = rows.Where(row => row.PointsAchived > 0);
+
+            Guid? captainTeamId = null;
+            var userId = ClaimsHelper.GetUserGuid(caller);
+            if (userId != Guid.Empty && ClaimsHelper.IsRoleCaptain(caller))
+            {
+                var team = await _accountModule.Internal_GetTeamForCaptainAsync(userId);
+                if (team?.EditionId == editionId)
+                    captainTeamId = team.TeamId;
+            }
+
+            if (request.OwnTeamOnly)
+                rows = rows.Where(row => captainTeamId != null && row.SourceTeamId == captainTeamId);
+
+            var sortBy = isAdmin ? request.SortBy : RankingDataSortBy.Points;
+            if (isAdmin && !string.IsNullOrWhiteSpace(request.SchoolName))
+            {
+                var schoolName = request.SchoolName.Trim().ToLowerInvariant();
+                rows = rows.Where(row => row.SchoolName != null && row.SchoolName.ToLower().Contains(schoolName));
+            }
+            if (isAdmin && !string.IsNullOrWhiteSpace(request.SchoolCity))
+            {
+                var schoolCity = request.SchoolCity.Trim().ToLowerInvariant();
+                rows = rows.Where(row => row.SchoolCity != null && row.SchoolCity.ToLower().Contains(schoolCity));
+            }
+
+            var orderedRows = sortBy switch
+            {
+                RankingDataSortBy.SchoolName when request.SortDescending =>
+                    rows.OrderBy(row => row.SchoolName == null).ThenByDescending(row => row.SchoolName),
+                RankingDataSortBy.SchoolName =>
+                    rows.OrderBy(row => row.SchoolName == null).ThenBy(row => row.SchoolName),
+                RankingDataSortBy.SchoolCity when request.SortDescending =>
+                    rows.OrderBy(row => row.SchoolCity == null).ThenByDescending(row => row.SchoolCity),
+                RankingDataSortBy.SchoolCity =>
+                    rows.OrderBy(row => row.SchoolCity == null).ThenBy(row => row.SchoolCity),
+                _ => rows.OrderByDescending(row => row.PointsAchived)
+            };
+
+            var totalCount = await rows.CountAsync();
+            var page = await orderedRows.ThenBy(row => row.TeamName).ThenBy(row => row.Id)
+                .Skip(request.PageSize * request.PageNumber).Take(request.PageSize)
+                .Select(row => new RankingDataDto(
+                    row.Id, row.RankingId, row.TeamName, row.HasQualifiedToNextEtap,
+                    isAdmin || !row.IsPointsCensored ? row.PointsAchived : (int?)null,
+                    row.PointsMax, row.CreatedAt, row.UpdatedAt, row.Version, row.SchoolName, row.SchoolCity,
+                    row.IsPointsCensored, row.SourceTeamId == captainTeamId ? captainTeamId : null))
+                .ToListAsync();
+
+            return (page, new ApiPagination(request.PageNumber, request.PageSize, totalCount));
+        }
 
     }
 }

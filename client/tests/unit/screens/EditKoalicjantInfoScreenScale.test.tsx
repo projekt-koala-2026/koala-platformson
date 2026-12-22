@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+﻿import { screen, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { expect, it, vi } from "vitest";
 import EditKoalicjantInfo from "../../../src/screens/admin/EditKoalicjantInfoScreen";
@@ -97,6 +97,6 @@ it("opens the Markdown editor for a profile without losing its saved description
     );
     await user.click(screen.getByRole("button", { name: /Wybierz z biblioteki/ }));
     expect(
-        screen.getByText("Wybierz zdjęcie z biblioteki znajdującej się pod opisem.")
+        await screen.findByRole("dialog", { name: "Wybierz zdjęcie z biblioteki" })
     ).toBeInTheDocument();
 });

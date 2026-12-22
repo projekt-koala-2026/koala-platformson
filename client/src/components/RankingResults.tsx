@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import { FaEdit, FaTrash } from "react-icons/fa";
+import { FaEdit, FaExclamationCircle, FaTrash } from "react-icons/fa";
 import type { ApiRankingData } from "../types/models";
 import Button from "./Button";
 import Pagination from "./Pagination";
@@ -58,6 +58,8 @@ export default function RankingResults({
                             <tr>
                                 <th className="px-4 py-3">Lp.</th>
                                 <th className="px-4 py-3">Drużyna</th>
+                                <th className="px-4 py-3">Szkoła</th>
+                                <th className="px-4 py-3">Miejscowość</th>
                                 <th className="px-4 py-3 text-right">Punkty</th>
                                 <th className="px-4 py-3">Awans do kolejnego etapu</th>
                                 {onEdit && <th className="px-4 py-3">Akcje</th>}
@@ -70,8 +72,34 @@ export default function RankingResults({
                                     <td className="break-words px-4 py-3 font-medium text-ink-heading">
                                         {row.teamName}
                                     </td>
+                                    <td className="min-w-40 break-words px-4 py-3">
+                                        {row.schoolName || "—"}
+                                    </td>
+                                    <td className="break-words px-4 py-3">
+                                        {row.schoolCity || "—"}
+                                    </td>
                                     <td className="whitespace-nowrap px-4 py-3 text-right">
-                                        {row.pointsAchived} / {row.pointsMax}
+                                        {row.pointsAchived === null ||
+                                        (!onEdit && row.isPointsCensored) ? (
+                                            <span className="text-ink-muted">
+                                                {row.teamId && (
+                                                    <FaExclamationCircle
+                                                        className="mr-1 inline text-warning-text"
+                                                        aria-hidden="true"
+                                                    />
+                                                )}
+                                                Ukryte
+                                            </span>
+                                        ) : (
+                                            <>
+                                                {row.pointsAchived} / {row.pointsMax}
+                                                {row.isPointsCensored && (
+                                                    <span className="block text-xs text-ink-muted">
+                                                        Ukryte publicznie
+                                                    </span>
+                                                )}
+                                            </>
+                                        )}
                                     </td>
                                     <td className="px-4 py-3">
                                         {row.hasQualifiedToNextEtap ? (

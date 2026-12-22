@@ -8,11 +8,25 @@ export const apiEndpoints = {
     allSessions: `${API_ROOT}/account/sessions/all`,
     links: `${API_ROOT}/account/links`,
     users: `${API_ROOT}/account/users`,
+    teamSeriesSubmissions: (teamId: string, seriesId: string) =>
+        `${API_ROOT}/core/tasks/team/${teamId}/etap1series/${seriesId}/submissions`,
+    adminReviewConflicts: `${API_ROOT}/core/tasks/review-conflicts`,
+    adminTeamSubmissions: (seriesId: string, teamId: string) =>
+        `${API_ROOT}/core/tasks/admin/etap1series/${seriesId}/team/${teamId}/submissions`,
+    adminReview: (seriesId: string, teamId: string, partId: string, conflict: boolean) =>
+        conflict
+            ? `${API_ROOT}/core/tasks/review-conflicts/submission/${partId}/team/${teamId}/etap1series/${seriesId}`
+            : `${API_ROOT}/core/tasks/admin/etap1series/${seriesId}/team/${teamId}/submissions/${partId}/review`,
     bulkEmails: (group: "schools" | "captains" | "guardians") =>
         `${API_ROOT}/account/emails/${group}`,
     teams: `${API_ROOT}/account/teams`,
-    adminTeams: `${API_ROOT}/account/teams/as-admin`,
+    teamMembers: (teamId: string) => `${API_ROOT}/account/teams/${teamId}/member`,
+    teamMember: (teamId: string, memberId: string) =>
+        `${API_ROOT}/account/teams/${teamId}/member/${memberId}`,
     teamState: (id: string) => `${API_ROOT}/account/teams/${id}/state`,
+    teamGuardian: (teamId: string) => `${API_ROOT}/account/teams/${teamId}/guardian`,
+    assignTeamGuardian: (teamId: string, guardianId: string) =>
+        `${API_ROOT}/account/teams/${teamId}/manual-add-guardian/${guardianId}`,
     teamRodos: (teamId: string) => `${API_ROOT}/account/teams/${teamId}/rodos`,
     editions: `${API_ROOT}/core/editions`,
     activeEdition: `${API_ROOT}/core/editions/active-edition`,
@@ -68,6 +82,8 @@ export const apiEndpoints = {
         `${API_ROOT}/core/tasks/review/me/submission/${taskId}/team/${teamId}/Etap1Series/${subeditionId}`,
     schools: `${API_ROOT}/core/schools`,
     posts: `${API_ROOT}/cms/posts`,
+    postPin: (id: string, pinned: boolean) =>
+        `${API_ROOT}/cms/posts/${id}/${pinned ? "pin" : "unpin"}`,
     sponsors: `${API_ROOT}/cms/sponsors`,
     koalicjants: `${API_ROOT}/cms/koalicjants`,
     staticPages: `${API_ROOT}/cms/static-pages`,

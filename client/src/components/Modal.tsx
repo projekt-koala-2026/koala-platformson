@@ -6,8 +6,18 @@ import type { ModalProps } from "../types/ui";
 const widths = { md: "max-w-md", lg: "max-w-2xl", xl: "max-w-5xl" };
 const focusableSelector =
     'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+let scrollLocks = 0;
+let originalOverflow = "";
 
-const Modal = ({ children, isOpen, onClose, title, maxWidth = "lg", footer }: ModalProps) => {
+const Modal = ({
+    children,
+    isOpen,
+    onClose,
+    title,
+    maxWidth = "lg",
+    footer,
+    scrollBody = true,
+}: ModalProps) => {
     const dialogRef = useRef<HTMLElement>(null);
     const closeRef = useRef(onClose);
     const titleId = useId();
@@ -19,13 +29,22 @@ const Modal = ({ children, isOpen, onClose, title, maxWidth = "lg", footer }: Mo
     useEffect(() => {
         if (!isOpen) return;
         const previouslyFocused = document.activeElement as HTMLElement | null;
-        const previousOverflow = document.body.style.overflow;
-        document.body.style.overflow = "hidden";
-        const focusFrame = window.requestAnimationFrame(() =>
-            dialogRef.current?.focus({ preventScroll: true })
+        const dialog = dialogRef.current;
+        if (scrollLocks === 0) {
+            originalOverflow = document.body.style.overflow;
+            document.body.style.overflow = "hidden";
+        }
+        scrollLocks += 1;
+        const isTopDialog = () => {
+            const dialogs = document.querySelectorAll("[data-app-dialog]");
+            return dialogs[dialogs.length - 1] === dialog;
+        };
+        const focusFrame = window.requestAnimationFrame(
+            () => isTopDialog() && dialog?.focus({ preventScroll: true })
         );
 
         const onKeyDown = (event: KeyboardEvent) => {
+            if (!isTopDialog() || event.defaultPrevented) return;
             if (event.key === "Escape") {
                 event.preventDefault();
                 closeRef.current();
@@ -58,8 +77,9 @@ const Modal = ({ children, isOpen, onClose, title, maxWidth = "lg", footer }: Mo
         return () => {
             window.cancelAnimationFrame(focusFrame);
             document.removeEventListener("keydown", onKeyDown);
-            document.body.style.overflow = previousOverflow;
-            previouslyFocused?.focus();
+            scrollLocks -= 1;
+            if (scrollLocks === 0) document.body.style.overflow = originalOverflow;
+            if (previouslyFocused?.isConnected) previouslyFocused.focus({ preventScroll: true });
         };
     }, [isOpen]);
 
@@ -70,6 +90,7 @@ const Modal = ({ children, isOpen, onClose, title, maxWidth = "lg", footer }: Mo
             <section
                 ref={dialogRef}
                 role="dialog"
+                data-app-dialog
                 aria-modal="true"
                 aria-owns="app-notifications"
                 aria-labelledby={titleId}
@@ -92,7 +113,9 @@ const Modal = ({ children, isOpen, onClose, title, maxWidth = "lg", footer }: Mo
                         <FaTimes aria-hidden="true" />
                     </button>
                 </header>
-                <div className="min-h-0 min-w-0 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6 sm:py-6">
+                <div
+                    className={`min-h-0 min-w-0 px-5 py-5 sm:px-6 sm:py-6 ${scrollBody ? "overflow-y-auto overscroll-contain" : "flex flex-col overflow-hidden"}`}
+                >
                     {children}
                 </div>
                 {footer && (

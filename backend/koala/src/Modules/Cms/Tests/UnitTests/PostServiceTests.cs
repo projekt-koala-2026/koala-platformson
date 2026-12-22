@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using koala.src.Modules.Cms.Dtos;
 using koala.src.Modules.Cms.Data;
 using koala.src.Modules.Cms.Services;
@@ -6,7 +7,7 @@ using Xunit;
 
 namespace koala.src.Modules.Cms.Tests.UnitTests;
 
-public class PostServiceTests
+public partial class PostServiceTests
 {
     [Theory]
     [InlineData("komunikat")]
@@ -135,7 +136,10 @@ public class PostServiceTests
             var result = await action();
             Assert.Equal(1, result.Version);
             Assert.Equal(isVisible, result.IsVisible);
-            Assert.Equal("Created post", (await db.Posts.FindAsync(result.Id))!.Name);
+            Assert.False(result.IsPinned);
+            var saved = await db.Posts.AsNoTracking().SingleAsync(p => p.Id == result.Id);
+            Assert.Equal("Created post", saved.Name);
+            Assert.False(saved.IsPinned);
             Assert.Equal(4, db.Posts.Count());
         }
         else

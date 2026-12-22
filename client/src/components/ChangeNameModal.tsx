@@ -17,9 +17,11 @@ import Modal from "./Modal";
 interface ChangeNameModalProps {
     isOpen: boolean;
     onClose: () => void;
+    userId?: string;
+    onSaved?: (user: User) => void;
 }
 
-const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
+const ChangeNameModal = ({ isOpen, onClose, userId, onSaved }: ChangeNameModalProps) => {
     const modalFormId = useId();
 
     const navigate = useNavigate();
@@ -30,6 +32,8 @@ const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
     const [nameFirst, setNameFirst] = useState("");
     const [nameLast, setNameLast] = useState("");
     const [version, setVersion] = useState<number | null>(null);
+    const [accountEmail, setAccountEmail] = useState("");
+    const [revision, setRevision] = useState(0);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -37,7 +41,8 @@ const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
         const loadUser = async () => {
             setLoading(true);
             setError("");
-            const id = getStoredUserId();
+            setVersion(null);
+            const id = userId ?? getStoredUserId();
             if (!id) {
                 setError("Sesja wygasła. Zaloguj się ponownie.");
                 setLoading(false);
@@ -54,6 +59,7 @@ const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
                 setNameFirst(result.data.nameFirst ?? "");
                 setNameLast(result.data.nameLast ?? "");
                 setVersion(result.data.version);
+                setAccountEmail(result.data.email);
             } else {
                 setError("Nie udało się pobrać danych konta.");
             }
@@ -63,7 +69,7 @@ const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
         return () => {
             cancelled = true;
         };
-    }, [isOpen, navigate, setError]);
+    }, [isOpen, navigate, setError, userId, revision]);
 
     const close = () => {
         if (sending) return;
@@ -72,7 +78,7 @@ const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
     };
 
     const saveName = async () => {
-        const id = getStoredUserId();
+        const id = userId ?? getStoredUserId();
         const first = nameFirst.trim();
         const last = nameLast.trim();
         if (containsEmoji(first) || containsEmoji(last)) {
@@ -100,7 +106,7 @@ const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
 
         setSending(true);
         notifyError("");
-        const result = await apiRequestResult<null>(
+        const result = await apiRequestResult<User>(
             `${apiEndpoints.users}/${id}/name`,
             { nameFirst: first, nameLast: last, version },
             "PUT",
@@ -109,8 +115,17 @@ const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
         );
         if (result.status !== null && result.status >= 200 && result.status < 300) {
             notifySuccess("Imię i nazwisko zostały zapisane.");
+            if (result.data) onSaved?.(result.data);
             onClose();
         } else {
+            if (result.status === 409) {
+                setVersion(null);
+                setError(
+                    "Dane konta zmieniły się. Wczytaj aktualne dane i ponownie wprowadź zmianę."
+                );
+                setSending(false);
+                return;
+            }
             notifyError(
                 (result.error?.validationErrors?.length ? result.error.message : undefined) ??
                     "Nie udało się zmienić imienia i nazwiska. Spróbuj ponownie."
@@ -145,9 +160,18 @@ const ChangeNameModal = ({ isOpen, onClose }: ChangeNameModalProps) => {
                     void saveName();
                 }}
             >
+                {userId && accountEmail && (
+                    <p className="break-words text-sm text-ink-secondary">Konto: {accountEmail}</p>
+                )}
                 {error && (
                     <p role="alert" className="rounded-xl border p-3 text-sm app-status-danger">
                         {error}
+                        <Button
+                            variant="secondary"
+                            text="Wczytaj aktualne dane"
+                            disabled={loading || sending}
+                            onClick={() => setRevision((value) => value + 1)}
+                        />
                     </p>
                 )}
                 <div className="space-y-4">

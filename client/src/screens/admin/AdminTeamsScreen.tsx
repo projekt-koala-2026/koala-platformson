@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { FaBan, FaCheck } from "react-icons/fa";
+import { FaBan, FaCheck, FaEdit, FaPlus, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
 import StatusBadge from "../../components/StatusBadge";
+import TeamGuardianModal from "../../components/TeamGuardianModal";
+import TeamMemberModal, { type TeamMemberAction } from "../../components/TeamMemberModal";
 import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
-import type { ApiAdminTeam, ApiEdition, ApiSchool, ApiTeam } from "../../types/models";
+import type { ApiEdition, ApiSchool, ApiTeam, ApiTeamMember } from "../../types/models";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
 import { isAdmin, isRodoModerator } from "../../utils/authService";
@@ -18,14 +20,16 @@ const teamPreviewLimit = 3;
 
 const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) => {
     const navigate = useNavigate();
-    const canViewMembers = useMemo(() => isRodoModerator(), []);
+    const canViewRodo = useMemo(() => isRodoModerator(), []);
+    const canAssignGuardian = useMemo(() => isAdmin(), []);
+    const canViewMembers = useMemo(() => isRodoModerator() || isAdmin(), []);
     const canManageNames = useMemo(() => isRodoModerator() || isAdmin(), []);
     const notify = useFeedbackNotifier<{
         tone: "success" | "error" | "warning";
         message: string;
     }>();
     const [pendingTeamId, setPendingTeamId] = useState<string | null>(null);
-    const [teams, setTeams] = useState<(ApiAdminTeam | ApiTeam)[]>([]);
+    const [teams, setTeams] = useState<ApiTeam[]>([]);
     const [schoolNames, setSchoolNames] = useState<Record<string, string>>({});
     const [editionNames, setEditionNames] = useState<Record<string, string>>({});
     const [query, setQuery] = useState("");
@@ -35,14 +39,16 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
     const [revision, setRevision] = useState(0);
     const [selected, setSelected] = useState<ApiTeam | null>(null);
     const [expandedGuardians, setExpandedGuardians] = useState<Set<string>>(() => new Set());
-    const guardianView = view === "guardians" && canViewMembers;
+    const guardianView = view === "guardians" && canViewRodo;
+    const [memberAction, setMemberAction] = useState<TeamMemberAction | null>(null);
+    const [guardianAction, setGuardianAction] = useState<"assign" | "remove" | null>(null);
 
     useEffect(() => {
         let active = true;
         setLoading(true);
         void Promise.all([
-            apiListRequestResult<ApiAdminTeam | ApiTeam>(
-                `${canViewMembers ? apiEndpoints.teams : apiEndpoints.adminTeams}?${firstPage}`,
+            apiListRequestResult<ApiTeam>(
+                `${apiEndpoints.teams}?${firstPage}`,
                 null,
                 "GET",
                 navigate
@@ -62,6 +68,12 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
         ]).then(([teamsResult, schoolsResult, editionsResult]) => {
             if (!active) return;
             setTeams(teamsResult.data ?? []);
+            if (teamsResult.data)
+                setSelected((current) =>
+                    current
+                        ? (teamsResult.data!.find((team) => team.id === current.id) ?? null)
+                        : null
+                );
             setHasError(teamsResult.data === null);
             setSchoolNames(
                 Object.fromEntries(
@@ -102,7 +114,9 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
                       ]
                     : []),
                 ...("teamMembers" in team
-                    ? team.teamMembers.map((member) => member.teamMemberId)
+                    ? team.teamMembers.map(
+                          (member) => `${member.nameFist} ${member.nameLast} ${member.teamMemberId}`
+                      )
                     : []),
             ]
                 .join(" ")
@@ -127,7 +141,7 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
         );
     }, [visibleTeams]);
 
-    const changeNameState = async (team: ApiAdminTeam | ApiTeam) => {
+    const changeNameState = async (team: ApiTeam) => {
         if (!canManageNames || pendingTeamId || loading) return;
         const isCensored = !team.isCensored;
         if (
@@ -153,7 +167,7 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
             return;
         }
         const updated = result.data;
-        const mergeState = <T extends ApiAdminTeam | ApiTeam>(entry: T): T =>
+        const mergeState = <T extends ApiTeam>(entry: T): T =>
             entry.id === updated.id
                 ? { ...entry, name: updated.name, isCensored: updated.isCensored }
                 : entry;
@@ -165,8 +179,8 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
                 ? `Cofnięto akceptację nazwy „${updated.name}”.`
                 : `Zaakceptowano nazwę „${updated.name}”.`,
         });
-        const fresh = await apiListRequestResult<ApiAdminTeam | ApiTeam>(
-            `${canViewMembers ? apiEndpoints.teams : apiEndpoints.adminTeams}?${firstPage}`,
+        const fresh = await apiListRequestResult<ApiTeam>(
+            `${apiEndpoints.teams}?${firstPage}`,
             null,
             "GET",
             navigate
@@ -185,7 +199,7 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
         setPendingTeamId(null);
     };
 
-    const nameAction = (team: ApiAdminTeam | ApiTeam) =>
+    const nameAction = (team: ApiTeam) =>
         canManageNames && (
             <Button
                 text={
@@ -217,7 +231,7 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
                         {guardianView
                             ? "Lista opiekunów przypisanych do drużyn. Konta bez drużyny nie są dostępne w tym widoku."
                             : canViewMembers
-                              ? "Przeglądaj dane kapitanów, opiekunów i członków drużyn. Dokumenty rozpatrzysz w sekcji RODO."
+                              ? "Przeglądaj dane kapitanów i opiekunów oraz zarządzaj składem drużyn."
                               : "Przeglądaj nazwy drużyn, szkoły i edycje. Dane osobowe i dokumenty RODO są dostępne dla moderatora RODO."}
                     </p>
                 </header>
@@ -426,7 +440,7 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
                 )}
             </main>
             <Modal
-                isOpen={selected !== null}
+                isOpen={selected !== null && memberAction === null && guardianAction === null}
                 onClose={() => {
                     if (!pendingTeamId) setSelected(null);
                 }}
@@ -441,15 +455,17 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
                                 disabled={pendingTeamId !== null}
                                 onClick={() => setSelected(null)}
                             />
-                            <Button
-                                text="Przejdź do zgód tej drużyny"
-                                disabled={pendingTeamId !== null}
-                                onClick={() =>
-                                    navigate(
-                                        `/admin/rodos?team=${encodeURIComponent(selected.name)}`
-                                    )
-                                }
-                            />
+                            {canViewRodo && (
+                                <Button
+                                    text="Przejdź do zgód tej drużyny"
+                                    disabled={pendingTeamId !== null}
+                                    onClick={() =>
+                                        navigate(
+                                            `/admin/rodos?team=${encodeURIComponent(selected.name)}`
+                                        )
+                                    }
+                                />
+                            )}
                         </div>
                     )
                 }
@@ -489,19 +505,84 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
                                     ) : (
                                         <p className="mt-2 text-ink-secondary">Nie przypisano</p>
                                     )}
+                                    {title === "Opiekun" && (person || canAssignGuardian) && (
+                                        <Button
+                                            className="mt-3"
+                                            variant={person ? "danger" : "primary"}
+                                            text={person ? "Odepnij opiekuna" : "Przypisz opiekuna"}
+                                            disabled={pendingTeamId !== null}
+                                            onClick={() =>
+                                                setGuardianAction(person ? "remove" : "assign")
+                                            }
+                                        />
+                                    )}
                                 </section>
                             ))}
                         </div>
                         <section>
-                            <h3 className="mb-2 font-semibold">Pozostali uczestnicy</h3>
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <h3 className="font-semibold">Pozostali uczestnicy</h3>
+                                    <p className="mt-1 text-sm text-ink-secondary">
+                                        Osoby w drużynie:{" "}
+                                        {selected.teamMembers.length +
+                                            (selected.teamCaptain ? 1 : 0)}{" "}
+                                        / 4 (z kapitanem)
+                                    </p>
+                                </div>
+                                {canViewMembers && (
+                                    <Button
+                                        text="Dodaj uczestnika"
+                                        icon={<FaPlus />}
+                                        disabled={
+                                            selected.teamMembers.length +
+                                                (selected.teamCaptain ? 1 : 0) >=
+                                                4 || pendingTeamId !== null
+                                        }
+                                        onClick={() => setMemberAction({ kind: "add" })}
+                                    />
+                                )}
+                            </div>
                             {selected.teamMembers.length ? (
                                 <ul className="space-y-2">
                                     {selected.teamMembers.map((member) => (
                                         <li
                                             key={member.teamMemberId}
-                                            className="break-words rounded-xl bg-surface-muted p-3"
+                                            className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl bg-surface-muted p-3"
                                         >
-                                            {member.nameFist} {member.nameLast}
+                                            <span className="min-w-0 flex-1 break-words">
+                                                {member.nameFist} {member.nameLast}
+                                            </span>
+                                            {canViewMembers &&
+                                                member.teamMemberId !==
+                                                    selected.teamCaptain?.id && (
+                                                    <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
+                                                        <Button
+                                                            variant="secondary"
+                                                            text="Edytuj"
+                                                            icon={<FaEdit />}
+                                                            disabled={pendingTeamId !== null}
+                                                            onClick={() =>
+                                                                setMemberAction({
+                                                                    kind: "edit",
+                                                                    member,
+                                                                })
+                                                            }
+                                                        />
+                                                        <Button
+                                                            variant="danger"
+                                                            text="Usuń"
+                                                            icon={<FaTrash />}
+                                                            disabled={pendingTeamId !== null}
+                                                            onClick={() =>
+                                                                setMemberAction({
+                                                                    kind: "delete",
+                                                                    member,
+                                                                })
+                                                            }
+                                                        />
+                                                    </div>
+                                                )}
                                         </li>
                                     ))}
                                 </ul>
@@ -514,6 +595,38 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
                     </div>
                 )}
             </Modal>
+            {selected && memberAction && (
+                <TeamMemberModal
+                    team={selected}
+                    action={memberAction}
+                    onClose={() => setMemberAction(null)}
+                    onReload={() => setRevision((value) => value + 1)}
+                    onSaved={(members: ApiTeamMember[]) => {
+                        setTeams((current) =>
+                            current.map((team) =>
+                                team.id === selected.id ? { ...team, teamMembers: members } : team
+                            )
+                        );
+                        setSelected((current) =>
+                            current ? { ...current, teamMembers: members } : null
+                        );
+                    }}
+                />
+            )}
+            {selected && guardianAction && (
+                <TeamGuardianModal
+                    team={selected}
+                    remove={guardianAction === "remove"}
+                    onClose={() => setGuardianAction(null)}
+                    onReload={() => setRevision((value) => value + 1)}
+                    onSaved={(updated) => {
+                        setTeams((current) =>
+                            current.map((team) => (team.id === updated.id ? updated : team))
+                        );
+                        setSelected((current) => (current?.id === updated.id ? updated : current));
+                    }}
+                />
+            )}
         </div>
     );
 };

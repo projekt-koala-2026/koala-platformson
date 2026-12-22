@@ -1,0 +1,9 @@
+using System.Text.Json.Serialization;
+
+namespace koala.src.Modules.Core.Dtos
+{
+    public record ResolveReviewConflictDto(
+        [property: JsonRequired] bool Score,
+        [property: JsonRequired] int Version
+    );
+}

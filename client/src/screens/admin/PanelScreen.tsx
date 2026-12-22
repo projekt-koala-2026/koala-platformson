@@ -73,7 +73,7 @@ const PanelScreen = () => {
                 let overview: EditionOverview | null = null;
                 for (const edition of editions.data) {
                     const teams = await apiListRequestResult<ApiTeam | ApiAdminTeam>(
-                        `${canViewRodo ? apiEndpoints.teams : apiEndpoints.adminTeams}?${firstPage}&EditionId=${edition.id}`,
+                        `${apiEndpoints.teams}?${firstPage}&EditionId=${edition.id}`,
                         null,
                         "GET",
                         navigate

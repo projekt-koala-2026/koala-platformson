@@ -21,7 +21,7 @@ const baseLinks: NavigationLink[] = [
     { label: "Poprzednie zadania", path: "/problems" },
     { label: "Regulamin", path: "/rules" },
     { label: "Historia", path: "/history" },
-    { label: "Rankingi", path: "/rankings" },
+    { label: "Wyniki I etapu", path: "/rankings" },
     { label: "KOALicjA", path: "/koalicja" },
 ];
 
@@ -38,13 +38,15 @@ const PublicHeader = ({ navigate }: PublicHeaderProps) => {
     const isGuardian = roles.isGuardian;
     const isLoggedIn = isOrganizationUser || isTeamAccount;
     const organizationHomePath = getOrganizationHomePath(roles);
-    const links: NavigationLink[] = isTeamAccount
+    const links: NavigationLink[] = isCaptain
         ? [
               ...baseLinks,
-              { label: "Drużyny", path: "/captain", separatorBefore: true },
-              ...(isCaptain ? [{ label: "Zadania", path: "/captain/tasks" }] : []),
+              { label: "Drużyna", path: "/captain", separatorBefore: true },
+              { label: "Zadania", path: "/captain/tasks" },
           ]
-        : baseLinks;
+        : isGuardian
+          ? [...baseLinks, { label: "Drużyny", path: "/captain", separatorBefore: true }]
+          : baseLinks;
     const navigationOptions = links.map((link) => ({
         label: link.label,
         icon: <NavigationIcon path={link.path} />,
@@ -138,6 +140,10 @@ const PublicHeader = ({ navigate }: PublicHeaderProps) => {
                                     ...(isCaptain
                                         ? [
                                               {
+                                                  label: "Panel drużyny",
+                                                  onClick: () => navigate("/captain"),
+                                              },
+                                              {
                                                   label: "Zadania drużyny",
                                                   onClick: () => navigate("/captain/tasks"),
                                               },
@@ -145,6 +151,10 @@ const PublicHeader = ({ navigate }: PublicHeaderProps) => {
                                         : []),
                                     ...(isGuardian
                                         ? [
+                                              {
+                                                  label: "Panel drużyn",
+                                                  onClick: () => navigate("/captain"),
+                                              },
                                               {
                                                   label: "Zmień swoje dane",
                                                   onClick: () => setIsNameOpen(true),
