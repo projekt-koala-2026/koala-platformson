@@ -27,6 +27,7 @@ const fillRequiredFields = async (user: ReturnType<typeof renderRegistration>["u
 it("shows the onboarding steps and lets the user return to the registration form", async () => {
     const { user } = renderRegistration();
 
+    expect(screen.queryByRole("banner", { hidden: true })).not.toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Poznaj zasady konkursu/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Przeczytaj regulamin konkursu/ })).toHaveAttribute(

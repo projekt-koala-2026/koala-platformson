@@ -1,8 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FaCopy, FaEdit, FaEye, FaEyeSlash, FaPlus, FaThumbtack, FaTrash } from "react-icons/fa";
+import {
+    FaCopy,
+    FaEdit,
+    FaEye,
+    FaEyeSlash,
+    FaImage,
+    FaPlus,
+    FaThumbtack,
+    FaTrash,
+} from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
+import HomeKoalaEditor from "../../components/HomeKoalaEditor";
 import MarkdownEditor from "../../components/MarkdownEditor";
 import MarkdownRenderer from "../../components/MarkdownRenderer";
 import Modal from "../../components/Modal";
@@ -43,6 +53,7 @@ const EditPostScreen = () => {
     const fieldsRef = useRef<HTMLFieldSetElement>(null);
     const navigate = useNavigate();
     const isAdminUser = useMemo(() => isAdmin(), []);
+    const [isKoalaEditorOpen, setIsKoalaEditorOpen] = useState(false);
     const [posts, setPosts] = useState<Post[]>([]);
     const [postsPage, setPostsPage] = useState(0);
     const [postsPageSize, setPostsPageSize] = useState(10);
@@ -589,6 +600,26 @@ const EditPostScreen = () => {
                         przed publikacją.
                     </p>
                 </div>
+                <section
+                    aria-labelledby="home-illustration-title"
+                    className="mb-6 rounded-2xl border border-line bg-surface p-5"
+                >
+                    <h2 id="home-illustration-title" className="text-xl font-semibold">
+                        Ilustracja strony głównej
+                    </h2>
+                    <p className="mb-4 mt-2 text-sm text-ink-secondary">
+                        Wybierz z biblioteki obraz wyświetlany obok nagłówka „Aktualności”.
+                    </p>
+                    <Button
+                        variant="secondary"
+                        text="Zmień ilustrację"
+                        icon={<FaImage />}
+                        onClick={() => setIsKoalaEditorOpen(true)}
+                    />
+                </section>
+                {isKoalaEditorOpen && (
+                    <HomeKoalaEditor onClose={() => setIsKoalaEditorOpen(false)} />
+                )}
 
                 {feedback && !editingPostId && (
                     <div

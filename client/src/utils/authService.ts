@@ -78,12 +78,9 @@ export const getOrganizationHomePath = (roles = getUserRoles()) => {
 export const getAuthenticatedHomePath = (roles = getUserRoles()): string | null => {
     const area = getAuthArea(roles);
     if (area === "organization") return getOrganizationHomePath(roles);
-    if (area === "team") return "/captain";
+    if (area === "team") return "/";
     return null;
 };
-
-export const getLoginPath = (roles = getUserRoles()) =>
-    getAuthArea(roles) === "organization" ? "/admin/login" : "/login";
 
 const roleFlags: Record<Role, keyof UserRoles> = {
     ORGANIZATION_ADMIN: "isAdmin",

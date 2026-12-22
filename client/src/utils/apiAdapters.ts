@@ -28,6 +28,25 @@ const parseContent = (contentJson: string): Record<string, unknown> => {
 
 const stringField = (value: unknown) => (typeof value === "string" ? value : "");
 
+export const homePageName = "HOME_PAGE";
+export const homePageDescription = "Wpisy dotyczące bieżącej edycji konkursu KOALA.";
+export const defaultHomeKoalaSrc = `${import.meta.env.BASE_URL}images/koala/koala_mis.webp`;
+
+export const homePageKoalaPath = (page: ApiStaticPage) => {
+    const path = stringField(parseContent(page.contentJson).koala_image_path);
+    return /^\/api\/koala\/content\/[\w-]+\.(?:jpe?g|png|webp|gif)$/i.test(path) ? path : null;
+};
+
+export const homePageWithKoala = (page: ApiStaticPage, path: string | null) => {
+    const content = parseContent(page.contentJson);
+    return JSON.stringify({
+        ...(Array.isArray(content) ? {} : content),
+        version: stringField(content.version).trim() ? content.version : "1",
+        body_pl: stringField(content.body_pl).trim() ? content.body_pl : homePageDescription,
+        koala_image_path: path,
+    });
+};
+
 export const staticPageMarkdown = (page: ApiStaticPage | undefined) => {
     if (!page) return "";
     const content = parseContent(page.contentJson);

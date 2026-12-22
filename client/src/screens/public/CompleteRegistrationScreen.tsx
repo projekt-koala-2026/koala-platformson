@@ -2,7 +2,6 @@ import { useState, type FormEvent } from "react";
 import { FaPlus } from "react-icons/fa";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Button from "../../components/Button";
-import PublicHeader from "../../components/PublicHeader";
 import { useLoading } from "../../contexts/LoadingContext";
 import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
 import { apiEndpoints } from "../../utils/apiEndpoints";
@@ -113,7 +112,6 @@ const CompleteRegistrationScreen = () => {
 
     return (
         <div className="flex min-h-screen flex-col bg-canvas">
-            <PublicHeader navigate={navigate} />
             <main className="grid flex-1 place-items-center px-4 py-10 sm:px-6">
                 <section className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8">
                     <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">

@@ -13,7 +13,7 @@ import { renderWithRouter } from "../../helpers/renderWithRouter";
 import { server } from "../../mocks/server";
 
 const moderator = "ORGANIZATION_RODO_MODERATOR" as const;
-const session = (roles: ("ORGANIZATION_ADMIN" | typeof moderator)[]) =>
+const session = (roles: ("ORGANIZATION_ADMIN" | "ORGANIZATION_EDITOR" | typeof moderator)[]) =>
     storeSession({
         id: "current",
         roles,
@@ -21,6 +21,37 @@ const session = (roles: ("ORGANIZATION_ADMIN" | typeof moderator)[]) =>
         createdAt: "2026-01-01T00:00:00Z",
         updatedAt: "2026-01-01T00:00:00Z",
     });
+
+it.each([
+    [
+        "ORGANIZATION_ADMIN",
+        [
+            "Start",
+            "Użytkownicy",
+            "Serie",
+            "Przydzielanie recenzentów",
+            "Odpowiedzi i oceny",
+            "Rankingi",
+        ],
+    ],
+    [
+        "ORGANIZATION_EDITOR",
+        ["Wpisy", "Regulamin", "Sponsorzy", "Zadania konkursowe", "Biblioteka plików"],
+    ],
+] as const)("wyświetla skróty w ustalonej kolejności dla %s", async (role, expected) => {
+    session([role]);
+    const navigate = vi.fn();
+    const { user } = renderWithRouter(<AdminHeader navigate={navigate} />);
+    const shortcuts = within(screen.getByRole("navigation", { name: "Nawigacja panelu" }));
+    expect(shortcuts.getAllByRole("button").map((button) => button.textContent)).toEqual(expected);
+
+    if (role === "ORGANIZATION_EDITOR") {
+        await user.click(screen.getByRole("button", { name: "Otwórz nawigację" }));
+        const sidebar = within(screen.getByRole("navigation", { name: "Nawigacja" }));
+        await user.click(sidebar.getByRole("button", { name: "Zadania konkursowe" }));
+        expect(navigate).toHaveBeenCalledWith("/admin/competition-tasks");
+    }
+});
 
 it("udostępnia moderatorowi tylko drużyny i RODO, bez uprawnień administratora", async () => {
     session([moderator]);

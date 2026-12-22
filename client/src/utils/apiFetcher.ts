@@ -65,7 +65,7 @@ const handleAuthFailure = (response: Response, navigate?: NavigateFunction) => {
         const path = window.location.pathname;
         localStorage.removeItem("userRoles");
         localStorage.removeItem("userId");
-        if (path.startsWith("/admin")) navigate?.("/admin/login");
+        if (path.startsWith("/admin")) navigate?.("/login");
         else navigate?.("/");
     }
 };

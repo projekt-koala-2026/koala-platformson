@@ -95,7 +95,7 @@ const EditProblemsScreen = () => {
 
     useEffect(() => {
         if (!canEdit) {
-            navigate("/admin/login");
+            navigate("/login");
             return;
         }
 

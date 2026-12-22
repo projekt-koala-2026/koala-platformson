@@ -3,7 +3,7 @@ import type { NavigationLink } from "../types/ui";
 
 type OrganizationRole = Extract<Role, `ORGANIZATION_${string}`>;
 
-// Matches the eight shortcuts currently available to an administrator.
+// Caps the automatic selection for roles without a configured list.
 export const adminHeaderShortcutLimit = 8;
 
 // null: show every accessible link if it fits, otherwise the first eight.
@@ -13,14 +13,18 @@ export const adminHeaderShortcuts: Record<OrganizationRole, readonly string[] | 
     ORGANIZATION_ADMIN: [
         "/admin",
         "/admin/users",
-        "/admin/editions",
+        "/admin/subeditions",
+        "/admin/review-assignments",
+        "/admin/review-corrections",
         "/admin/rankings",
-        "/admin/posts",
-        "/admin/history",
-        "/admin/rules",
-        "/admin/problems",
     ],
-    ORGANIZATION_EDITOR: null,
+    ORGANIZATION_EDITOR: [
+        "/admin/posts",
+        "/admin/rules",
+        "/admin/sponsors",
+        "/admin/competition-tasks",
+        "/admin/images",
+    ],
     ORGANIZATION_REVIEWER: null,
     ORGANIZATION_RODO_MODERATOR: null,
 };

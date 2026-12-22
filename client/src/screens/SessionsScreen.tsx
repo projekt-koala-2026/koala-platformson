@@ -43,7 +43,6 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
     const [action, setAction] = useState<Action | null>(null);
     const [error, setError, notifyError] = useFeedbackState<string>("", "error");
     const notifyNotice = useFeedbackNotifier<string>("success");
-    const loginPath = area === "organization" ? "/admin/login" : "/login";
 
     useEffect(() => {
         let active = true;
@@ -57,7 +56,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
             if (!active) return;
             if (result.status === 401) {
                 clearStoredSession();
-                navigate(loginPath, { replace: true });
+                navigate("/login", { replace: true });
                 return;
             }
             if (result.data) {
@@ -86,7 +85,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
         return () => {
             active = false;
         };
-    }, [filter, revision, loginPath, navigate, setError]);
+    }, [filter, revision, navigate, setError]);
 
     const submit = async (event: FormEvent) => {
         event.preventDefault();
@@ -107,7 +106,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
         );
         if (result.status === 401) {
             clearStoredSession();
-            navigate(loginPath, { replace: true });
+            navigate("/login", { replace: true });
             return;
         }
         if (result.status === null || result.status < 200 || result.status >= 300) {
@@ -120,7 +119,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
         }
         if (action.type === "all") {
             clearStoredSession();
-            navigate(loginPath, { replace: true });
+            navigate("/login", { replace: true });
             return;
         }
         // The API does not identify the current session; verify it after revocation.
@@ -134,7 +133,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
             : null;
         if (!current || current.status === 401) {
             clearStoredSession();
-            navigate(loginPath, { replace: true });
+            navigate("/login", { replace: true });
             return;
         }
         notifyNotice(
