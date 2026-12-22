@@ -1,5 +1,5 @@
 import type { FormEvent } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { FaEdit, FaImage, FaPlus, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
@@ -32,6 +32,8 @@ const inputClass =
     "mt-1.5 w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink-heading outline-none transition placeholder:text-ink-subtle focus:border-brand-focus focus:ring-2 focus:ring-brand-muted";
 
 const EditKoalicjantInfo = () => {
+    const modalFormId = useId();
+
     const navigate = useNavigate();
     const [koalicjants, setKoalicjants] = useState<Koalicjant[]>([]);
     const [rawKoalicjants, setRawKoalicjants] = useState<Record<string, ApiKoalicjant>>({});
@@ -131,6 +133,8 @@ const EditKoalicjantInfo = () => {
     };
 
     const submit = async (event: FormEvent<HTMLFormElement>) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         if (saving || (!modal && !creating)) return;
         notifyFeedback(null);
@@ -184,7 +188,8 @@ const EditKoalicjantInfo = () => {
                     isVisible: normalized.isVisible,
                 },
                 modal ? "PUT" : "POST",
-                navigate
+                navigate,
+                validationScope
             );
             if (updated) {
                 const adapted = adaptKoalicjant(updated);
@@ -301,6 +306,7 @@ const EditKoalicjantInfo = () => {
                                         className="px-3"
                                     />
                                     <Button
+                                        variant="danger"
                                         text="Usuń"
                                         icon={<FaTrash />}
                                         disabled={saving}
@@ -316,12 +322,28 @@ const EditKoalicjantInfo = () => {
                 )}
             </main>
             <Modal
-                isOpen={modal !== null || creating}
+                isOpen={(modal !== null || creating) && !showImages}
                 onClose={closeModal}
                 title={creating ? "Dodaj koalicjanta" : "Edytuj koalicjanta"}
                 maxWidth="xl"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            onClick={closeModal}
+                            disabled={saving}
+                        />
+                        <Button
+                            type="submit"
+                            form={modalFormId}
+                            text={saving ? "Zapisywanie…" : "Zapisz"}
+                            disabled={saving}
+                        />
+                    </div>
+                }
             >
-                <form onSubmit={submit} className="space-y-4">
+                <form id={modalFormId} onSubmit={submit} className="space-y-4">
                     <fieldset disabled={saving} className="space-y-4">
                         {feedback?.tone === "error" && (
                             <p
@@ -336,6 +358,8 @@ const EditKoalicjantInfo = () => {
                                 <label className="block text-sm font-medium text-ink">
                                     Imię *
                                     <input
+                                        data-field="NameFirst"
+                                        data-validation="person-name"
                                         value={form.nameFirst}
                                         onChange={(event) =>
                                             setForm((value) => ({
@@ -351,6 +375,8 @@ const EditKoalicjantInfo = () => {
                                 <label className="block text-sm font-medium text-ink">
                                     Nazwisko *
                                     <input
+                                        data-field="NameLast"
+                                        data-validation="person-name"
                                         value={form.nameLast}
                                         onChange={(event) =>
                                             setForm((value) => ({
@@ -367,6 +393,7 @@ const EditKoalicjantInfo = () => {
                                     Adres zdjęcia *
                                     <input
                                         value={form.profilePicture}
+                                        data-field="ProfilePicture"
                                         onChange={(event) =>
                                             setForm((value) => ({
                                                 ...value,
@@ -382,19 +409,16 @@ const EditKoalicjantInfo = () => {
                                     text={
                                         <>
                                             <FaImage />
-                                            <span className="ml-2">
-                                                {showImages
-                                                    ? "Ukryj bibliotekę"
-                                                    : "Wybierz z biblioteki"}
-                                            </span>
+                                            <span className="ml-2">Wybierz z biblioteki</span>
                                         </>
                                     }
-                                    onClick={() => setShowImages((visible) => !visible)}
-                                    className="bg-ink hover:bg-ink-strong focus:ring-ink-muted"
+                                    onClick={() => setShowImages(true)}
+                                    variant="secondary"
                                 />
                                 <label className="block text-sm font-medium text-ink">
                                     Opis *
                                     <textarea
+                                        data-field="Description"
                                         value={form.description}
                                         onChange={(event) =>
                                             setForm((value) => ({
@@ -416,7 +440,7 @@ const EditKoalicjantInfo = () => {
                                                 isVisible: event.target.checked,
                                             }))
                                         }
-                                        className="mt-0.5 h-4 w-4 rounded border-line-strong text-brand-text focus:ring-brand-focus"
+                                        className="mt-0.5"
                                     />
                                     <span>
                                         <span className="block text-sm font-medium text-ink">
@@ -442,43 +466,43 @@ const EditKoalicjantInfo = () => {
                                 )}
                             </div>
                         </div>
-                        {showImages && (
-                            <div className="rounded-2xl border border-line bg-canvas p-4">
-                                <ImagePicker navigate={navigate} onSelect={chooseImage} />
-                            </div>
-                        )}
-                        <div className="flex justify-end gap-3 border-t border-line-subtle pt-4">
-                            <button
-                                type="button"
-                                onClick={closeModal}
-                                disabled={saving}
-                                className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink hover:bg-surface-muted disabled:opacity-50"
-                            >
-                                Anuluj
-                            </button>
-                            <Button
-                                type="submit"
-                                text={saving ? "Zapisywanie…" : "Zapisz"}
-                                disabled={saving}
-                            />
-                        </div>
                     </fieldset>
                 </form>
             </Modal>
-            <Modal isOpen={deleting !== null} onClose={closeModal} title="Usuń koalicjanta">
+            <Modal
+                isOpen={showImages}
+                onClose={() => setShowImages(false)}
+                title="Wybierz zdjęcie z biblioteki"
+                maxWidth="xl"
+            >
+                <ImagePicker navigate={navigate} onSelect={chooseImage} />
+            </Modal>
+            <Modal
+                isOpen={deleting !== null}
+                onClose={closeModal}
+                title="Usuń koalicjanta"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            onClick={closeModal}
+                            disabled={saving}
+                        />
+                        <Button
+                            variant="danger"
+                            text={saving ? "Usuwanie…" : "Usuń profil"}
+                            icon={<FaTrash />}
+                            onClick={() => void remove()}
+                            disabled={saving}
+                        />
+                    </div>
+                }
+            >
                 <p>
                     Czy usunąć profil „{deleting?.name}”? Konto użytkownika oraz zdjęcie w
                     bibliotece pozostaną bez zmian.
                 </p>
-                <div className="mt-5 flex justify-end gap-3">
-                    <Button text="Anuluj" onClick={closeModal} disabled={saving} />
-                    <Button
-                        text={saving ? "Usuwanie…" : "Usuń profil"}
-                        icon={<FaTrash />}
-                        onClick={() => void remove()}
-                        disabled={saving}
-                    />
-                </div>
             </Modal>
         </>
     );

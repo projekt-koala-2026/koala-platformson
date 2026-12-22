@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { expect, it, vi } from "vitest";
 import EditPostScreen from "../../../src/screens/admin/EditPostScreen";
@@ -35,6 +35,45 @@ const post = (i: number) => ({
     version: 1,
 });
 
+const bottomPagination = () =>
+    within(screen.getByRole("navigation", { name: "Strony wpisów — pod wynikami" }));
+
+it("przypina i odpina wpis również przy pustej odpowiedzi endpointu", async () => {
+    let current = { ...post(1), isPinned: false };
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.editions}`, () => HttpResponse.json({ data: [edition] })),
+        http.get(`${apiUrl}${apiEndpoints.posts}`, () => HttpResponse.json({ data: [current] })),
+        http.put(`${apiUrl}${apiEndpoints.postPin(current.id, true)}`, () => {
+            current = { ...current, isPinned: true, version: 2 };
+            return HttpResponse.json({ data: current });
+        }),
+        http.put(`${apiUrl}${apiEndpoints.postPin(current.id, false)}`, () => {
+            current = { ...current, isPinned: false, version: 3 };
+            return new HttpResponse(null, { status: 204 });
+        })
+    );
+    const { user } = renderWithRouter(<EditPostScreen />);
+    await user.click(await screen.findByRole("button", { name: "Przypnij" }));
+    await user.click(await screen.findByRole("button", { name: "Odepnij" }));
+    await screen.findByRole("button", { name: "Przypnij" });
+    expect(current.isPinned).toBe(false);
+    expect(current.version).toBe(3);
+});
+
+it("wyjaśnia blokadę przypięcia drugiego wpisu bez zmiany jego stanu", async () => {
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.editions}`, () => HttpResponse.json({ data: [edition] })),
+        http.get(`${apiUrl}${apiEndpoints.posts}`, () => HttpResponse.json({ data: [post(1)] })),
+        http.put(`${apiUrl}${apiEndpoints.postPin("post-1", true)}`, () =>
+            HttpResponse.json({ errorCode: "KOALA_EDITION_HAS_A_PINNED_POST" }, { status: 400 })
+        )
+    );
+    const { user } = renderWithRouter(<EditPostScreen />);
+    await user.click(await screen.findByRole("button", { name: "Przypnij" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ta edycja ma już przypięty wpis");
+    expect(screen.queryByRole("button", { name: "Odepnij" })).not.toBeInTheDocument();
+});
+
 it("wymaga osobnej nazwy roboczej i zapisuje niezależny tytuł publiczny", async () => {
     let payload: { name: string; contentJson: string } | undefined;
     server.use(
@@ -61,14 +100,25 @@ it("wymaga osobnej nazwy roboczej i zapisuje niezależny tytuł publiczny", asyn
         target: { value: "Treść wpisu" },
     });
     await user.click(screen.getByRole("button", { name: "Zapisz jako ukryty" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Podaj nazwę roboczą");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nazwa robocza");
+    expect(screen.getByRole("textbox", { name: /Nazwa robocza/ })).toHaveAttribute(
+        "aria-invalid",
+        "true"
+    );
     expect(payload).toBeUndefined();
-    fireEvent.change(screen.getByRole("textbox", { name: /Nazwa robocza/ }), {
-        target: { value: "Termin zgłoszeń" },
+    const nameInput = screen.getByRole("textbox", { name: /Nazwa robocza/ });
+    expect(nameInput).toHaveAttribute("maxlength", "100");
+    fireEvent.change(nameInput, { target: { value: "x".repeat(101) } });
+    await user.click(screen.getByRole("button", { name: "Zapisz jako ukryty" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("100 znaków");
+    expect(payload).toBeUndefined();
+    fireEvent.change(nameInput, {
+        target: { value: "Termin zgłoszeń 2026/27" },
     });
+    expect(nameInput).not.toHaveAttribute("aria-invalid");
     await user.click(screen.getByRole("button", { name: "Zapisz jako ukryty" }));
     await waitFor(() => expect(payload).toBeDefined());
-    expect(payload!.name).toBe("Termin zgłoszeń");
+    expect(payload!.name).toBe("Termin zgłoszeń 2026/27");
     expect(JSON.parse(payload!.contentJson).title_pl).toBe(title);
 });
 
@@ -97,7 +147,7 @@ it("wyszukuje przez API na wszystkich stronach i wraca do pierwszej strony wynik
     );
     const { user } = renderWithRouter(<EditPostScreen />);
     await screen.findByRole("heading", { name: "Tytuł 0" });
-    await user.click(screen.getByRole("button", { name: "Następna" }));
+    await user.click(bottomPagination().getByRole("button", { name: "Następna" }));
     await screen.findByRole("heading", { name: "Tytuł 1" });
     fireEvent.change(screen.getByRole("searchbox", { name: "Wyszukaj wpis" }), {
         target: { value: "Spotkanie" },
@@ -105,7 +155,7 @@ it("wyszukuje przez API na wszystkich stronach i wraca do pierwszej strony wynik
     await screen.findByRole("heading", { name: "Tytuł 42" });
     expect(requests[requests.length - 1]?.get("Search")).toBe("Spotkanie");
     expect(requests[requests.length - 1]?.get("PageNumber")).toBe("0");
-    expect(screen.getByRole("button", { name: "Następna" })).toBeDisabled();
+    expect(bottomPagination().getByRole("button", { name: "Następna" })).toBeDisabled();
 });
 
 it("pobiera tylko wybraną stronę wpisów", async () => {
@@ -133,11 +183,11 @@ it("pobiera tylko wybraną stronę wpisów", async () => {
     await screen.findByRole("heading", { name: "Tytuł 0" });
     expect(requests).toEqual([0]);
     expect(screen.queryByRole("heading", { name: "Tytuł 10" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Następna" }));
+    await user.click(bottomPagination().getByRole("button", { name: "Następna" }));
     await screen.findByRole("heading", { name: "Tytuł 10" });
     expect(screen.queryByRole("heading", { name: "Tytuł 0" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Następna" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Poprzednia" }));
+    expect(bottomPagination().getByRole("button", { name: "Następna" })).toBeDisabled();
+    await user.click(bottomPagination().getByRole("button", { name: "Poprzednia" }));
     await screen.findByRole("heading", { name: "Tytuł 0" });
     await waitFor(() => expect(requests).toEqual([0, 1, 0]));
 });
@@ -161,4 +211,56 @@ it("po błędzie pobrania pozwala ponowić wybraną stronę", async () => {
     await user.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
     await screen.findByRole("heading", { name: "Tytuł 0" });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("zmienia limit przez API, synchronizuje oba paski i zachowuje filtr nazwy", async () => {
+    const requests: URLSearchParams[] = [];
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.editions}`, ({ request }) =>
+            HttpResponse.json({
+                data: new URL(request.url).searchParams.getAll("States").includes("ACTIVE")
+                    ? [edition]
+                    : [],
+            })
+        ),
+        http.get(`${apiUrl}${apiEndpoints.posts}`, ({ request }) => {
+            const params = new URL(request.url).searchParams;
+            requests.push(params);
+            const page = Number(params.get("PageNumber"));
+            const size = Number(params.get("PageSize"));
+            return HttpResponse.json({
+                data: Array.from(
+                    { length: Math.max(0, Math.min(size, 45 - page * size)) },
+                    (_, index) => post(page * size + index)
+                ),
+                pagination: { pageNumber: page, pageSize: size, totalNumber: 45 },
+            });
+        })
+    );
+    const { user } = renderWithRouter(<EditPostScreen />);
+    await screen.findByRole("heading", { name: "Tytuł 0" });
+    await user.type(screen.getByRole("searchbox", { name: "Wyszukaj wpis" }), "Wpis");
+    await waitFor(() => expect(requests[requests.length - 1].get("Search")).toBe("Wpis"));
+    await waitFor(() =>
+        expect(bottomPagination().getByRole("button", { name: "Następna" })).toBeEnabled()
+    );
+    const top = () =>
+        within(screen.getByRole("navigation", { name: "Strony wpisów — nad wynikami" }));
+    const scroll = vi.fn();
+    screen.getByRole("navigation", { name: "Strony wpisów — nad wynikami" }).scrollIntoView =
+        scroll;
+    expect(scroll).not.toHaveBeenCalled();
+    await user.click(top().getByRole("button", { name: "Następna" }));
+    await screen.findByRole("heading", { name: "Tytuł 10" });
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+    expect(screen.getAllByText(/Wyniki: 11–20 z 45/)).toHaveLength(2);
+    await user.click(top().getByRole("button", { name: "Na stronie" }));
+    await user.click(screen.getByRole("option", { name: "20" }));
+    await screen.findByRole("heading", { name: "Tytuł 0" });
+    expect(screen.getAllByRole("heading", { name: /^Tytuł \d+$/ })).toHaveLength(20);
+    expect(bottomPagination().getByRole("button", { name: "Na stronie" })).toHaveTextContent("20");
+    expect(screen.getByRole("searchbox", { name: "Wyszukaj wpis" })).toHaveValue("Wpis");
+    expect(requests[requests.length - 1].get("PageNumber")).toBe("0");
+    expect(requests[requests.length - 1].get("PageSize")).toBe("20");
+    expect(requests[requests.length - 1].get("Search")).toBe("Wpis");
 });

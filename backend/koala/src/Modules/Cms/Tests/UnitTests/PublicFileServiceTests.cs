@@ -191,6 +191,55 @@ public class PublicFileServiceTests
         files.Verify(file => file.Delete(Path.Combine("public", TestDataSeeder.PATH_PUBLIC_FILE_1)), Times.Once);
     }
 
+    [Theory]
+    [MemberData(nameof(EditorRoles))]
+    public async Task DeleteFile_StorageFailureLeavesTheDatabaseRecordForRetry(string role)
+    {
+        await using var db = await CmsTestDatabase.CreateSeededAsync();
+        var files = new Mock<IPublicFileOperations>(MockBehavior.Strict);
+        var path = Path.Combine("public", TestDataSeeder.PATH_PUBLIC_FILE_1);
+        files.Setup(file => file.Delete(path)).Throws(new IOException("storage unavailable"));
+        var service = new PublicFileService(db, "public", files.Object);
+        var caller = CmsTestPrincipal.Authenticated(roles: [role]);
+
+        var error = await Assert.ThrowsAsync<KoalaException>(() => service.DeleteFileAsync(caller, TestDataSeeder.ID_PUBLIC_FILE_1));
+
+        Assert.Equal(KoalaErrorCodes.FileDeleteFailure, error.ErrorCode);
+        var stored = await db.PublicFiles.AsNoTracking().SingleAsync(file => file.Id == TestDataSeeder.ID_PUBLIC_FILE_1);
+        Assert.Equal(TestDataSeeder.PATH_PUBLIC_FILE_1, stored.Path);
+        Assert.Equal(TestDataSeeder.VERSION, stored.Version);
+        files.Verify(file => file.Delete(path), Times.Once);
+        files.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(null, null, 0, 0, 2, 0)]
+    [InlineData("", "", 0, 10, 2, 2)]
+    [InlineData("image/png", null, 0, 10, 1, 1)]
+    [InlineData(".png", null, 0, 10, 0, 0)]
+    [InlineData(null, TestDataSeeder.NAME_PUBLIC_FILE_2, 0, 10, 1, 1)]
+    [InlineData("image/png", TestDataSeeder.NAME_PUBLIC_FILE_2, 0, 10, 0, 0)]
+    [InlineData(null, "Test", 0, 10, 0, 0)]
+    [InlineData("application/pdf", TestDataSeeder.NAME_PUBLIC_FILE_2, 1, 1, 1, 0)]
+    [InlineData(null, null, 2, 1, 2, 0)]
+    public async Task GetFiles_FiltersExactMatchesBeforeCountingEvenIfThePageIsEmpty(string? type,
+        string? name, int page, int size, int total, int expectedCount)
+    {
+        await using var db = await CmsTestDatabase.CreateSeededAsync();
+        var files = new Mock<IPublicFileOperations>(MockBehavior.Strict);
+        var caller = CmsTestPrincipal.Authenticated(roles: [RoleNames.NAME_ORGANIZATION_EDITOR]);
+
+        var (result, pagination) = await new PublicFileService(db, "public", files.Object)
+            .GetFilesAsync(caller, new PageQueryDto(page, size), new PublicFileQueryDto(type, name));
+
+        Assert.Equal(new ApiPagination(page, size, total), pagination);
+        Assert.Equal(expectedCount, result.Count);
+        if (expectedCount == 1)
+            Assert.Equal(type == "image/png" ? TestDataSeeder.ID_PUBLIC_FILE_1 : TestDataSeeder.ID_PUBLIC_FILE_2,
+                Assert.Single(result).Id);
+        files.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task GetFiles_AnonymousRequestIsRejected()
     {

@@ -10,6 +10,7 @@ import { useFeedbackState } from "../../hooks/useFeedbackState";
 import type { ApiTeamDetails, ApiTeamMember, RodoState } from "../../types/models";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult, apiUrl } from "../../utils/apiFetcher";
+import { formatDateTime } from "../../utils/dateFormat";
 import { rodoStatus as statusFor } from "../../utils/teamStatus";
 
 type StatusFilter = "ALL" | "RODO_UNVERIFIED" | "RODO_ACCEPTED" | "RODO_REJECTED";
@@ -366,10 +367,10 @@ const AdminRodoScreen = () => {
                                                         <StatusBadge status={status} />
                                                     </td>
                                                     <td className="px-4 py-4 text-ink-muted">
-                                                        {new Date(
+                                                        {formatDateTime(
                                                             application.rodo.rodoUpdatedAt ??
                                                                 application.rodo.updatedAt
-                                                        ).toLocaleString("pl-PL")}
+                                                        )}
                                                     </td>
                                                     <td className="px-4 py-4 text-right">
                                                         <Button
@@ -404,6 +405,41 @@ const AdminRodoScreen = () => {
                 }}
                 title="Weryfikacja zgody RODO"
                 maxWidth="lg"
+                footer={
+                    selectedApplication && (
+                        <div className="flex flex-wrap items-center justify-end gap-3">
+                            {selectedApplication.rodo.rodoState !== "RODO_REJECTED" && (
+                                <Button
+                                    variant="danger"
+                                    text={
+                                        <>
+                                            <FaTimes aria-hidden="true" />
+                                            Odrzuć
+                                        </>
+                                    }
+                                    onClick={() =>
+                                        void setRodoState(selectedApplication, "RODO_REJECTED")
+                                    }
+                                    disabled={savingKey === selectedApplication.key}
+                                />
+                            )}
+                            {selectedApplication.rodo.rodoState !== "RODO_ACCEPTED" && (
+                                <Button
+                                    text={
+                                        <>
+                                            <FaCheck aria-hidden="true" />
+                                            Zatwierdź
+                                        </>
+                                    }
+                                    onClick={() =>
+                                        void setRodoState(selectedApplication, "RODO_ACCEPTED")
+                                    }
+                                    disabled={savingKey === selectedApplication.key}
+                                />
+                            )}
+                        </div>
+                    )
+                }
             >
                 {selectedApplication && (
                     <div className="space-y-5">
@@ -440,10 +476,10 @@ const AdminRodoScreen = () => {
                                     Przesłano
                                 </dt>
                                 <dd className="mt-1 text-sm text-ink-secondary">
-                                    {new Date(
+                                    {formatDateTime(
                                         selectedApplication.rodo.rodoCreatedAt ??
                                             selectedApplication.rodo.createdAt
-                                    ).toLocaleString("pl-PL")}
+                                    )}
                                 </dd>
                             </div>
                             <div>
@@ -486,38 +522,6 @@ const AdminRodoScreen = () => {
                             <FaEye aria-hidden="true" />
                             Otwórz przesłany dokument
                         </a>
-
-                        <div className="flex flex-col gap-3 border-t border-line-subtle pt-5 sm:flex-row sm:flex-wrap sm:justify-end">
-                            {selectedApplication.rodo.rodoState !== "RODO_REJECTED" && (
-                                <Button
-                                    text={
-                                        <>
-                                            <FaTimes aria-hidden="true" />
-                                            Odrzuć
-                                        </>
-                                    }
-                                    onClick={() =>
-                                        void setRodoState(selectedApplication, "RODO_REJECTED")
-                                    }
-                                    disabled={savingKey === selectedApplication.key}
-                                    className="bg-danger hover:bg-danger-hover active:bg-danger-active focus:ring-danger-focus"
-                                />
-                            )}
-                            {selectedApplication.rodo.rodoState !== "RODO_ACCEPTED" && (
-                                <Button
-                                    text={
-                                        <>
-                                            <FaCheck aria-hidden="true" />
-                                            Zatwierdź
-                                        </>
-                                    }
-                                    onClick={() =>
-                                        void setRodoState(selectedApplication, "RODO_ACCEPTED")
-                                    }
-                                    disabled={savingKey === selectedApplication.key}
-                                />
-                            )}
-                        </div>
                     </div>
                 )}
             </Modal>

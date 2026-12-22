@@ -14,6 +14,50 @@ import { server } from "../../mocks/server";
 const editionsUrl = `${apiUrl}${apiEndpoints.editions}`;
 
 describe("apiRequestResult", () => {
+    it("preserves validation fields, translates their reasons and marks the matching controls", async () => {
+        const form = document.createElement("form");
+        form.innerHTML =
+            '<label>Nazwa robocza<input data-field="Name" /></label><label>Tytuł<input data-field="Title" /></label><textarea data-field="ContentJson"></textarea>';
+        document.body.append(form);
+        server.use(
+            http.post(editionsUrl, () =>
+                HttpResponse.json(
+                    {
+                        errorCode: "KOALA_VALIDATION_ERROR",
+                        detail: "One or more validation errors occurred.",
+                        errors: {
+                            Name: ["KOALA_VALIDATION_NAME_TOO_LONG"],
+                            ContentJson: ["KOALA_VALIDATION_CONTENT_JSON_TITLE_PL_FIELD_INVALID"],
+                        },
+                    },
+                    { status: 400 }
+                )
+            )
+        );
+        try {
+            const result = await apiRequestResult(
+                apiEndpoints.editions,
+                { name: "bad" },
+                "POST",
+                undefined,
+                form
+            );
+            expect(result.error?.message).toContain("Nazwa robocza: Maksymalnie 100 znaków.");
+            expect(result.error?.message).toContain("Tytuł: Tytuł nie może być pusty.");
+            expect(result.error?.validationErrors).toHaveLength(2);
+            expect(form.querySelector('[data-field="Name"]')).toHaveAttribute(
+                "aria-invalid",
+                "true"
+            );
+            expect(form.querySelector('[data-field="Title"]')).toHaveAttribute(
+                "aria-invalid",
+                "true"
+            );
+            expect(form.querySelector("textarea")).not.toHaveAttribute("aria-invalid");
+        } finally {
+            form.remove();
+        }
+    });
     it("unwraps API data envelopes and includes session credentials", async () => {
         const fetchSpy = vi.spyOn(globalThis, "fetch");
         server.use(

@@ -5,6 +5,7 @@ import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import EditionTaskFilePanel from "../../components/EditionTaskFilePanel";
 import Modal from "../../components/Modal";
+import NumberInput from "../../components/NumberInput";
 import RecordDates from "../../components/RecordDates";
 import SelectListbox from "../../components/SelectListbox";
 import TaskPartAnswersModal from "../../components/TaskPartAnswersModal";
@@ -13,7 +14,13 @@ import type { ApiEdition, ApiSubedition, ApiTaskItem, ApiTaskPart } from "../../
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
 import { sortTaskParts } from "../../utils/taskPartOrder";
-import { containsEmoji, EMOJI_NAME_ERROR } from "../../utils/textValidation";
+import {
+    containsEmoji,
+    EMOJI_NAME_ERROR,
+    isValidEntityName,
+    NAME_MAX_LENGTH,
+    NAME_RULE_HINT,
+} from "../../utils/textValidation";
 
 type PartForm = {
     key: string;
@@ -219,6 +226,8 @@ export default function CompetitionTasksScreen() {
         );
     };
     const submit = async (event: FormEvent) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         if (busy || !mode || !seriesId || confirmSingle) return;
         if (
@@ -237,6 +246,16 @@ export default function CompetitionTasksScreen() {
         }
         const needsParts =
             mode.type === "create-task" || mode.type === "create-part" || mode.type === "edit-part";
+        if (
+            !deleting &&
+            ((taskMode && !isValidEntityName(name.trim())) ||
+                (needsParts &&
+                    !(mode.type === "create-task" && !multiple) &&
+                    formParts.some((part) => !isValidEntityName(part.name.trim()))))
+        ) {
+            notifyError(`Nazwa zadania lub pola odpowiedzi: ${NAME_RULE_HINT}`);
+            return;
+        }
         if (
             needsParts &&
             (!formParts.length ||
@@ -307,7 +326,7 @@ export default function CompetitionTasksScreen() {
         }
         setBusy(true);
         notifyError("");
-        const result = await apiRequestResult(url, body, method, navigate);
+        const result = await apiRequestResult(url, body, method, navigate, validationScope);
         if (result.status !== null && result.status >= 200 && result.status < 300) {
             setMode(null);
             notifyNotice(deleting ? "Usunięto wybrany element." : "Zapisano formularz odpowiedzi.");
@@ -579,18 +598,17 @@ export default function CompetitionTasksScreen() {
                 }}
                 footer={
                     <div className="flex flex-wrap justify-end gap-3">
-                        <button
-                            type="button"
-                            className={actionClass}
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
                             disabled={busy}
                             onClick={() => {
                                 setMode(null);
                                 notifyError("");
                             }}
-                        >
-                            Anuluj
-                        </button>
+                        />
                         <Button
+                            variant={mode?.type.startsWith("delete") ? "danger" : "primary"}
                             text={
                                 busy
                                     ? "Zapisywanie…"
@@ -601,11 +619,6 @@ export default function CompetitionTasksScreen() {
                             type="submit"
                             form={taskFormId}
                             disabled={busy || confirmSingle}
-                            className={
-                                mode?.type.startsWith("delete")
-                                    ? "bg-danger hover:bg-danger-hover"
-                                    : ""
-                            }
                         />
                     </div>
                 }
@@ -635,6 +648,9 @@ export default function CompetitionTasksScreen() {
                                         <label className="block text-sm font-medium">
                                             Nazwa zadania
                                             <input
+                                                data-field="Name"
+                                                data-validation="entity-name"
+                                                maxLength={NAME_MAX_LENGTH}
                                                 required
                                                 value={name}
                                                 onChange={(event) => setName(event.target.value)}
@@ -765,6 +781,15 @@ export default function CompetitionTasksScreen() {
                                                 <label className="block text-sm font-medium">
                                                     Nazwa podpunktu lub pola
                                                     <input
+                                                        data-validation-label={`Podpunkt ${index + 1} — nazwa`}
+                                                        data-unique-group="part-names"
+                                                        data-field={
+                                                            mode?.type === "create-task"
+                                                                ? `TaskPartCreateDtos[${index}].Name`
+                                                                : "Name"
+                                                        }
+                                                        data-validation="entity-name"
+                                                        maxLength={NAME_MAX_LENGTH}
                                                         required
                                                         value={part.name}
                                                         onChange={(event) =>
@@ -795,24 +820,19 @@ export default function CompetitionTasksScreen() {
                                                     placeholder="np. Podaj sam wynik, bez jednostki."
                                                 />
                                             </label>
-                                            <label className="block text-sm font-medium">
-                                                Maksymalna długość odpowiedzi
-                                                <input
+                                            <div className="block text-sm font-medium">
+                                                <NumberInput
+                                                    label="Maksymalna długość odpowiedzi"
                                                     required
-                                                    type="number"
                                                     min="1"
                                                     step="1"
                                                     value={part.maximum}
-                                                    onChange={(event) =>
-                                                        changePart(
-                                                            part.key,
-                                                            "maximum",
-                                                            event.target.value
-                                                        )
+                                                    onValueChange={(value) =>
+                                                        changePart(part.key, "maximum", value)
                                                     }
                                                     className={inputClass}
                                                 />
-                                            </label>
+                                            </div>
                                             {mode?.type !== "edit-part" && (
                                                 <label className="block text-sm font-medium">
                                                     Wzorce poprawnej odpowiedzi — po jednym w

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { FaCopy, FaEdit, FaEye, FaEyeSlash, FaPlus, FaTrash } from "react-icons/fa";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FaCopy, FaEdit, FaEye, FaEyeSlash, FaPlus, FaThumbtack, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
@@ -10,15 +10,22 @@ import Pagination from "../../components/Pagination";
 import RecordDates from "../../components/RecordDates";
 import SelectListbox from "../../components/SelectListbox";
 import { useFeedbackState } from "../../hooks/useFeedbackState";
+import { usePaginationScroll } from "../../hooks/usePaginationScroll";
 import type { ApiEdition, ApiPost, Edition, Post } from "../../types/models";
 import { adaptEdition, adaptPost } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequest, apiRequestResult } from "../../utils/apiFetcher";
 import { isAdmin } from "../../utils/authService";
-import { containsEmoji, EMOJI_NAME_ERROR } from "../../utils/textValidation";
+import { validateFields } from "../../utils/formValidation";
+import {
+    containsEmoji,
+    EMOJI_NAME_ERROR,
+    isValidEntityName,
+    NAME_MAX_LENGTH,
+    NAME_RULE_HINT,
+} from "../../utils/textValidation";
 
 const POSTS_ENDPOINT = apiEndpoints.posts;
-const POSTS_PAGE_SIZE = 10;
 
 type Feedback = { tone: "success" | "error"; message: string } | null;
 
@@ -33,10 +40,12 @@ const pickDefaultEdition = (editions: Edition[]) => {
 };
 
 const EditPostScreen = () => {
+    const fieldsRef = useRef<HTMLFieldSetElement>(null);
     const navigate = useNavigate();
     const isAdminUser = useMemo(() => isAdmin(), []);
     const [posts, setPosts] = useState<Post[]>([]);
     const [postsPage, setPostsPage] = useState(0);
+    const [postsPageSize, setPostsPageSize] = useState(10);
     const [postsTotal, setPostsTotal] = useState(0);
     const [postsLoading, setPostsLoading] = useState(true);
     const [postsError, setPostsError] = useState(false);
@@ -62,7 +71,8 @@ const EditPostScreen = () => {
     const [saving, setSaving] = useState(false);
     const [deletingId, setDeletingId] = useState<string | null>(null);
     const [visibilityId, setVisibilityId] = useState<string | null>(null);
-    const busy = saving || deletingId !== null || visibilityId !== null;
+    const [pinningId, setPinningId] = useState<string | null>(null);
+    const busy = saving || deletingId !== null || visibilityId !== null || pinningId !== null;
     const [feedback, setFeedback, notifyFeedback] = useFeedbackState<Feedback>(null, "error");
 
     useEffect(() => {
@@ -110,7 +120,7 @@ const EditPostScreen = () => {
     useEffect(() => {
         let active = true;
         void apiRequestResult<ApiPost[]>(
-            `${POSTS_ENDPOINT}?PageNumber=${postsPage}&PageSize=${POSTS_PAGE_SIZE}&Search=${encodeURIComponent(postsSearch)}&Title=${encodeURIComponent(postsTitle)}${editionFilter ? `&EditionId=${encodeURIComponent(editionFilter)}` : ""}`,
+            `${POSTS_ENDPOINT}?PageNumber=${postsPage}&PageSize=${postsPageSize}&Search=${encodeURIComponent(postsSearch)}&Title=${encodeURIComponent(postsTitle)}${editionFilter ? `&EditionId=${encodeURIComponent(editionFilter)}` : ""}`,
             null,
             "GET",
             navigate
@@ -118,7 +128,7 @@ const EditPostScreen = () => {
             if (!active) return;
             if (result.data) {
                 const total = result.pagination?.totalNumber ?? result.data.length;
-                const lastPage = Math.max(0, Math.ceil(total / POSTS_PAGE_SIZE) - 1);
+                const lastPage = Math.max(0, Math.ceil(total / postsPageSize) - 1);
                 if (postsPage > lastPage) {
                     setPostsPage(lastPage);
                     return;
@@ -138,7 +148,7 @@ const EditPostScreen = () => {
         return () => {
             active = false;
         };
-    }, [navigate, postsPage, postsRevision, postsSearch, postsTitle, editionFilter]);
+    }, [navigate, postsPage, postsPageSize, postsRevision, postsSearch, postsTitle, editionFilter]);
 
     const refreshPosts = (page = postsPage) => {
         setPostsLoading(true);
@@ -212,6 +222,10 @@ const EditPostScreen = () => {
     };
 
     const savePost = async (markdownBody: string, publish?: boolean) => {
+        if (!validateFields(fieldsRef.current)) {
+            setPreview(false);
+            return;
+        }
         if (busy) return;
         const value = editForm;
         const postId = !creating && !copying ? editingPostId : null;
@@ -220,8 +234,8 @@ const EditPostScreen = () => {
             notifyFeedback({ tone: "error", message: EMOJI_NAME_ERROR });
             return;
         }
-        if (title.length < 3 || title.length > 200) {
-            notifyFeedback({ tone: "error", message: "Tytuł musi mieć od 3 do 200 znaków." });
+        if (!title) {
+            notifyFeedback({ tone: "error", message: "Tytuł nie może być pusty." });
             return;
         }
         if (!markdownBody.trim()) {
@@ -234,11 +248,10 @@ const EditPostScreen = () => {
         }
 
         const name = value.name.trim();
-        if (!name || name.length > 50 || !/^[\p{L}\s-]+$/u.test(name)) {
+        if (!isValidEntityName(name)) {
             notifyFeedback({
                 tone: "error",
-                message:
-                    "Podaj nazwę roboczą: maksymalnie 50 znaków, tylko litery, spacje lub łączniki.",
+                message: `Nazwa robocza: ${NAME_RULE_HINT}`,
             });
             return;
         }
@@ -273,7 +286,8 @@ const EditPostScreen = () => {
             endpoint,
             payload,
             method,
-            navigate
+            navigate,
+            fieldsRef.current
         );
 
         if (!data) {
@@ -376,11 +390,50 @@ const EditPostScreen = () => {
         setVisibilityId(null);
     };
 
+    const changePin = async (post: Post) => {
+        if (busy) return;
+        setPinningId(post.id);
+        const result = await apiRequestResult<ApiPost>(
+            apiEndpoints.postPin(post.id, !post.isPinned),
+            null,
+            "PUT",
+            navigate
+        );
+        if (result.status !== null && result.status >= 200 && result.status < 300) {
+            if (result.data) {
+                const updated = result.data;
+                setPosts((current) =>
+                    current.map((item) => (item.id === updated.id ? adaptPost(updated) : item))
+                );
+                setRawPosts((current) => ({ ...current, [updated.id]: updated }));
+                setPostVersions((current) => ({ ...current, [updated.id]: updated.version }));
+            }
+            notifyFeedback({
+                tone: "success",
+                message: post.isPinned
+                    ? "Wpis został odpięty."
+                    : "Wpis będzie wyświetlany na początku aktualności swojej edycji.",
+            });
+        } else {
+            notifyFeedback({
+                tone: "error",
+                message:
+                    result.error?.code === "KOALA_EDITION_HAS_A_PINNED_POST"
+                        ? "Ta edycja ma już przypięty wpis. Odepnij go przed przypięciem kolejnego."
+                        : (result.error?.message ?? "Nie udało się zmienić przypięcia wpisu."),
+            });
+        }
+        refreshPosts();
+        setPinningId(null);
+    };
+
     const editionTitle = (editionId: string) =>
         editions.find((edition) => edition.id === editionId)?.title ?? "Nieprzypisana";
     const postsNewestFirst = useMemo(
         () =>
             [...posts].sort((first, second) => {
+                const pinned = Number(Boolean(second.isPinned)) - Number(Boolean(first.isPinned));
+                if (pinned) return pinned;
                 const difference = Date.parse(second.createdAt) - Date.parse(first.createdAt);
                 return Number.isFinite(difference) ? difference : 0;
             }),
@@ -392,15 +445,17 @@ const EditPostScreen = () => {
         onChange: React.Dispatch<React.SetStateAction<typeof emptyForm>>,
         sourceId: string | null
     ) => (
-        <fieldset disabled={busy} className="min-w-0">
+        <fieldset ref={fieldsRef} disabled={busy} className="min-w-0">
             <div className="space-y-5">
                 <label className="block text-sm font-medium text-ink">
                     Nazwa robocza *
                     <input
+                        data-field="Name"
+                        data-validation="entity-name"
                         type="text"
                         value={value.name}
                         required
-                        maxLength={50}
+                        maxLength={NAME_MAX_LENGTH}
                         onChange={(event) =>
                             onChange((current) => ({
                                 ...current,
@@ -410,16 +465,18 @@ const EditPostScreen = () => {
                         className="mt-2 w-full rounded-xl border border-line-strong px-3 py-2.5"
                     />
                     <span className="mt-1 block text-xs text-ink-muted">
-                        Wewnętrzna nazwa do wyszukiwania w panelu: do 50 znaków, tylko litery,
-                        spacje i łączniki. Tytuł publiczny wpisz poniżej.
+                        Wewnętrzna nazwa do wyszukiwania w panelu. {NAME_RULE_HINT} Tytuł publiczny
+                        wpisz poniżej.
                     </span>
                 </label>
                 <label className="block text-sm font-medium text-ink">
                     Tytuł *
                     <input
+                        data-field="Title"
+                        data-validation="no-emoji"
+                        required
                         type="text"
                         value={value.title}
-                        maxLength={200}
                         onChange={(event) =>
                             onChange((current) => ({
                                 ...current,
@@ -433,6 +490,8 @@ const EditPostScreen = () => {
                 <label className="block text-sm font-medium text-ink">
                     Edycja *
                     <select
+                        data-field="EditionId"
+                        required
                         value={value.editionId}
                         onChange={(event) =>
                             onChange((current) => ({
@@ -477,6 +536,7 @@ const EditPostScreen = () => {
                         Treść wpisu (wymagana)
                     </span>
                     <MarkdownEditor
+                        required
                         key={`${sourceId ?? "new"}-${editorRevision}`}
                         initialValue={value.markdownBody}
                         onChange={(markdownBody) =>
@@ -489,6 +549,26 @@ const EditPostScreen = () => {
         </fieldset>
     );
 
+    const { paginationRef, requestScroll } = usePaginationScroll(postsLoading);
+    const renderPagination = (position: "top" | "bottom") => (
+        <Pagination
+            anchorRef={paginationRef}
+            onNavigate={requestScroll}
+            position={position}
+            onPageSize={(size) => {
+                setPostsPageSize(size);
+                setPostsPage(0);
+                setPostsLoading(true);
+            }}
+            label="Strony wpisów"
+            page={postsPage}
+            pageSize={postsPageSize}
+            total={postsTotal}
+            onPage={refreshPosts}
+            disabled={loading || postsLoading || busy || postsError}
+            className={position === "top" ? "mb-4" : "mt-4"}
+        />
+    );
     return (
         <div className="min-h-screen bg-canvas text-ink-heading">
             <AdminHeader navigate={navigate} />
@@ -572,6 +652,7 @@ const EditPostScreen = () => {
                         />
                     </label>
                 </fieldset>
+                {renderPagination("top")}
                 {loading || postsLoading ? (
                     <p role="status" className="p-4 text-ink-secondary">
                         Ładowanie wpisów…
@@ -602,6 +683,12 @@ const EditPostScreen = () => {
                                         <h3 className="mt-1 break-words text-lg font-semibold">
                                             {post.title}
                                         </h3>
+                                        {post.isPinned && (
+                                            <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-text">
+                                                <FaThumbtack aria-hidden="true" />
+                                                Przypięty
+                                            </p>
+                                        )}
                                         <p className="mt-1 break-words text-xs text-ink-muted">
                                             Nazwa robocza: {postNames[post.id]}
                                         </p>
@@ -626,11 +713,12 @@ const EditPostScreen = () => {
                                         />
                                         {isAdminUser && (
                                             <Button
+                                                variant="danger"
                                                 text="Usuń"
                                                 icon={<FaTrash />}
                                                 disabled={busy}
                                                 onClick={() => void deletePost(post)}
-                                                className="bg-danger px-3 hover:bg-danger-hover"
+                                                className="px-3"
                                             />
                                         )}
                                     </div>
@@ -661,6 +749,20 @@ const EditPostScreen = () => {
                                                 : undefined
                                         }
                                         onClick={() => void changeVisibility(post)}
+                                    />
+                                    <Button
+                                        text={
+                                            pinningId === post.id
+                                                ? "Zapisywanie…"
+                                                : post.isPinned
+                                                  ? "Odepnij"
+                                                  : "Przypnij"
+                                        }
+                                        icon={<FaThumbtack />}
+                                        variant={post.isPinned ? "selected" : "secondary"}
+                                        disabled={busy}
+                                        onClick={() => void changePin(post)}
+                                        title="W jednej edycji może być przypięty jeden wpis."
                                     />
                                     <Button
                                         text="Utwórz kopię"
@@ -709,16 +811,7 @@ const EditPostScreen = () => {
                         ))}
                     </section>
                 )}
-                <Pagination
-                    label="Strony wpisów"
-                    page={postsPage}
-                    pageSize={POSTS_PAGE_SIZE}
-                    total={postsTotal}
-                    onPage={refreshPosts}
-                    disabled={loading || postsLoading || busy || postsError}
-                    summary={<>{postsTotal} wpisów</>}
-                    className="mt-4"
-                />
+                {renderPagination("bottom")}
             </main>
             <Modal
                 isOpen={editingPostId !== null || creating}
@@ -727,15 +820,14 @@ const EditPostScreen = () => {
                 maxWidth="xl"
                 footer={
                     <div className="flex flex-wrap justify-end gap-3">
-                        <button
-                            type="button"
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
                             disabled={busy}
                             onClick={closeEditing}
-                            className="rounded-xl px-4 py-2 text-ink-secondary hover:bg-surface-muted disabled:opacity-50"
-                        >
-                            Anuluj
-                        </button>
+                        />
                         <Button
+                            variant="secondary"
                             text={preview ? "Wróć do edytora" : "Podgląd"}
                             icon={<FaEye />}
                             onClick={() => setPreview((value) => !value)}

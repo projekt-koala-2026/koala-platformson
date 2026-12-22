@@ -8,6 +8,7 @@ import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
 import type { ApiPublicFile, ManagedFile } from "../../types/models";
 import { apiEndpoints } from "../../utils/apiEndpoints";
 import { apiRequestResult } from "../../utils/apiFetcher";
+import { isValidEntityName, NAME_RULE_HINT } from "../../utils/textValidation";
 
 const maxFileSize = 10 * 1024 * 1024;
 const types: Record<string, string> = {
@@ -39,6 +40,8 @@ const ImageHandlingScreen = () => {
     const busy = uploading || deletingId !== null;
 
     const addFile = async (event: FormEvent<HTMLFormElement>) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         if (busy) return;
         if (!selectedFile) {
@@ -46,10 +49,10 @@ const ImageHandlingScreen = () => {
             return;
         }
         const error = validateFile(selectedFile);
-        if (error || !name.trim() || name.trim().length > 100) {
+        if (error || !isValidEntityName(name.trim())) {
             notifyFeedback({
                 tone: "error",
-                message: error ?? "Podaj nazwę pliku o długości do 100 znaków.",
+                message: error ?? `Nazwa pliku: ${NAME_RULE_HINT}`,
             });
             return;
         }
@@ -64,7 +67,8 @@ const ImageHandlingScreen = () => {
             apiEndpoints.publicFiles,
             data,
             "POST",
-            navigate
+            navigate,
+            validationScope
         );
         if (!result.data)
             notifyFeedback({
@@ -126,6 +130,8 @@ const ImageHandlingScreen = () => {
                     </p>
                     <form onSubmit={(event) => void addFile(event)} className="space-y-4">
                         <FileUploader
+                            required
+                            hasFile={Boolean(selectedFile)}
                             accept="image/jpeg,image/png,image/webp,application/pdf"
                             label="Kliknij lub przeciągnij obraz albo PDF"
                             hint="JPG, PNG, WebP, PDF · maksymalnie 10 MB"
@@ -151,6 +157,8 @@ const ImageHandlingScreen = () => {
                         <label className="block text-sm font-medium text-ink">
                             Nazwa w bibliotece (wymagana)
                             <input
+                                data-field="Name"
+                                data-validation="entity-name"
                                 value={name}
                                 onChange={(event) => setName(event.target.value)}
                                 maxLength={100}
@@ -167,13 +175,13 @@ const ImageHandlingScreen = () => {
                             />
                             {selectedFile && (
                                 <Button
+                                    variant="secondary"
                                     text="Anuluj wybór"
                                     disabled={busy}
                                     onClick={() => {
                                         setSelectedFile(null);
                                         setName("");
                                     }}
-                                    className="bg-surface-muted text-ink hover:bg-surface-subtle"
                                 />
                             )}
                         </div>

@@ -120,6 +120,61 @@ public class RodoServiceTests
         return rodo;
     }
 
+    [Theory]
+    [InlineData("present")]
+    [InlineData("missing")]
+    [InlineData("locked")]
+    public async Task DeletePhysicalRodo_LeavesDocumentMetadataForTheCallingOperation(string state)
+    {
+        await using var db = await SeededDb();
+        var document = await AddRodoAsync(db, TestDataSeeder.ID_TEAM_MEMBER_1, ".png", 3);
+        var path = Path.Combine(FilesPath, $"{document.Id}{document.Type}");
+        var files = new Mock<IRodoFileOperations>(MockBehavior.Strict);
+        files.Setup(f => f.Exists(path)).Returns(state != "missing");
+        if (state == "present")
+            files.Setup(f => f.Delete(path));
+        if (state == "locked")
+            files.Setup(f => f.Delete(path)).Throws(new IOException("file locked"));
+        var service = Service(db, files);
+
+        if (state == "locked")
+        {
+            var error = await Assert.ThrowsAsync<KoalaException>(() =>
+                service.INTERNAL_DeleteRodoPhysicalFile(TestDataSeeder.ID_TEAM_1, TestDataSeeder.ID_TEAM_MEMBER_1));
+            Assert.Equal(KoalaErrorCodes.FileNotFound, error.ErrorCode);
+        }
+        else
+        {
+            await service.INTERNAL_DeleteRodoPhysicalFile(TestDataSeeder.ID_TEAM_1, TestDataSeeder.ID_TEAM_MEMBER_1);
+        }
+
+        var member = await db.TeamMembers.AsNoTracking().SingleAsync(m => m.Id == TestDataSeeder.ID_TEAM_MEMBER_1);
+        Assert.Equal(document.Id, member.RodoId);
+        Assert.Equal(TeamMemberRodoState.RODOSTATE_ACCEPETED, member.RodoState);
+        Assert.Equal(3, (await db.Rodos.AsNoTracking().SingleAsync(r => r.Id == document.Id)).Version);
+        files.Verify(f => f.Exists(path), Times.Once);
+        files.Verify(f => f.Delete(path), state == "missing" ? Times.Never() : Times.Once());
+        files.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeletePhysicalRodo_RejectsCrossTeamMemberOrMissingDocumentBeforeStorageAccess(bool crossTeam)
+    {
+        await using var db = await SeededDb();
+        if (crossTeam)
+            await AddRodoAsync(db, TestDataSeeder.ID_TEAM_MEMBER_3);
+        var files = new Mock<IRodoFileOperations>(MockBehavior.Strict);
+        var member = crossTeam ? TestDataSeeder.ID_TEAM_MEMBER_3 : TestDataSeeder.ID_TEAM_MEMBER_1;
+
+        var error = await Assert.ThrowsAsync<KoalaException>(() =>
+            Service(db, files).INTERNAL_DeleteRodoPhysicalFile(TestDataSeeder.ID_TEAM_1, member));
+
+        Assert.Equal(KoalaErrorCodes.TeamMemberRodoNotFound, error.ErrorCode);
+        files.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task AddRodo_SavesDocumentAndStartsAtVersionOne()
     {

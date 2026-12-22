@@ -34,8 +34,16 @@ import { adaptSchool } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult, apiUrl } from "../../utils/apiFetcher";
 import { getStoredUserId, getUserRoles } from "../../utils/authService";
+import { formatDateTime } from "../../utils/dateFormat";
 import { rodoStatus, teamNameStatus } from "../../utils/teamStatus";
-import { containsEmoji, EMOJI_NAME_ERROR, isValidPersonName } from "../../utils/textValidation";
+import {
+    containsEmoji,
+    EMOJI_NAME_ERROR,
+    isValidEntityName,
+    isValidPersonName,
+    NAME_MAX_LENGTH,
+    NAME_RULE_HINT,
+} from "../../utils/textValidation";
 
 const inputClass =
     "mt-1.5 w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink-heading outline-none transition focus:border-brand-focus focus:ring-2 focus:ring-brand-muted disabled:bg-surface-muted";
@@ -43,6 +51,8 @@ const inputClass =
 type Feedback = { tone: "success" | "error"; message: string } | null;
 
 const CaptainHomeScreen = () => {
+    const addMembersFormId = useId();
+
     const navigate = useNavigate();
     const createTeamFormId = useId();
     const teamSelectorLabelId = useId();
@@ -274,6 +284,8 @@ const CaptainHomeScreen = () => {
     const isCaptain = team?.teamCaptain?.id === currentUserId;
 
     const submitTeam = async (event: FormEvent<HTMLFormElement>) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         if (team && !teamRegistrationOpen) return;
         const normalizedName = teamName.trim();
@@ -282,9 +294,10 @@ const CaptainHomeScreen = () => {
             else notifyCreateError(EMOJI_NAME_ERROR);
             return;
         }
-        if (!normalizedName) {
-            if (team) notifyFeedback({ tone: "error", message: "Podaj nazwę drużyny." });
-            else notifyCreateError("Podaj nazwę drużyny.");
+        if (!isValidEntityName(normalizedName)) {
+            if (team)
+                notifyFeedback({ tone: "error", message: `Nazwa drużyny: ${NAME_RULE_HINT}` });
+            else notifyCreateError(`Nazwa drużyny: ${NAME_RULE_HINT}`);
             return;
         }
         if (!team && !schoolId) {
@@ -300,13 +313,15 @@ const CaptainHomeScreen = () => {
                   `${apiEndpoints.teams}/${team.id}/name`,
                   { name: normalizedName, version: team.version },
                   "PUT",
-                  navigate
+                  navigate,
+                  validationScope
               )
             : await apiRequestResult<ApiTeam>(
                   apiEndpoints.teams,
                   { name: normalizedName, schoolId },
                   "POST",
-                  navigate
+                  navigate,
+                  validationScope
               );
 
         if (result.data) {
@@ -363,6 +378,8 @@ const CaptainHomeScreen = () => {
     };
 
     const joinTeam = async (event: FormEvent<HTMLFormElement>) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         const normalizedCode = joinCode.trim().toUpperCase();
         if (!normalizedCode) return;
@@ -372,7 +389,8 @@ const CaptainHomeScreen = () => {
             `${apiEndpoints.teams}/join/${encodeURIComponent(normalizedCode)}`,
             null,
             "POST",
-            navigate
+            navigate,
+            validationScope
         );
         if (!data) {
             notifyFeedback({
@@ -473,6 +491,8 @@ const CaptainHomeScreen = () => {
     };
 
     const addMember = async (event: FormEvent<HTMLFormElement>) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         if (!team || !teamRegistrationOpen) return;
 
@@ -522,7 +542,8 @@ const CaptainHomeScreen = () => {
                 `${apiEndpoints.teams}/${team.id}/member`,
                 member,
                 "POST",
-                navigate
+                navigate,
+                validationScope
             );
             if (result.status !== 200 && result.status !== 201 && result.status !== 204) break;
             addedCount += 1;
@@ -779,6 +800,9 @@ const CaptainHomeScreen = () => {
                                     <label className="block text-sm font-medium text-ink">
                                         Nazwa drużyny
                                         <input
+                                            data-field="Name"
+                                            data-validation="entity-name"
+                                            maxLength={NAME_MAX_LENGTH}
                                             className={inputClass}
                                             value={teamName}
                                             onChange={(event) => setTeamName(event.target.value)}
@@ -792,16 +816,14 @@ const CaptainHomeScreen = () => {
                                             text={saving ? "Zapisywanie…" : "Zapisz nazwę"}
                                             disabled={saving || !teamRegistrationOpen}
                                         />
-                                        <button
-                                            type="button"
-                                            className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink hover:bg-surface-muted"
+                                        <Button
+                                            variant="secondary"
+                                            text="Anuluj"
                                             onClick={() => {
                                                 setTeamName(team.name);
                                                 setEditingName(false);
                                             }}
-                                        >
-                                            Anuluj
-                                        </button>
+                                        />
                                     </div>
                                 </form>
                             ) : (
@@ -882,10 +904,7 @@ const CaptainHomeScreen = () => {
                                                 {team.joinCode.joinCode}
                                             </p>
                                             <p className="mt-2 text-xs text-brand-text">
-                                                Ważny do{" "}
-                                                {new Date(team.joinCode.expiresAt).toLocaleString(
-                                                    "pl-PL"
-                                                )}
+                                                Ważny do {formatDateTime(team.joinCode.expiresAt)}
                                             </p>
                                         </div>
                                     ) : (
@@ -1215,11 +1234,12 @@ const CaptainHomeScreen = () => {
                             </ul>
                             {isCaptain && (
                                 <Button
+                                    variant="danger"
                                     text={saving ? "Usuwanie…" : "Usuń drużynę"}
                                     icon={<FaTrash />}
                                     onClick={() => void deleteTeam()}
                                     disabled={saving}
-                                    className="mt-6 bg-danger hover:bg-danger-hover focus:ring-danger-emphasis"
+                                    className="mt-6"
                                 />
                             )}
                         </section>
@@ -1271,14 +1291,12 @@ const CaptainHomeScreen = () => {
                 maxWidth="xl"
                 footer={
                     <div className="flex flex-wrap justify-end gap-3">
-                        <button
-                            type="button"
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
                             onClick={closeCreateTeam}
                             disabled={saving}
-                            className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink hover:bg-surface-muted disabled:opacity-50"
-                        >
-                            Anuluj
-                        </button>
+                        />
                         <Button
                             type="submit"
                             form={createTeamFormId}
@@ -1293,6 +1311,9 @@ const CaptainHomeScreen = () => {
                     <label className="block text-sm font-medium text-ink">
                         Nazwa drużyny
                         <input
+                            data-field="Name"
+                            data-validation="entity-name"
+                            maxLength={NAME_MAX_LENGTH}
                             className={inputClass}
                             value={teamName}
                             onChange={(event) => setTeamName(event.target.value)}
@@ -1336,8 +1357,25 @@ const CaptainHomeScreen = () => {
                 onClose={closeAddMember}
                 title="Dodaj członków drużyny"
                 maxWidth="lg"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            onClick={closeAddMember}
+                            disabled={saving}
+                        />
+                        <Button
+                            type="submit"
+                            form={addMembersFormId}
+                            text={saving ? "Dodawanie…" : "Dodaj osoby"}
+                            icon={<FaPlus />}
+                            disabled={saving || !teamRegistrationOpen}
+                        />
+                    </div>
+                }
             >
-                <form onSubmit={addMember} className="space-y-5">
+                <form id={addMembersFormId} onSubmit={addMember} className="space-y-5">
                     <p className="text-sm text-ink-muted">
                         Podaj imię i nazwisko osób, które chcesz dodać do drużyny.
                     </p>
@@ -1352,6 +1390,10 @@ const CaptainHomeScreen = () => {
                             <label className="block text-sm font-medium text-ink">
                                 Imię
                                 <input
+                                    data-validation-label={`Osoba ${index + 1} — imię`}
+                                    data-field="NameFirst"
+                                    data-validation="optional-person-name"
+                                    maxLength={NAME_MAX_LENGTH}
                                     className={inputClass}
                                     value={member.nameFirst}
                                     onChange={(event) =>
@@ -1370,6 +1412,10 @@ const CaptainHomeScreen = () => {
                             <label className="block text-sm font-medium text-ink">
                                 Nazwisko
                                 <input
+                                    data-validation-label={`Osoba ${index + 1} — nazwisko`}
+                                    data-field="NameLast"
+                                    data-validation="optional-person-name"
+                                    maxLength={NAME_MAX_LENGTH}
                                     className={inputClass}
                                     value={member.nameLast}
                                     onChange={(event) =>
@@ -1386,26 +1432,9 @@ const CaptainHomeScreen = () => {
                             </label>
                         </fieldset>
                     ))}
-
-                    <div className="flex flex-col-reverse gap-3 border-t border-line-subtle pt-5 sm:flex-row sm:justify-end">
-                        <button
-                            type="button"
-                            onClick={closeAddMember}
-                            disabled={saving}
-                            className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink hover:bg-surface-muted disabled:opacity-50"
-                        >
-                            Anuluj
-                        </button>
-                        <Button
-                            type="submit"
-                            text={saving ? "Dodawanie…" : "Dodaj osoby"}
-                            icon={<FaPlus />}
-                            disabled={saving || !teamRegistrationOpen}
-                        />
-                    </div>
                 </form>
             </Modal>
-            <PublicFooter />
+            <PublicFooter showSponsors={false} />
         </div>
     );
 };

@@ -71,7 +71,8 @@ it("requires a strong password before submitting", async () => {
     await user.click(screen.getByLabelText(/przetwarzanie danych osobowych/i));
     await user.click(screen.getByRole("button", { name: /Utw/ }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/co najmniej 8/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Hasło.*wielką literę/);
+    expect(screen.getByLabelText(/Has/)).toHaveAttribute("aria-invalid", "true");
     expect(post).not.toHaveBeenCalled();
 });
 

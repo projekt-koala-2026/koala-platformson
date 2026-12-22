@@ -57,5 +57,21 @@ namespace koala.src.Modules.Cms.Controllers
             var response = await _postService.GetPostAsync(User, id);
             return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<PostDto>(true, DateTime.UtcNow, null, null, response));
         }
+
+        [AllowAnonymous]
+        [HttpPut("{id}/pin")]
+        public async Task<IActionResult> PinPost([FromRoute] Guid id)
+        {
+            var response = await _postService.PinPostAsync(User, id);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<PostDto>(true, DateTime.UtcNow, null, null, response));
+        }
+
+        [AllowAnonymous]
+        [HttpPut("{id}/unpin")]
+        public async Task<IActionResult> UnPinPost([FromRoute] Guid id)
+        {
+            await _postService.UnPinPostAsync(User, id);
+            return StatusCode(StatusCodes.Status200OK, new ApiResponseWrapper<object>(true, DateTime.UtcNow, null, null, null));
+        }
     }
 }

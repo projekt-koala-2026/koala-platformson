@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { FaEdit, FaFilePdf, FaTrash, FaUpload } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import { useFeedbackNotifier } from "../hooks/useFeedbackState";
@@ -6,6 +6,8 @@ import type { ApiEdition } from "../types/models";
 import { apiEndpoints } from "../utils/apiEndpoints";
 import { apiRequestResult, apiUrl } from "../utils/apiFetcher";
 import { clearStoredSession } from "../utils/authService";
+import { formatDateTime } from "../utils/dateFormat";
+import { reportDateIssues } from "../utils/formValidation";
 import { localTimeHint, parseLocalDateTime, toDateTimeLocal } from "../utils/localDateTime";
 import Button from "./Button";
 import DateTimeInput from "./DateTimeInput";
@@ -23,6 +25,8 @@ export default function EditionTaskFilePanel({
     onBusyChange: (busy: boolean) => void;
     disabled?: boolean;
 }) {
+    const modalFormId = useId();
+
     const navigate = useNavigate();
     const [mode, setMode] = useState<"upload" | "window" | "delete" | null>(null);
     const [file, setFile] = useState<File | null>(null);
@@ -49,7 +53,7 @@ export default function EditionTaskFilePanel({
                 from = parseLocalDateTime(start, edition.taskFileTimeWindowOpen);
                 to = parseLocalDateTime(end, edition.taskFileTimeWindowClose);
             } catch (error) {
-                notifyError((error as Error).message);
+                reportDateIssues(event.currentTarget, (error as Error).message);
                 return;
             }
         }
@@ -61,7 +65,10 @@ export default function EditionTaskFilePanel({
                 !Number.isFinite(to.getTime()) ||
                 from >= to)
         ) {
-            notifyError("Podaj poprawny przedział dostępności: początek przed końcem.");
+            reportDateIssues(
+                event.currentTarget,
+                "Podaj poprawny przedział dostępności: początek przed końcem."
+            );
             return;
         }
         if (mode === "upload" && !file) {
@@ -161,10 +168,10 @@ export default function EditionTaskFilePanel({
                                 onClick={() => open("window")}
                             />
                             <Button
+                                variant="danger"
                                 text="Usuń PDF"
                                 icon={<FaTrash />}
                                 disabled={disabled || busy || edition.state === "CLOSED"}
-                                className="bg-danger hover:bg-danger-hover"
                                 onClick={() => open("delete")}
                             />
                         </>
@@ -173,7 +180,7 @@ export default function EditionTaskFilePanel({
             </div>
             <p className="mt-3 text-sm text-ink-secondary">
                 {edition.hasTaskFile
-                    ? `Dostępny od ${edition.taskFileTimeWindowOpen ? new Date(edition.taskFileTimeWindowOpen).toLocaleString("pl-PL") : "—"} do ${edition.taskFileTimeWindowClose ? new Date(edition.taskFileTimeWindowClose).toLocaleString("pl-PL") : "—"}. Administrator i recenzenci mogą otwierać plik poza tym przedziałem.`
+                    ? `Dostępny od ${edition.taskFileTimeWindowOpen ? formatDateTime(edition.taskFileTimeWindowOpen) : "—"} do ${edition.taskFileTimeWindowClose ? formatDateTime(edition.taskFileTimeWindowClose) : "—"}. Administrator i recenzenci mogą otwierać plik poza tym przedziałem.`
                     : "Nie wgrano jeszcze pliku z zadaniami."}
             </p>
 
@@ -184,8 +191,29 @@ export default function EditionTaskFilePanel({
                 }}
                 title={mode === "delete" ? "Usuń plik zadań" : "Plik zadań i dostępność"}
                 maxWidth="lg"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            disabled={busy}
+                            onClick={() => setMode(null)}
+                        />
+                        <Button
+                            variant={mode === "delete" ? "danger" : "primary"}
+                            text={busy ? "Zapisywanie…" : mode === "delete" ? "Usuń PDF" : "Zapisz"}
+                            type="submit"
+                            form={modalFormId}
+                            disabled={busy || (mode === "upload" && !file)}
+                        />
+                    </div>
+                }
             >
-                <form onSubmit={(event) => void submit(event)} className="space-y-4">
+                <form
+                    id={modalFormId}
+                    onSubmit={(event) => void submit(event)}
+                    className="space-y-4"
+                >
                     {mode !== "delete" && (
                         <p className="text-xs text-ink-secondary">{localTimeHint}</p>
                     )}
@@ -241,20 +269,6 @@ export default function EditionTaskFilePanel({
                                 </div>
                             </>
                         )}
-                        <div className="flex flex-wrap justify-end gap-3">
-                            <Button text="Anuluj" onClick={() => setMode(null)} />
-                            <Button
-                                text={
-                                    busy
-                                        ? "Zapisywanie…"
-                                        : mode === "delete"
-                                          ? "Usuń PDF"
-                                          : "Zapisz"
-                                }
-                                type="submit"
-                                disabled={busy || (mode === "upload" && !file)}
-                            />
-                        </div>
                     </fieldset>
                 </form>
             </Modal>

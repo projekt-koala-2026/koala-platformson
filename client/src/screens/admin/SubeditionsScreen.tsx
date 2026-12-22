@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { FaEdit, FaFlagCheckered, FaPlay, FaPlus, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
@@ -12,14 +12,24 @@ import { useFeedbackNotifier, useFeedbackState } from "../../hooks/useFeedbackSt
 import type { ApiEdition, ApiSubedition } from "../../types/models";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
+import { formatDateTime } from "../../utils/dateFormat";
+import { reportDateIssues } from "../../utils/formValidation";
 import { localTimeHint, parseLocalDateTime, toDateTimeLocal } from "../../utils/localDateTime";
-import { containsEmoji, EMOJI_NAME_ERROR } from "../../utils/textValidation";
+import {
+    containsEmoji,
+    EMOJI_NAME_ERROR,
+    isValidEntityName,
+    NAME_MAX_LENGTH,
+    NAME_RULE_HINT,
+} from "../../utils/textValidation";
 
 const inputClass =
     "mt-2 w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink-heading focus:border-brand-focus focus:outline-none focus:ring-2 focus:ring-brand-muted";
 const statusLabels = { INACTIVE: "Nieaktywna", ACTIVE: "Aktywna", CLOSED: "Zakończona" };
 
 export default function SubeditionsScreen() {
+    const modalFormId = useId();
+
     const navigate = useNavigate();
     const [editions, setEditions] = useState<ApiEdition[]>([]);
     const [editionId, setEditionId] = useState("");
@@ -94,17 +104,23 @@ export default function SubeditionsScreen() {
         setModal(true);
     };
     const save = async (event: FormEvent) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         let start: Date, end: Date;
         try {
             start = parseLocalDateTime(form.answerOpen, editing?.answerOpen);
             end = parseLocalDateTime(form.answerClose, editing?.answerClose);
         } catch (error) {
-            notifyError((error as Error).message);
+            reportDateIssues(event.currentTarget, (error as Error).message);
             return;
         }
         if (containsEmoji(form.name)) {
             setError(EMOJI_NAME_ERROR);
+            return;
+        }
+        if (!isValidEntityName(form.name.trim())) {
+            notifyError(`Nazwa serii: ${NAME_RULE_HINT}`);
             return;
         }
         if (
@@ -113,7 +129,10 @@ export default function SubeditionsScreen() {
             Number.isNaN(end.getTime()) ||
             end <= start
         ) {
-            notifyError("Podaj nazwę i poprawny okres odpowiadania.");
+            reportDateIssues(
+                event.currentTarget,
+                "Data zakończenia musi być późniejsza od daty rozpoczęcia."
+            );
             return;
         }
         setBusy(true);
@@ -130,7 +149,8 @@ export default function SubeditionsScreen() {
                 : apiEndpoints.subeditions(editionId),
             body,
             editing ? "PUT" : "POST",
-            navigate
+            navigate,
+            validationScope
         );
         if (result.data) {
             setItems((previous) =>
@@ -318,13 +338,8 @@ export default function SubeditionsScreen() {
                                                 </h3>
                                                 <p className="mt-1 text-sm text-ink-secondary">
                                                     {statusLabels[item.state] ?? item.state} ·{" "}
-                                                    {new Date(item.answerOpen).toLocaleString(
-                                                        "pl-PL"
-                                                    )}{" "}
-                                                    –{" "}
-                                                    {new Date(item.answerClose).toLocaleString(
-                                                        "pl-PL"
-                                                    )}
+                                                    {formatDateTime(item.answerOpen)} –{" "}
+                                                    {formatDateTime(item.answerClose)}
                                                 </p>
                                                 <RecordDates
                                                     createdAt={item.createdAt}
@@ -361,10 +376,10 @@ export default function SubeditionsScreen() {
                                                             }
                                                         />
                                                         <Button
+                                                            variant="danger"
                                                             text="Usuń"
                                                             icon={<FaTrash />}
                                                             disabled={busy}
-                                                            className="bg-danger hover:bg-danger-hover"
                                                             onClick={() =>
                                                                 void action(item, "delete")
                                                             }
@@ -401,8 +416,24 @@ export default function SubeditionsScreen() {
                 }}
                 title={editing ? "Edytuj serię I etapu" : "Dodaj serię I etapu"}
                 maxWidth="md"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            disabled={busy}
+                            onClick={() => setModal(false)}
+                        />
+                        <Button
+                            type="submit"
+                            form={modalFormId}
+                            text={busy ? "Zapisywanie…" : "Zapisz"}
+                            disabled={busy}
+                        />
+                    </div>
+                }
             >
-                <form onSubmit={(event) => void save(event)} className="space-y-4">
+                <form id={modalFormId} onSubmit={(event) => void save(event)} className="space-y-4">
                     <p className="text-xs text-ink-secondary">{localTimeHint}</p>
                     {error && (
                         <p role="alert" className="app-status-danger rounded-xl border p-3">
@@ -412,6 +443,9 @@ export default function SubeditionsScreen() {
                     <label className="block text-sm text-ink">
                         Nazwa
                         <input
+                            data-field="Name"
+                            data-validation="entity-name"
+                            maxLength={NAME_MAX_LENGTH}
                             className={inputClass}
                             value={form.name}
                             onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -432,19 +466,6 @@ export default function SubeditionsScreen() {
                         disabled={busy}
                         required
                     />
-                    <div className="flex justify-end gap-2">
-                        <Button
-                            text="Anuluj"
-                            disabled={busy}
-                            onClick={() => setModal(false)}
-                            className="bg-surface-subtle text-ink hover:bg-surface-disabled"
-                        />
-                        <Button
-                            type="submit"
-                            text={busy ? "Zapisywanie…" : "Zapisz"}
-                            disabled={busy}
-                        />
-                    </div>
                 </form>
             </Modal>
         </div>

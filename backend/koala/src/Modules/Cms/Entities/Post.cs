@@ -18,6 +18,8 @@ namespace koala.src.Modules.Cms.Entities
         public DateTime UpdatedAt { get; set; }
         [Column("is_visable")]
         public bool IsVisible { get; set; }
+        [Column("is_pinned")]
+        public bool IsPinned { get; set; }
         [Column("version")]
         public int Version { get; set; }    }
 }

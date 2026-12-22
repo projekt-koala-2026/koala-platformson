@@ -1,5 +1,5 @@
 import type { FormEvent } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { FaEdit, FaExternalLinkAlt, FaPlus, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
@@ -8,18 +8,22 @@ import ImagePicker from "../../components/ImagePicker";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
 import SelectListbox from "../../components/SelectListbox";
+import SponsorLogo from "../../components/SponsorLogo";
 import { useFeedbackState } from "../../hooks/useFeedbackState";
 import type { ApiSponsor, Sponsor, SponsorType } from "../../types/models";
 import { adaptSponsor } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult, resolveApiAssetUrl } from "../../utils/apiFetcher";
-import { sponsorTypeOptions } from "../../utils/sponsorTypes";
+import { isValidAssetUrl } from "../../utils/assetUrl";
+import { sponsorFilterTypeOptions, sponsorTypeOptions } from "../../utils/sponsorTypes";
+import { isValidEntityName, NAME_MAX_LENGTH, NAME_RULE_HINT } from "../../utils/textValidation";
 
 interface SponsorForm {
     type: SponsorType;
     name: string;
     websiteUrl: string;
-    logoUrl: string;
+    logoLightUrl: string;
+    logoDarkUrl: string;
     description: string;
     isVisible: boolean;
 }
@@ -27,7 +31,8 @@ const emptyForm: SponsorForm = {
     type: "sponsor",
     name: "",
     websiteUrl: "",
-    logoUrl: "",
+    logoLightUrl: "",
+    logoDarkUrl: "",
     description: "",
     isVisible: true,
 };
@@ -43,19 +48,27 @@ const isHttpUrl = (value: string) => {
 };
 
 const EditSponsorInfo = () => {
+    const modalFormId = useId();
+
     const navigate = useNavigate();
     const [sponsors, setSponsors] = useState<Sponsor[]>([]);
+    const [typeFilter, setTypeFilter] = useState<SponsorType | "all">("all");
     const [versions, setVersions] = useState<Record<string, number>>({});
     const [loading, setLoading] = useState(true);
     const [modal, setModal] = useState<"create" | Sponsor | null>(null);
     const [form, setForm] = useState<SponsorForm>(emptyForm);
     const [saving, setSaving] = useState(false);
-    const [showImagePicker, setShowImagePicker] = useState(false);
+    const [showImagePicker, setShowImagePicker] = useState<"logoLightUrl" | "logoDarkUrl" | null>(
+        null
+    );
     const [pendingId, setPendingId] = useState<string | null>(null);
     const [feedback, setFeedback, notifyFeedback] = useFeedbackState<{
         tone: "success" | "error";
         message: string;
     } | null>(null, "error");
+
+    const visibleSponsors =
+        typeFilter === "all" ? sponsors : sponsors.filter((sponsor) => sponsor.type === typeFilter);
 
     useEffect(() => {
         let active = true;
@@ -91,7 +104,8 @@ const EditSponsorInfo = () => {
             type: sponsor.type,
             name: sponsor.name,
             websiteUrl: sponsor.websiteUrl,
-            logoUrl: sponsor.logoUrl ?? "",
+            logoLightUrl: sponsor.logoLightUrl ?? sponsor.logoUrl ?? "",
+            logoDarkUrl: sponsor.logoDarkUrl ?? "",
             description: sponsor.description ?? "",
             isVisible: sponsor.isVisible,
         });
@@ -106,6 +120,8 @@ const EditSponsorInfo = () => {
     };
 
     const submit = async (event: FormEvent<HTMLFormElement>) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         if (saving) return;
         notifyFeedback(null);
@@ -113,7 +129,8 @@ const EditSponsorInfo = () => {
             type: form.type,
             name: form.name.trim(),
             websiteUrl: form.websiteUrl.trim(),
-            logoUrl: form.logoUrl.trim(),
+            logoLightUrl: form.logoLightUrl.trim(),
+            logoDarkUrl: form.logoDarkUrl.trim(),
             description: form.description.trim(),
             isVisible: form.isVisible,
         };
@@ -121,10 +138,10 @@ const EditSponsorInfo = () => {
             notifyFeedback({ tone: "error", message: "Nazwa sponsora jest wymagana." });
             return;
         }
-        if (normalized.name.length > 50 || !/^[\p{L}\s-]+$/u.test(normalized.name)) {
+        if (!isValidEntityName(normalized.name)) {
             notifyFeedback({
                 tone: "error",
-                message: "Nazwa sponsora: do 50 znaków, wyłącznie litery, spacje i myślniki.",
+                message: `Nazwa sponsora: ${NAME_RULE_HINT}`,
             });
             return;
         }
@@ -135,10 +152,14 @@ const EditSponsorInfo = () => {
             });
             return;
         }
-        if (normalized.logoUrl && !isHttpUrl(normalized.logoUrl)) {
+        if (
+            [normalized.logoLightUrl, normalized.logoDarkUrl].some(
+                (url) => url && !isValidAssetUrl(url)
+            )
+        ) {
             notifyFeedback({
                 tone: "error",
-                message: "Adres logo musi być poprawnym URL-em HTTP lub HTTPS.",
+                message: "Podaj adres logo HTTP lub HTTPS albo wybierz plik z biblioteki.",
             });
             return;
         }
@@ -151,7 +172,8 @@ const EditSponsorInfo = () => {
             contentJson: JSON.stringify({
                 version: "1",
                 sponsor_web_url: normalized.websiteUrl || null,
-                sponsor_logo_image_url: normalized.logoUrl || null,
+                sponsor_logo_image_url_light_theme: normalized.logoLightUrl || null,
+                sponsor_logo_image_url_dark_theme: normalized.logoDarkUrl || null,
                 sponsor_type: normalized.type,
                 body_pl: normalized.description,
             }),
@@ -160,11 +182,12 @@ const EditSponsorInfo = () => {
         };
         setSaving(true);
         if (modal === "create") {
-            const { data: created } = await apiRequestResult<ApiSponsor>(
+            const { data: created, error } = await apiRequestResult<ApiSponsor>(
                 apiEndpoints.sponsors,
                 payload,
                 "POST",
-                navigate
+                navigate,
+                validationScope
             );
             if (created) {
                 const adapted = adaptSponsor(created);
@@ -173,13 +196,20 @@ const EditSponsorInfo = () => {
                 setModal(null);
                 setForm(emptyForm);
                 notifyFeedback({ tone: "success", message: `Dodano sponsora „${adapted.name}”.` });
-            } else notifyFeedback({ tone: "error", message: "Nie udało się dodać sponsora." });
+            } else
+                notifyFeedback({
+                    tone: "error",
+                    message: error?.validationErrors?.length
+                        ? error.message
+                        : "Nie udało się dodać sponsora.",
+                });
         } else if (modal) {
-            const { data: updated } = await apiRequestResult<ApiSponsor>(
+            const { data: updated, error } = await apiRequestResult<ApiSponsor>(
                 `${apiEndpoints.sponsors}/${modal.id}`,
                 payload,
                 "PUT",
-                navigate
+                navigate,
+                validationScope
             );
             if (updated) {
                 const adapted = adaptSponsor(updated);
@@ -193,7 +223,9 @@ const EditSponsorInfo = () => {
             } else
                 notifyFeedback({
                     tone: "error",
-                    message: "Nie udało się zapisać danych sponsora.",
+                    message: error?.validationErrors?.length
+                        ? error.message
+                        : "Nie udało się zapisać danych sponsora.",
                 });
         }
         setSaving(false);
@@ -231,15 +263,26 @@ const EditSponsorInfo = () => {
                             strony.
                         </p>
                     </div>
-                    <Button
-                        text={
-                            <>
-                                <FaPlus />
-                                <span className="ml-2">Dodaj sponsora</span>
-                            </>
-                        }
-                        onClick={openCreate}
-                    />
+                    <div className="flex flex-row gap-4">
+                        <SelectListbox
+                            className="min-w-56 max-w-56"
+                            required
+                            fieldName="Filtrowanie sponsorów po typie"
+                            value={typeFilter}
+                            onChange={(type: SponsorType | "all") => setTypeFilter(type)}
+                            ariaLabelledBy="sponsor-filter-type"
+                            options={sponsorFilterTypeOptions}
+                        ></SelectListbox>
+                        <Button
+                            text={
+                                <>
+                                    <FaPlus />
+                                    <span className="ml-2">Dodaj sponsora</span>
+                                </>
+                            }
+                            onClick={openCreate}
+                        />
+                    </div>
                 </header>
                 {feedback && !modal && (
                     <div
@@ -253,7 +296,7 @@ const EditSponsorInfo = () => {
                     <div className="rounded-2xl border border-line bg-surface p-12 text-center text-sm text-ink-muted">
                         Ładowanie sponsorów…
                     </div>
-                ) : sponsors.length === 0 ? (
+                ) : visibleSponsors.length === 0 ? (
                     <div className="rounded-2xl border border-dashed border-line bg-surface p-12 text-center">
                         <h2 className="font-semibold text-ink-strong">Brak sponsorów</h2>
                         <p className="mt-2 text-sm text-ink-muted">
@@ -262,7 +305,7 @@ const EditSponsorInfo = () => {
                     </div>
                 ) : (
                     <section className="grid gap-5 md:grid-cols-2">
-                        {sponsors.map((sponsor) => (
+                        {visibleSponsors.map((sponsor) => (
                             <article
                                 key={sponsor.id}
                                 className="flex min-h-52 flex-col rounded-2xl border border-line bg-surface p-5 shadow-sm"
@@ -270,14 +313,12 @@ const EditSponsorInfo = () => {
                                 <div className="flex items-start gap-4">
                                     <div className="relative grid h-20 w-28 shrink-0 place-items-center overflow-hidden rounded-xl bg-surface-muted text-xl font-bold text-ink-subtle">
                                         <span>{sponsor.name.charAt(0).toUpperCase()}</span>
-                                        {sponsor.logoUrl && (
-                                            <img
-                                                src={sponsor.logoUrl}
-                                                alt={`Logo ${sponsor.name}`}
-                                                className="absolute inset-0 h-full w-full bg-surface object-contain p-2"
-                                                onError={(event) => {
-                                                    event.currentTarget.hidden = true;
-                                                }}
+                                        {(sponsor.logoLightUrl ||
+                                            sponsor.logoDarkUrl ||
+                                            sponsor.logoUrl) && (
+                                            <SponsorLogo
+                                                sponsor={sponsor}
+                                                className="max-h-20 max-w-32"
                                             />
                                         )}
                                     </div>
@@ -302,15 +343,6 @@ const EditSponsorInfo = () => {
                                             updatedAt={sponsor.updatedAt}
                                             className="mt-2"
                                         />
-                                        <a
-                                            href={sponsor.websiteUrl}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="mt-1 inline-flex max-w-full items-center gap-1 truncate text-sm font-medium text-brand-text hover:underline"
-                                        >
-                                            <span className="truncate">{sponsor.websiteUrl}</span>
-                                            <FaExternalLinkAlt className="shrink-0 text-xs" />
-                                        </a>
                                         {sponsor.websiteUrl && (
                                             <a
                                                 href={sponsor.websiteUrl}
@@ -341,6 +373,7 @@ const EditSponsorInfo = () => {
                                         className="px-3"
                                     />
                                     <Button
+                                        variant="danger"
                                         text={
                                             <>
                                                 <FaTrash />
@@ -349,7 +382,7 @@ const EditSponsorInfo = () => {
                                         }
                                         onClick={() => void remove(sponsor)}
                                         disabled={pendingId === sponsor.id}
-                                        className="bg-danger px-3 hover:bg-danger-hover focus:ring-danger-emphasis"
+                                        className="px-3"
                                     />
                                 </div>
                             </article>
@@ -362,8 +395,24 @@ const EditSponsorInfo = () => {
                 onClose={closeModal}
                 title={modal === "create" ? "Dodaj sponsora" : "Edytuj sponsora"}
                 maxWidth="lg"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            onClick={closeModal}
+                            disabled={saving}
+                        />
+                        <Button
+                            type="submit"
+                            form={modalFormId}
+                            text={saving ? "Zapisywanie…" : "Zapisz"}
+                            disabled={saving}
+                        />
+                    </div>
+                }
             >
-                <form onSubmit={submit} className="space-y-4">
+                <form id={modalFormId} onSubmit={submit} className="space-y-4">
                     {feedback?.tone === "error" && (
                         <p role="alert" className="app-status-danger rounded-xl border p-3 text-sm">
                             {feedback.message}
@@ -371,9 +420,11 @@ const EditSponsorInfo = () => {
                     )}
                     <div>
                         <p id="sponsor-type-label" className="mb-1.5 text-sm font-medium text-ink">
-                            Typ wpisu
+                            Typ sponsora <span className="text-danger">*</span>
                         </p>
                         <SelectListbox
+                            required
+                            fieldName="Type"
                             value={form.type}
                             options={sponsorTypeOptions}
                             onChange={(type) => setForm((value) => ({ ...value, type }))}
@@ -381,10 +432,12 @@ const EditSponsorInfo = () => {
                         />
                     </div>
                     <label className="block text-sm font-medium text-ink">
-                        Nazwa *
+                        Nazwa <span className="text-danger">*</span>
                         <input
+                            data-field="Name"
+                            data-validation="entity-name"
                             value={form.name}
-                            maxLength={50}
+                            maxLength={NAME_MAX_LENGTH}
                             onChange={(event) =>
                                 setForm((value) => ({ ...value, name: event.target.value }))
                             }
@@ -395,6 +448,8 @@ const EditSponsorInfo = () => {
                     <label className="block text-sm font-medium text-ink">
                         Adres strony (opcjonalnie)
                         <input
+                            data-validation="http-url"
+                            data-field="WebsiteUrl"
                             type="url"
                             value={form.websiteUrl}
                             onChange={(event) =>
@@ -404,41 +459,64 @@ const EditSponsorInfo = () => {
                             placeholder="https://…"
                         />
                     </label>
-                    <label className="block text-sm font-medium text-ink">
-                        Adres logo (opcjonalnie)
-                        <input
-                            type="url"
-                            value={form.logoUrl}
-                            onChange={(event) =>
-                                setForm((value) => ({ ...value, logoUrl: event.target.value }))
-                            }
-                            className={inputClass}
-                            placeholder="https://…"
-                        />
-                    </label>
                     <p className="text-xs text-ink-muted">
-                        Bez logo wyświetlimy nazwę. Bez adresu strony wpis nie będzie odnośnikiem.
+                        Możesz dodać logo dla każdego motywu. Jeśli podasz tylko jedno, będzie
+                        używane w obu. Bez logo wyświetlimy nazwę.
                     </p>
-                    <button
-                        type="button"
-                        onClick={() => setShowImagePicker(true)}
-                        disabled={saving}
-                        className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-brand-text hover:bg-brand-soft"
-                    >
-                        Wybierz logo z biblioteki
-                    </button>
-                    {form.logoUrl && isHttpUrl(form.logoUrl) && (
-                        <div className="grid min-h-28 place-items-center rounded-xl border border-line bg-canvas p-4">
-                            <img
-                                src={form.logoUrl}
-                                alt="Podgląd logo"
-                                className="max-h-20 max-w-full object-contain"
-                            />
-                        </div>
-                    )}
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        {(["logoLightUrl", "logoDarkUrl"] as const).map((field) => (
+                            <div
+                                key={field}
+                                className="space-y-3 rounded-xl border border-line p-3"
+                            >
+                                <label className="block text-sm font-medium text-ink">
+                                    {field === "logoLightUrl"
+                                        ? "Logo — jasny motyw"
+                                        : "Logo — ciemny motyw"}
+                                    <input
+                                        type="text"
+                                        inputMode="url"
+                                        data-validation="asset-url"
+                                        value={form[field]}
+                                        onChange={(event) =>
+                                            setForm((value) => ({
+                                                ...value,
+                                                [field]: event.target.value,
+                                            }))
+                                        }
+                                        className={inputClass}
+                                        placeholder="https://…"
+                                    />
+                                </label>
+                                <Button
+                                    variant="secondary"
+                                    text="Wybierz z biblioteki"
+                                    onClick={() => setShowImagePicker(field)}
+                                    disabled={saving}
+                                />
+                                {form[field] && isValidAssetUrl(form[field]) && (
+                                    <div
+                                        className={`grid h-28 place-items-center rounded-lg border border-line p-3 ${field === "logoLightUrl" ? "bg-white" : "bg-neutral-900"}`}
+                                    >
+                                        <img
+                                            src={resolveApiAssetUrl(form[field])}
+                                            alt={
+                                                field === "logoLightUrl"
+                                                    ? "Podgląd logo — jasny motyw"
+                                                    : "Podgląd logo — ciemny motyw"
+                                            }
+                                            className="max-h-20 max-w-full object-contain"
+                                        />
+                                    </div>
+                                )}
+                            </div>
+                        ))}
+                    </div>
                     <label className="block text-sm font-medium text-ink">
-                        Opis
+                        Opis <span className="text-danger">*</span>
                         <textarea
+                            required
+                            data-field="Description"
                             value={form.description}
                             onChange={(event) =>
                                 setForm((value) => ({ ...value, description: event.target.value }))
@@ -456,7 +534,7 @@ const EditSponsorInfo = () => {
                                     isVisible: event.target.checked,
                                 }))
                             }
-                            className="mt-0.5 h-4 w-4 rounded border-line-strong text-brand-text focus:ring-brand-focus"
+                            className="mt-0.5"
                         />
                         <span>
                             <span className="block text-sm font-medium text-ink">
@@ -467,38 +545,21 @@ const EditSponsorInfo = () => {
                             </span>
                         </span>
                     </label>
-                    <div className="flex justify-end gap-3 pt-2">
-                        <button
-                            type="button"
-                            onClick={closeModal}
-                            disabled={saving}
-                            className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink hover:bg-surface-muted disabled:opacity-50"
-                        >
-                            Anuluj
-                        </button>
-                        <Button
-                            type="submit"
-                            text={saving ? "Zapisywanie…" : "Zapisz"}
-                            disabled={saving}
-                        />
-                    </div>
                 </form>
             </Modal>
             <Modal
-                isOpen={showImagePicker}
-                onClose={() => setShowImagePicker(false)}
+                isOpen={showImagePicker !== null}
+                onClose={() => setShowImagePicker(null)}
                 title="Wybierz logo z biblioteki"
                 maxWidth="xl"
             >
                 <ImagePicker
                     navigate={navigate}
                     onSelect={(image) => {
-                        const logoUrl = new URL(
-                            resolveApiAssetUrl(image.filePath),
-                            window.location.origin
-                        ).href;
-                        setForm((value) => ({ ...value, logoUrl }));
-                        setShowImagePicker(false);
+                        const logoUrl = image.filePath;
+                        if (showImagePicker)
+                            setForm((value) => ({ ...value, [showImagePicker]: logoUrl }));
+                        setShowImagePicker(null);
                     }}
                 />
             </Modal>

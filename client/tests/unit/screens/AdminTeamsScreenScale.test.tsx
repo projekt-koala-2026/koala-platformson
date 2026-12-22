@@ -11,7 +11,7 @@ import { server } from "../../mocks/server";
 
 vi.mock("../../../src/components/AdminHeader", () => ({ default: () => null }));
 
-const teamsUrl = `${apiUrl}${apiEndpoints.adminTeams}`;
+const teamsUrl = `${apiUrl}${apiEndpoints.teams}`;
 const peopleTeamsUrl = `${apiUrl}${apiEndpoints.teams}`;
 const schoolsUrl = `${apiUrl}${apiEndpoints.schools}`;
 const editionsUrl = `${apiUrl}${apiEndpoints.editions}`;
@@ -106,14 +106,21 @@ const handlers = (
     );
 };
 
-it("keeps personal member fields out of the ordinary admin team list", async () => {
-    handlers([adminTeam(1)]);
+it("shows full team details to an ordinary admin without exposing RODO documents", async () => {
+    storeSession({
+        id: "admin",
+        roles: ["ORGANIZATION_ADMIN"],
+        createdAt: "",
+        updatedAt: "",
+        version: 1,
+    });
+    handlers([moderatorTeam(1)]);
     renderWithRouter(<AdminTeamsScreen />);
 
     expect(await screen.findByRole("cell", { name: "Mock team 001" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Mock Technical School" })).toBeInTheDocument();
-    expect(screen.queryByRole("columnheader", { name: "Członkowie" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("columnheader", { name: "Szczegóły" })).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Członkowie" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Szczegóły" })).toBeInTheDocument();
 });
 
 it("renders a large mock team directory in a horizontally scrollable table", async () => {

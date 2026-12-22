@@ -16,6 +16,7 @@ const SubeditionsScreen = lazy(() => import("./screens/admin/SubeditionsScreen")
 const CompetitionTasksScreen = lazy(() => import("./screens/admin/CompetitionTasksScreen"));
 const RankingsScreen = lazy(() => import("./screens/admin/RankingsScreen"));
 const AssignReviewersScreen = lazy(() => import("./screens/admin/AssignReviewersScreen"));
+const AdminReviewsScreen = lazy(() => import("./screens/admin/AdminReviewsScreen"));
 const ReviewerTasksScreen = lazy(() => import("./screens/admin/ReviewerTasksScreen"));
 const EditHistory = lazy(() => import("./screens/admin/EditHistoryScreen"));
 const EditKoalicjantInfo = lazy(() => import("./screens/admin/EditKoalicjantInfoScreen"));
@@ -237,6 +238,14 @@ export default function App() {
                             element={
                                 <ProtectedRoute allowedRoles={adminOnly} redirectTo="/admin/login">
                                     <RankingsScreen />
+                                </ProtectedRoute>
+                            }
+                        />
+                        <Route
+                            path="/admin/review-corrections"
+                            element={
+                                <ProtectedRoute allowedRoles={adminOnly} redirectTo="/admin/login">
+                                    <AdminReviewsScreen />
                                 </ProtectedRoute>
                             }
                         />

@@ -1,10 +1,11 @@
 import type { FormEvent } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { FaFileImport, FaPlus, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import Modal from "../../components/Modal";
+import NumberInput from "../../components/NumberInput";
 import RecordDates from "../../components/RecordDates";
 import SchoolsTable from "../../components/SchoolsTable";
 import { useFeedbackState } from "../../hooks/useFeedbackState";
@@ -12,7 +13,12 @@ import type { ApiSchool, School } from "../../types/models";
 import { adaptSchool } from "../../utils/apiAdapters";
 import { apiEndpoints } from "../../utils/apiEndpoints";
 import { apiFormRequest, apiRequestResult } from "../../utils/apiFetcher";
-import { containsEmoji, EMOJI_NAME_ERROR } from "../../utils/textValidation";
+import {
+    containsEmoji,
+    EMOJI_NAME_ERROR,
+    isValidEntityName,
+    NAME_MAX_LENGTH,
+} from "../../utils/textValidation";
 
 const SCHOOLS_PAGE_SIZE = 500;
 const MAX_SCHOOL_PAGES = 200;
@@ -92,22 +98,25 @@ const inputClass =
 
 const SchoolFields = ({ value, disabled, onChange }: SchoolFieldsProps) => (
     <div className="grid gap-4 sm:grid-cols-2">
-        <label className="text-sm font-medium text-ink">
-            RSPO *
-            <input
-                type="number"
+        <div className="text-sm font-medium text-ink">
+            <NumberInput
+                label="RSPO *"
                 min="1"
                 value={value.rspo}
-                onChange={(event) => onChange("rspo", event.target.value)}
+                onValueChange={(value) => onChange("rspo", value)}
                 className={inputClass}
                 disabled={disabled}
                 required
             />
-        </label>
+        </div>
         <label className="text-sm font-medium text-ink">
-            Nazwa skrócona
+            Nazwa skrócona *
             <input
+                data-field="NameShort"
+                data-validation="entity-name"
+                maxLength={NAME_MAX_LENGTH}
                 value={value.nameShort}
+                required
                 onChange={(event) => onChange("nameShort", event.target.value)}
                 className={inputClass}
                 disabled={disabled}
@@ -135,6 +144,9 @@ const SchoolFields = ({ value, disabled, onChange }: SchoolFieldsProps) => (
         <label className="text-sm font-medium text-ink sm:col-span-2">
             Pełna nazwa *
             <input
+                data-field="NameFull"
+                data-validation="entity-name"
+                maxLength={NAME_MAX_LENGTH}
                 value={value.name}
                 onChange={(event) => onChange("name", event.target.value)}
                 className={inputClass}
@@ -194,6 +206,7 @@ const SchoolFields = ({ value, disabled, onChange }: SchoolFieldsProps) => (
         <label className="text-sm font-medium text-ink sm:col-span-2">
             E-mail *
             <input
+                data-field="Email"
                 type="email"
                 value={value.email}
                 onChange={(event) => onChange("email", event.target.value)}
@@ -234,6 +247,8 @@ const isValidSchool = (form: SchoolForm) => {
     return (
         Number.isInteger(rspo) &&
         rspo > 0 &&
+        isValidEntityName(form.name.trim()) &&
+        isValidEntityName(form.nameShort.trim()) &&
         [form.name, form.state, form.city, form.type, form.road, form.building, form.email].every(
             (field) => field.trim()
         )
@@ -253,6 +268,12 @@ const schoolHasEmoji = (form: SchoolForm) =>
     ].some(containsEmoji);
 
 const AdminSchoolsScreen = () => {
+    const editFormId = useId();
+
+    const importFormId = useId();
+
+    const createFormId = useId();
+
     const navigate = useNavigate();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [schools, setSchools] = useState<School[]>([]);
@@ -356,6 +377,7 @@ const AdminSchoolsScreen = () => {
     };
 
     const handleImportCsv = async (event: FormEvent<HTMLFormElement>) => {
+        const validationScope = event.currentTarget;
         event.preventDefault();
         if (!csvFile) {
             setError("Wybierz plik CSV przed importem.");
@@ -365,14 +387,20 @@ const AdminSchoolsScreen = () => {
         formData.append("File", csvFile);
         setAction("import");
         notifyFeedback(null);
+        let importError: string | undefined;
         const importedCount = await apiFormRequest<number>(
             `${apiEndpoints.schools}/import`,
             formData,
-            navigate
+            navigate,
+            (message) => {
+                importError = message;
+            },
+            validationScope
         );
         if (importedCount === null) {
             setError(
-                "Nie udało się zaimportować pliku CSV. Sprawdź format pliku i spróbuj ponownie."
+                importError ??
+                    "Nie udało się zaimportować pliku CSV. Sprawdź format pliku i spróbuj ponownie."
             );
         } else {
             setSuccess(
@@ -387,6 +415,8 @@ const AdminSchoolsScreen = () => {
     };
 
     const handleCreateSchool = async (event: FormEvent<HTMLFormElement>) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         notifyFeedback(null);
         if (schoolHasEmoji(newSchool)) {
@@ -399,11 +429,12 @@ const AdminSchoolsScreen = () => {
         }
         const payload = payloadFromForm(newSchool);
         setAction("create");
-        const { data: created } = await apiRequestResult<ApiSchool>(
+        const { data: created, error } = await apiRequestResult<ApiSchool>(
             apiEndpoints.schools,
             payload,
             "POST",
-            navigate
+            navigate,
+            validationScope
         );
         if (created) {
             setNewSchool(emptySchool);
@@ -411,7 +442,11 @@ const AdminSchoolsScreen = () => {
             setSuccess(`Dodano szkołę „${created.nameFull || payload.nameFull}”.`);
             await loadSchools();
         } else {
-            setError("Nie udało się dodać szkoły. Sprawdź, czy numer RSPO nie jest już zajęty.");
+            setError(
+                error?.validationErrors?.length
+                    ? error.message
+                    : "Nie udało się dodać szkoły. Sprawdź, czy numer RSPO nie jest już zajęty."
+            );
         }
         setAction(null);
     };
@@ -429,6 +464,8 @@ const AdminSchoolsScreen = () => {
     };
 
     const handleUpdateSchool = async (event: FormEvent<HTMLFormElement>) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         if (schoolHasEmoji(editSchool)) {
             setError(EMOJI_NAME_ERROR);
@@ -451,11 +488,12 @@ const AdminSchoolsScreen = () => {
         }
         setAction("update");
         notifyFeedback(null);
-        const { data: updated } = await apiRequestResult<ApiSchool>(
+        const { data: updated, error } = await apiRequestResult<ApiSchool>(
             `${apiEndpoints.schools}/${source.id}`,
             { ...payload, version: source.version },
             "PUT",
-            navigate
+            navigate,
+            validationScope
         );
         if (updated) {
             const adapted = adaptSchool(updated);
@@ -466,7 +504,11 @@ const AdminSchoolsScreen = () => {
             setSelectedSchool(null);
             setSuccess("Dane szkoły zostały zapisane.");
         } else {
-            setError("Nie udało się zapisać zmian. Dane w formularzu zostały zachowane.");
+            setError(
+                error?.validationErrors?.length
+                    ? error.message
+                    : "Nie udało się zapisać zmian. Dane w formularzu zostały zachowane."
+            );
         }
         setAction(null);
     };
@@ -601,11 +643,12 @@ const AdminSchoolsScreen = () => {
                             </p>
                         </div>
                         <Button
+                            variant="danger"
                             text={action === "delete-all" ? "Usuwanie…" : "Wyczyść całą bazę"}
                             icon={<FaTrash />}
                             onClick={() => void handleDeleteAll()}
                             disabled={isBusy || schools.length === 0}
-                            className="mt-4 bg-danger hover:bg-danger-hover active:bg-danger-active focus-visible:ring-danger-focus sm:mt-0 sm:shrink-0"
+                            className="mt-4 sm:mt-0 sm:shrink-0"
                         />
                     </div>
                 </section>
@@ -616,26 +659,27 @@ const AdminSchoolsScreen = () => {
                 onClose={closeCreateModal}
                 title="Dodaj szkołę"
                 maxWidth="lg"
-            >
-                {modalError}
-                <form onSubmit={handleCreateSchool}>
-                    <SchoolFields value={newSchool} disabled={isBusy} onChange={updateNewSchool} />
-                    <div className="mt-6 flex flex-wrap justify-end gap-3">
-                        <button
-                            type="button"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
                             onClick={closeCreateModal}
                             disabled={isBusy}
-                            className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink-secondary transition hover:bg-surface-muted disabled:opacity-50"
-                        >
-                            Anuluj
-                        </button>
+                        />
                         <Button
                             type="submit"
+                            form={createFormId}
                             text={action === "create" ? "Dodawanie…" : "Dodaj szkołę"}
                             icon={<FaPlus />}
                             disabled={isBusy}
                         />
                     </div>
+                }
+            >
+                {modalError}
+                <form id={createFormId} onSubmit={handleCreateSchool}>
+                    <SchoolFields value={newSchool} disabled={isBusy} onChange={updateNewSchool} />
                 </form>
             </Modal>
 
@@ -644,13 +688,33 @@ const AdminSchoolsScreen = () => {
                 onClose={closeImportModal}
                 title="Importuj szkoły z CSV"
                 maxWidth="md"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            onClick={closeImportModal}
+                            disabled={isBusy}
+                        />
+                        <Button
+                            type="submit"
+                            form={importFormId}
+                            text={action === "import" ? "Importowanie…" : "Importuj"}
+                            icon={<FaFileImport />}
+                            disabled={isBusy || !csvFile}
+                        />
+                    </div>
+                }
             >
                 {modalError}
-                <form onSubmit={handleImportCsv}>
+                <form id={importFormId} onSubmit={handleImportCsv}>
                     <p className="text-sm leading-6 text-ink-secondary">
                         Wybierz aktualny wykaz szkół w formacie CSV obsługiwanym przez serwer.
                     </p>
                     <input
+                        required
+                        data-field="File"
+                        data-validation-label="Wykaz szkół CSV"
                         ref={fileInputRef}
                         type="file"
                         accept=".csv,text/csv"
@@ -658,22 +722,6 @@ const AdminSchoolsScreen = () => {
                         onChange={(event) => setCsvFile(event.target.files?.[0] ?? null)}
                         className="mt-5 w-full min-w-0 rounded-xl border border-line bg-surface text-sm text-ink-secondary file:mr-4 file:border-0 file:bg-brand-soft file:px-4 file:py-3 file:font-medium file:text-brand-text-strong hover:file:bg-brand-muted disabled:opacity-50"
                     />
-                    <div className="mt-6 flex flex-wrap justify-end gap-3">
-                        <button
-                            type="button"
-                            onClick={closeImportModal}
-                            disabled={isBusy}
-                            className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink-secondary transition hover:bg-surface-muted disabled:opacity-50"
-                        >
-                            Anuluj
-                        </button>
-                        <Button
-                            type="submit"
-                            text={action === "import" ? "Importowanie…" : "Importuj"}
-                            icon={<FaFileImport />}
-                            disabled={isBusy || !csvFile}
-                        />
-                    </div>
                 </form>
             </Modal>
 
@@ -682,10 +730,35 @@ const AdminSchoolsScreen = () => {
                 onClose={closeEditModal}
                 title="Edytuj szkołę"
                 maxWidth="lg"
+                footer={
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <Button
+                            variant="danger"
+                            text={action === "delete-one" ? "Usuwanie…" : "Usuń szkołę"}
+                            icon={<FaTrash />}
+                            onClick={() => void handleDeleteSingle()}
+                            disabled={isBusy}
+                        />
+                        <div className="flex flex-wrap gap-3">
+                            <Button
+                                variant="secondary"
+                                text="Anuluj"
+                                onClick={closeEditModal}
+                                disabled={isBusy}
+                            />
+                            <Button
+                                type="submit"
+                                form={editFormId}
+                                text={action === "update" ? "Zapisywanie…" : "Zapisz zmiany"}
+                                disabled={isBusy}
+                            />
+                        </div>
+                    </div>
+                }
             >
                 {modalError}
                 {selectedSchool && (
-                    <form onSubmit={handleUpdateSchool}>
+                    <form id={editFormId} onSubmit={handleUpdateSchool}>
                         <RecordDates
                             createdAt={selectedSchool.createdAt}
                             updatedAt={selectedSchool.updatedAt}
@@ -696,30 +769,6 @@ const AdminSchoolsScreen = () => {
                             disabled={isBusy}
                             onChange={updateEditedSchool}
                         />
-                        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-                            <Button
-                                text={action === "delete-one" ? "Usuwanie…" : "Usuń szkołę"}
-                                icon={<FaTrash />}
-                                onClick={() => void handleDeleteSingle()}
-                                disabled={isBusy}
-                                className="bg-danger hover:bg-danger-hover active:bg-danger-active focus-visible:ring-danger-focus"
-                            />
-                            <div className="flex flex-wrap gap-3">
-                                <button
-                                    type="button"
-                                    onClick={closeEditModal}
-                                    disabled={isBusy}
-                                    className="rounded-xl px-4 py-2.5 text-sm font-medium text-ink-secondary transition hover:bg-surface-muted disabled:opacity-50"
-                                >
-                                    Anuluj
-                                </button>
-                                <Button
-                                    type="submit"
-                                    text={action === "update" ? "Zapisywanie…" : "Zapisz zmiany"}
-                                    disabled={isBusy}
-                                />
-                            </div>
-                        </div>
                     </form>
                 )}
             </Modal>

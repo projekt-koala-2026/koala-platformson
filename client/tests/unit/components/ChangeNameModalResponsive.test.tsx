@@ -18,6 +18,67 @@ const profile = {
     version: 7,
 };
 
+it("administrator edytuje wskazane konto, nie własne, i otrzymuje aktualną wersję użytkownika", async () => {
+    localStorage.setItem("userId", "administrator");
+    const saved = vi.fn();
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.users}/${profile.id}`, () =>
+            HttpResponse.json({ data: profile })
+        ),
+        http.put(`${apiUrl}${apiEndpoints.users}/${profile.id}/name`, async ({ request }) => {
+            expect(await request.json()).toEqual({
+                nameFirst: "Anna",
+                nameLast: "User",
+                version: 7,
+            });
+            return HttpResponse.json({ data: { ...profile, nameFirst: "Anna", version: 8 } });
+        })
+    );
+    const { user } = renderWithRouter(
+        <ChangeNameModal isOpen userId={profile.id} onSaved={saved} onClose={vi.fn()} />
+    );
+    const first = await screen.findByRole("textbox", { name: "Imię" });
+    await waitFor(() => expect(first).toHaveValue("Mock"));
+    expect(screen.getByText(`Konto: ${profile.email}`)).toBeInTheDocument();
+    await user.clear(first);
+    await user.type(first, "Anna");
+    await user.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
+    await waitFor(() =>
+        expect(saved).toHaveBeenCalledWith(
+            expect.objectContaining({ id: profile.id, nameFirst: "Anna", version: 8 })
+        )
+    );
+});
+
+it("po 409 blokuje zapis do wczytania bieżącej wersji konta", async () => {
+    let version = 7;
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.users}/${profile.id}`, () =>
+            HttpResponse.json({ data: { ...profile, version } })
+        ),
+        http.put(`${apiUrl}${apiEndpoints.users}/${profile.id}/name`, () => {
+            version = 8;
+            return HttpResponse.json(
+                { errorCode: "KOALA_RESOURCE_VERSION_CONFLICT" },
+                { status: 409 }
+            );
+        })
+    );
+    const { user } = renderWithRouter(
+        <ChangeNameModal isOpen userId={profile.id} onClose={vi.fn()} />
+    );
+    await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Zapisz zmiany" })).toBeEnabled()
+    );
+    await user.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
+    const reload = await screen.findByRole("button", { name: "Wczytaj aktualne dane" });
+    expect(screen.getByRole("button", { name: "Zapisz zmiany" })).toBeDisabled();
+    await user.click(reload);
+    await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Zapisz zmiany" })).toBeEnabled()
+    );
+});
+
 it("loads the profile and saves trimmed names with the current version", async () => {
     localStorage.setItem("userId", profile.id);
     const update = vi.fn();
@@ -36,8 +97,8 @@ it("loads the profile and saves trimmed names with the current version", async (
     const firstName = await screen.findByRole("textbox", { name: /Imi/ });
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveClass("max-h-full", "min-w-0");
-    expect(firstName).toHaveValue("Mock");
     await waitFor(() => expect(firstName).toBeEnabled());
+    expect(firstName).toHaveValue("Mock");
     await user.clear(firstName);
     await user.type(firstName, "  Ada  ");
     const lastName = screen.getByRole("textbox", { name: /Nazwisko/ });

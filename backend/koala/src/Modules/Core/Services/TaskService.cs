@@ -408,7 +408,6 @@ namespace koala.src.Modules.Core.Services
         public async Task<(List<TaskItemDto>, ApiPagination)> GetActiveTaskItemsAsync(ClaimsPrincipal? claimsPrincipal, PageQueryDto pageQueryDto)
         {
             bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
-            bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
 
             if (!isAuthenticated)
             {
@@ -424,8 +423,22 @@ namespace koala.src.Modules.Core.Services
             }
 
             var activeSeriesIds = Etap1Series.Select(e1s => e1s.Id).ToList();
-            var tasks = await _db.TaskItems.Include(ti => ti.TaskParts).ThenInclude(tp => tp.TaskAnswers).AsNoTracking()
-                .Where(ti => activeSeriesIds.Contains(ti.Etap1SeriesId))
+            var query = _db.TaskItems.AsNoTracking().Where(task => activeSeriesIds.Contains(task.Etap1SeriesId));
+            if (ClaimsHelper.IsRoleCaptain(claimsPrincipal))
+            {
+                var team = await _accountModule.Internal_GetTeamForCaptainAsync(ClaimsHelper.GetUserGuid(claimsPrincipal));
+                if (team == null)
+                    return ([], new ApiPagination(pageQueryDto.PageNumber, pageQueryDto.PageSize, 0));
+
+                bool primary = team.Tier == CompetitionTiers.TIER_1;
+                bool secondary = team.Tier == CompetitionTiers.TIER_2;
+                query = query.Where(task => task.Etap1Series.EditionId == team.EditionId &&
+                    task.Etap1Series.Edition.State == LifecycleStates.STATE_ACTIVE &&
+                    ((primary && task.IsPrimarySchoolTask) || (secondary && task.IsSecondarySchoolTask)));
+            }
+
+            var tasks = await query.Include(task => task.TaskParts)
+                .OrderBy(task => task.Id)
                 .Skip(pageQueryDto.PageSize * pageQueryDto.PageNumber)
                 .Take(pageQueryDto.PageSize)
                 .ToListAsync();
@@ -455,7 +468,7 @@ namespace koala.src.Modules.Core.Services
                     )   
                 ).ToList()
             )).ToList(),
-            new ApiPagination(pageQueryDto.PageNumber, pageQueryDto.PageSize, await _db.TaskItems.CountAsync(ti => activeSeriesIds.Contains(ti.Etap1SeriesId)))
+            new ApiPagination(pageQueryDto.PageNumber, pageQueryDto.PageSize, await query.CountAsync())
             );
         }
 
@@ -856,7 +869,7 @@ namespace koala.src.Modules.Core.Services
             return (entities, new ApiPagination(pageQueryDto.PageNumber, pageQueryDto.PageSize, totalCount));
         }
 
-        public async Task<TaskSubmissionDto> UpdateTaskSubmissionTeamAsync(ClaimsPrincipal? claimsPrincipal, Guid Etap1Series_id, Guid task_part_id, Guid team_id, UpsertTaskSubmissionDto submitTaskSubmissionDto)
+        public async Task<TeamTaskSubmissionDto> UpdateTaskSubmissionTeamAsync(ClaimsPrincipal? claimsPrincipal, Guid Etap1Series_id, Guid task_part_id, Guid team_id, UpsertTaskSubmissionDto submitTaskSubmissionDto)
         {
             bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
 
@@ -907,21 +920,13 @@ namespace koala.src.Modules.Core.Services
             }
 
             if (task.TaskItem.Etap1Series.State != LifecycleStates.STATE_ACTIVE ||
-                !((task.TaskItem.IsPrimarySchoolTask == true && (teamInfo.Tier == CompetitionTiers.TIER_1 || teamInfo.Tier == CompetitionTiers.TIER_2)) ||
-                  (task.TaskItem.IsSecondarySchoolTask == true && teamInfo.Tier == CompetitionTiers.TIER_2)))
+                !((task.TaskItem.IsPrimarySchoolTask && teamInfo.Tier == CompetitionTiers.TIER_1) ||
+                  (task.TaskItem.IsSecondarySchoolTask && teamInfo.Tier == CompetitionTiers.TIER_2)))
             {
                 throw new KoalaException(KoalaErrorCodes.Forbidden, "This task is not available to the team");
             }
 
-            TaskPartSubmission? submission = null;
-            if (teamInfo.Tier == CompetitionTiers.TIER_1)
-            {
-                submission = await _db.TaskSubmissions.Include(e => e.TaskPart).ThenInclude(t => t.TaskItem).FirstOrDefaultAsync(e => e.TaskPartId == task_part_id && e.TaskPart.TaskItem.IsPrimarySchoolTask && e.TeamId == team_id);
-            }
-            if (teamInfo.Tier == CompetitionTiers.TIER_2)
-            {
-                submission = await _db.TaskSubmissions.Include(e => e.TaskPart).ThenInclude(t => t.TaskItem).FirstOrDefaultAsync(e => e.TaskPartId == task_part_id && (e.TaskPart.TaskItem.IsPrimarySchoolTask || e.TaskPart.TaskItem.IsSecondarySchoolTask) && e.TeamId == team_id);
-            }
+            var submission = await _db.TaskSubmissions.FindAsync(team_id, task_part_id);
 
             if (submission == null)
             {
@@ -955,99 +960,78 @@ namespace koala.src.Modules.Core.Services
 
             await SaveSubmissionsAsync();
 
-            return new TaskSubmissionDto
-            (
-                submission.TeamId,
-                task.TaskItemId,
-                submission.TaskPartId,
-                null,
-                null,
-                null,
-                null,
-                null,
-                submission.Submission,
-                submission.State,
-                submission.CreatedAt,
-                submission.UpdatedAt,
-                submission.Version
-            );
+            return ToTeamSubmissionDto(submission, task, timeNow);
         }
 
-        public async Task<TaskSubmissionDto> GetTaskSubmissionTeamAsync(ClaimsPrincipal? claimsPrincipal, Guid Etap1Series_id, Guid task_part_id, Guid team_id)
+        public async Task<TeamTaskSubmissionDto> GetTaskSubmissionTeamAsync(ClaimsPrincipal? claimsPrincipal, Guid Etap1Series_id, Guid task_part_id, Guid team_id)
         {
-            if (!ClaimsHelper.IsAuthenticated(claimsPrincipal))
-                throw new KoalaException(KoalaErrorCodes.Unauthenticated, "User not logged in");
-            if (!ClaimsHelper.IsRoleCaptain(claimsPrincipal))
-                throw new KoalaException(KoalaErrorCodes.Forbidden, "Only the team captain can view this submission");
-
-            var team = await _accountModule.Internal_GetTeamInfo(team_id);
-            if (team == null || team.CaptainId != ClaimsHelper.GetUserGuid(claimsPrincipal))
-                throw new KoalaException(KoalaErrorCodes.Forbidden, "Only the team captain can view this submission");
-
             var timeNow = DateTime.UtcNow;
-            var submission = await _db.TaskSubmissions.Include(ts => ts.TaskPart).ThenInclude(tp => tp.TaskItem).ThenInclude(ti => ti.Etap1Series).AsNoTracking()
-                .FirstOrDefaultAsync(s => s.TeamId == team_id && s.TaskPartId == task_part_id &&
-                    s.TaskPart.TaskItem.Etap1SeriesId == Etap1Series_id && s.TaskPart.TaskItem.Etap1Series.EditionId == team.EditionId &&
-                    s.TaskPart.TaskItem.Etap1Series.State == LifecycleStates.STATE_ACTIVE &&
-                    s.TaskPart.TaskItem.Etap1Series.Edition.State == LifecycleStates.STATE_ACTIVE &&
-                    s.TaskPart.TaskItem.Etap1Series.AnswerOpen <= timeNow && s.TaskPart.TaskItem.Etap1Series.AnswerClose >= timeNow &&
-                    (((s.TaskPart.TaskItem.IsPrimarySchoolTask == true) && (team.Tier == CompetitionTiers.TIER_1 || team.Tier == CompetitionTiers.TIER_2)) ||
-                    ((s.TaskPart.TaskItem.IsSecondarySchoolTask == true) && (team.Tier == CompetitionTiers.TIER_2))));
+            var query = await GetReadableTeamSubmissionsAsync(claimsPrincipal, Etap1Series_id, team_id, timeNow);
+            var submission = await query.FirstOrDefaultAsync(s => s.TaskPartId == task_part_id);
             if (submission == null)
                 throw new KoalaException(KoalaErrorCodes.TaskSubmissionNotFound, "Submission for this team and task does not exist");
 
-            return new TaskSubmissionDto(submission.TeamId, submission.TaskPart.TaskItemId, submission.TaskPartId, null, null, null, null, null,
-                submission.Submission, submission.State, submission.CreatedAt, submission.UpdatedAt, submission.Version);
+            return ToTeamSubmissionDto(submission, submission.TaskPart, timeNow);
         }
 
-        public async Task<(List<TaskSubmissionDto>, ApiPagination)> GetTaskSubmissionsTeamAsync(ClaimsPrincipal? claimsPrincipal, Guid Etap1Series_id, Guid team_id, PageQueryDto pageQueryDto)
+        public async Task<(List<TeamTaskSubmissionDto>, ApiPagination)> GetTaskSubmissionsTeamAsync(ClaimsPrincipal? claimsPrincipal, Guid Etap1Series_id, Guid team_id, PageQueryDto pageQueryDto)
+        {
+            var timeNow = DateTime.UtcNow;
+            var query = await GetReadableTeamSubmissionsAsync(claimsPrincipal, Etap1Series_id, team_id, timeNow);
+            var totalCount = await query.CountAsync();
+            var submissions = await query.OrderBy(s => s.TaskPart.TaskItemId).ThenBy(s => s.TaskPartId)
+                .Skip(pageQueryDto.PageSize * pageQueryDto.PageNumber).Take(pageQueryDto.PageSize).ToListAsync();
+            if (submissions.Count == 0)
+                throw new KoalaException(KoalaErrorCodes.TaskSubmissionNotFound, "Submission for this team and task does not exist");
+
+            var rows = submissions.Select(s => ToTeamSubmissionDto(s, s.TaskPart, timeNow)).ToList();
+            return (rows, new ApiPagination(pageQueryDto.PageNumber, pageQueryDto.PageSize, totalCount));
+        }
+
+        private async Task<IQueryable<TaskPartSubmission>> GetReadableTeamSubmissionsAsync(ClaimsPrincipal? claimsPrincipal,
+            Guid seriesId, Guid teamId, DateTime timeNow)
         {
             if (!ClaimsHelper.IsAuthenticated(claimsPrincipal))
                 throw new KoalaException(KoalaErrorCodes.Unauthenticated, "User not logged in");
             if (!ClaimsHelper.IsRoleCaptain(claimsPrincipal))
                 throw new KoalaException(KoalaErrorCodes.Forbidden, "Only the team captain can view this submission");
 
-            var team = await _accountModule.Internal_GetTeamInfo(team_id);
+            var team = await _accountModule.Internal_GetTeamInfo(teamId);
             if (team == null || team.CaptainId != ClaimsHelper.GetUserGuid(claimsPrincipal))
                 throw new KoalaException(KoalaErrorCodes.Forbidden, "Only the team captain can view this submission");
 
-            var timeNow = DateTime.UtcNow;
-            var query = _db.TaskSubmissions.Include(ts => ts.TaskPart).ThenInclude(tp => tp.TaskItem).ThenInclude(ti => ti.Etap1Series).AsQueryable().AsNoTracking()
-                .Where(s => s.TeamId == team_id &&
-                s.TaskPart.TaskItem.Etap1SeriesId == Etap1Series_id && s.TaskPart.TaskItem.Etap1Series.EditionId == team.EditionId &&
-                s.TaskPart.TaskItem.Etap1Series.State == LifecycleStates.STATE_ACTIVE &&
-                s.TaskPart.TaskItem.Etap1Series.Edition.State == LifecycleStates.STATE_ACTIVE &&
-                s.TaskPart.TaskItem.Etap1Series.AnswerOpen <= timeNow && s.TaskPart.TaskItem.Etap1Series.AnswerClose >= timeNow &&
-                (((s.TaskPart.TaskItem.IsPrimarySchoolTask == true) && (team.Tier == CompetitionTiers.TIER_1 || team.Tier == CompetitionTiers.TIER_2)) ||
-                ((s.TaskPart.TaskItem.IsSecondarySchoolTask == true) && (team.Tier == CompetitionTiers.TIER_2))));
-            var sCount = await query.CountAsync();
-            var submissions = await query.OrderBy(e => e.TaskPart.TaskItemId)
-                .ThenBy(e => e.TaskPartId).Skip(pageQueryDto.PageSize * pageQueryDto.PageNumber).Take(pageQueryDto.PageSize).ToListAsync();
-            if (!submissions.Any())
-                throw new KoalaException(KoalaErrorCodes.TaskSubmissionNotFound, "Submission for this team and task does not exist");
+            bool isPrimary = team.Tier == CompetitionTiers.TIER_1;
+            bool isSecondary = team.Tier == CompetitionTiers.TIER_2;
+            return _db.TaskSubmissions.AsNoTracking()
+                .Include(s => s.TaskPart).ThenInclude(p => p.TaskItem).ThenInclude(t => t.Etap1Series)
+                .Where(s => s.TeamId == teamId &&
+                    s.TaskPart.TaskItem.Etap1SeriesId == seriesId && s.TaskPart.TaskItem.Etap1Series.EditionId == team.EditionId &&
+                    s.TaskPart.TaskItem.Etap1Series.Edition.State == LifecycleStates.STATE_ACTIVE &&
+                    (s.TaskPart.TaskItem.Etap1Series.State == LifecycleStates.STATE_ACTIVE ||
+                     s.TaskPart.TaskItem.Etap1Series.State == LifecycleStates.STATE_CLOSED) &&
+                    s.TaskPart.TaskItem.Etap1Series.AnswerOpen <= timeNow &&
+                    ((s.TaskPart.TaskItem.IsPrimarySchoolTask && isPrimary) ||
+                     (s.TaskPart.TaskItem.IsSecondarySchoolTask && isSecondary)));
+        }
 
-            return (
-                submissions.Select
-                (
-                    s => new TaskSubmissionDto(
-                        s.TeamId,
-                        s.TaskPart.TaskItemId,
-                        s.TaskPartId,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        s.Submission,
-                        null,
-                        s.CreatedAt,
-                        s.UpdatedAt,
-                        s.Version
-                    )
-                ).ToList()
-                ,
-                new ApiPagination(pageQueryDto.PageNumber, pageQueryDto.PageSize, sCount)
-            );
+        private static TeamTaskSubmissionDto ToTeamSubmissionDto(TaskPartSubmission submission, TaskPart part, DateTime timeNow)
+        {
+            var task = part.TaskItem;
+            var series = task.Etap1Series;
+            var state = series.State == LifecycleStates.STATE_CLOSED
+                ? (submission.Review1Score, submission.Review2Score) switch
+                {
+                    (true, true) => TaskSubmissionStates.STATE_PASS,
+                    (false, false) => TaskSubmissionStates.STATE_FAIL,
+                    _ => TaskSubmissionStates.STATE_SUBMITTED
+                }
+                : TaskSubmissionStates.STATE_SUBMITTED;
+
+            // Review operations also update these fields, so expose them only while a captain can edit.
+            bool canEdit = series.State == LifecycleStates.STATE_ACTIVE && series.AnswerOpen <= timeNow && timeNow <= series.AnswerClose;
+            return new TeamTaskSubmissionDto(submission.TeamId, task.Id, submission.TaskPartId, submission.Submission,
+                state, submission.CreatedAt, canEdit ? submission.UpdatedAt : null, canEdit ? submission.Version : null,
+                task.Name, part.Name);
         }
 
         public async Task<(List<TaskSubmissionDto>, ApiPagination)> GetTaskItemSubmissionsAsync(ClaimsPrincipal? claimsPrincipal, Guid task_item_id, PageQueryDto pageQueryDto)
@@ -1160,6 +1144,7 @@ namespace koala.src.Modules.Core.Services
                 submission.AutoReviewState = null;
             }
 
+            submission.State = GetSubmissionReviewState(submission);
             submission.UpdatedAt = DateTime.UtcNow;
             submission.Version++;
 
@@ -1329,10 +1314,9 @@ namespace koala.src.Modules.Core.Services
                 throw new KoalaException(KoalaErrorCodes.Forbidden, "Reviewer identity does not match the current user");
             }
 
-            var query = _db.TaskSubmissions.Include(ts => ts.TaskPart).Where(t =>
+            var query = QueryReviewConflicts().Include(ts => ts.TaskPart).Where(t =>
                 (t.Reviewer1Id == reviewer_id || t.Reviewer2Id == reviewer_id) &&
-                t.TaskPart.TaskItem.Etap1Series.State != LifecycleStates.STATE_CLOSED &&
-                t.Review1Score != t.Review2Score && t.Review1Score != null && t.Review2Score != null).AsNoTracking();
+                t.TaskPart.TaskItem.Etap1Series.State != LifecycleStates.STATE_CLOSED).AsNoTracking();
 
             var totalCount = await query.CountAsync();
 
@@ -1364,6 +1348,141 @@ namespace koala.src.Modules.Core.Services
 
             return (TaskSubmissions, new ApiPagination(pageQueryDto.PageNumber, pageQueryDto.PageSize, totalCount));
         }
+
+        public async Task<(List<AdminTaskReviewDto>, ApiPagination)> GetAdminReviewConflictsAsync(ClaimsPrincipal? claimsPrincipal,
+            PageQueryDto pageQueryDto, Guid? seriesId)
+        {
+            EnsureAdminCanManageReviews(claimsPrincipal);
+            var query = QueryReviewConflicts().AsNoTracking();
+            if (seriesId.HasValue)
+                query = query.Where(s => s.TaskPart.TaskItem.Etap1SeriesId == seriesId.Value);
+
+            var totalCount = await query.CountAsync();
+            var submissions = await query.Include(s => s.TaskPart).ThenInclude(p => p.TaskItem)
+                .OrderBy(s => s.TaskPart.TaskItem.Etap1SeriesId).ThenBy(s => s.TaskPart.TaskItemId)
+                .ThenBy(s => s.TaskPartId).ThenBy(s => s.TeamId)
+                .Skip(pageQueryDto.PageSize * pageQueryDto.PageNumber).Take(pageQueryDto.PageSize).ToListAsync();
+
+            return (submissions.Select(s => ToAdminTaskReviewDto(s.TaskPart.TaskItem, s.TaskPart, s.TeamId, s)).ToList(),
+                new ApiPagination(pageQueryDto.PageNumber, pageQueryDto.PageSize, totalCount));
+        }
+
+        public async Task<AdminTaskReviewDto> ResolveReviewConflictAsync(ClaimsPrincipal? claimsPrincipal,
+            Guid seriesId, Guid taskPartId, Guid teamId, ResolveReviewConflictDto request)
+        {
+            EnsureAdminCanManageReviews(claimsPrincipal);
+            var submission = await GetSubmissionForAdminReviewAsync(seriesId, taskPartId, teamId, request.Version);
+            if (submission.Review1Score == null || submission.Review2Score == null || submission.Review1Score == submission.Review2Score)
+                throw new KoalaException(KoalaErrorCodes.Conflict, "The submission has no conflicting reviews");
+
+            return await SaveAdminReviewAsync(submission, request.Score);
+        }
+
+        public async Task<(List<AdminTaskReviewDto>, ApiPagination)> GetAdminTeamSubmissionsAsync(ClaimsPrincipal? claimsPrincipal,
+            Guid seriesId, Guid teamId, PageQueryDto pageQueryDto, Guid? taskItemId)
+        {
+            EnsureAdminCanManageReviews(claimsPrincipal);
+
+            var series = await _db.Etap1Series.AsNoTracking().Where(s => s.Id == seriesId)
+                .Select(s => new { s.EditionId, EditionState = s.Edition.State }).SingleOrDefaultAsync();
+            if (series == null)
+                throw new KoalaException(KoalaErrorCodes.Etap1SeriesNotFound, "Series not found");
+            if (series.EditionState == LifecycleStates.STATE_CLOSED)
+                throw new KoalaException(KoalaErrorCodes.EditionNotFound, "Submissions are no longer available for a closed edition");
+
+            var team = await _accountModule.Internal_GetTeamInfo(teamId);
+            if (team == null || team.EditionId != series.EditionId)
+                throw new KoalaException(KoalaErrorCodes.TeamNotFound, "Team does not belong to this edition");
+
+            var parts = _db.TaskParts.AsNoTracking().Where(p => p.TaskItem.Etap1SeriesId == seriesId);
+            if (taskItemId is Guid taskId)
+                parts = parts.Where(p => p.TaskItemId == taskId);
+
+            bool primary = team.Tier == CompetitionTiers.TIER_1;
+            bool secondary = team.Tier == CompetitionTiers.TIER_2;
+            var teamSubmissions = _db.TaskSubmissions.AsNoTracking().Where(s => s.TeamId == teamId);
+            var query = from part in parts
+                        join answer in teamSubmissions on part.Id equals answer.TaskPartId into answers
+                        from answer in answers.DefaultIfEmpty()
+                        where answer != null || (part.TaskItem.IsPrimarySchoolTask && primary) ||
+                            (part.TaskItem.IsSecondarySchoolTask && secondary)
+                        select new { Part = part, Task = part.TaskItem, Answer = answer };
+
+            var totalCount = await query.CountAsync();
+            var page = await query.OrderBy(row => row.Part.TaskItemId).ThenBy(row => row.Part.Id)
+                .Skip(pageQueryDto.PageNumber * pageQueryDto.PageSize).Take(pageQueryDto.PageSize).ToListAsync();
+            var rows = page.Select(row => ToAdminTaskReviewDto(row.Task, row.Part, teamId, row.Answer)).ToList();
+            return (rows, new ApiPagination(pageQueryDto.PageNumber, pageQueryDto.PageSize, totalCount));
+        }
+
+        public async Task<AdminTaskReviewDto> UpdateAdminSubmissionReviewAsync(ClaimsPrincipal? claimsPrincipal,
+            Guid seriesId, Guid teamId, Guid taskPartId, UpdateSubmissionReviewDto request)
+        {
+            EnsureAdminCanManageReviews(claimsPrincipal);
+            var submission = await GetSubmissionForAdminReviewAsync(seriesId, taskPartId, teamId, request.Version);
+            var series = submission.TaskPart.TaskItem.Etap1Series;
+            if ((series.State != LifecycleStates.STATE_ACTIVE && series.State != LifecycleStates.STATE_CLOSED) ||
+                DateTime.UtcNow <= series.AnswerClose)
+                throw new KoalaException(KoalaErrorCodes.Conflict, "Submissions can be corrected after the answer period ends");
+            if (submission.Reviewer1Id == null || submission.Reviewer2Id == null || submission.Reviewer1Id == submission.Reviewer2Id ||
+                submission.Review1Score == null || submission.Review2Score == null)
+                throw new KoalaException(KoalaErrorCodes.Conflict, "Corrections require two existing reviews by distinct reviewers");
+
+            return await SaveAdminReviewAsync(submission, request.Score);
+        }
+
+        private async Task<TaskPartSubmission> GetSubmissionForAdminReviewAsync(Guid seriesId, Guid taskPartId, Guid teamId, int version)
+        {
+            var submission = await _db.TaskSubmissions.Include(s => s.TaskPart).ThenInclude(p => p.TaskItem)
+                .ThenInclude(t => t.Etap1Series).ThenInclude(s => s.Edition)
+                .FirstOrDefaultAsync(s => s.TeamId == teamId && s.TaskPartId == taskPartId && s.TaskPart.TaskItem.Etap1SeriesId == seriesId);
+            if (submission == null)
+                throw new KoalaException(KoalaErrorCodes.TaskSubmissionNotFound, "Submission for this team and task does not exist");
+            if (submission.TaskPart.TaskItem.Etap1Series.Edition.State == LifecycleStates.STATE_CLOSED)
+                throw new KoalaException(KoalaErrorCodes.EditionNotFound, "Submissions are no longer available for a closed edition");
+            if (submission.Version != version)
+                throw new KoalaException(KoalaErrorCodes.ResourceVersionConflict, "The submission changed; refresh before saving the review");
+
+            return submission;
+        }
+
+        private async Task<AdminTaskReviewDto> SaveAdminReviewAsync(TaskPartSubmission submission, bool score)
+        {
+            submission.Review1Score = score;
+            submission.Review2Score = score;
+            submission.AutoReviewState = score;
+            submission.State = GetSubmissionReviewState(submission);
+            submission.UpdatedAt = DateTime.UtcNow;
+            submission.Version++;
+            await SaveSubmissionsAsync();
+
+            return ToAdminTaskReviewDto(submission.TaskPart.TaskItem, submission.TaskPart, submission.TeamId, submission);
+        }
+
+        private IQueryable<TaskPartSubmission> QueryReviewConflicts() => _db.TaskSubmissions
+            .Where(s => s.Review1Score != null && s.Review2Score != null && s.Review1Score != s.Review2Score);
+
+        private static void EnsureAdminCanManageReviews(ClaimsPrincipal? claimsPrincipal)
+        {
+            if (!ClaimsHelper.IsAuthenticated(claimsPrincipal))
+                throw new KoalaException(KoalaErrorCodes.Unauthenticated, "User not logged in");
+            if (!ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal))
+                throw new KoalaException(KoalaErrorCodes.Forbidden, "Only administrators can manage submission reviews");
+        }
+
+        private static string GetSubmissionReviewState(TaskPartSubmission submission) => (submission.Review1Score, submission.Review2Score) switch
+        {
+            (true, true) => TaskSubmissionStates.STATE_PASS,
+            (false, false) => TaskSubmissionStates.STATE_FAIL,
+            (bool, bool) => TaskSubmissionStates.STATE_CONFLICT,
+            _ => TaskSubmissionStates.STATE_SUBMITTED
+        };
+
+        private static AdminTaskReviewDto ToAdminTaskReviewDto(TaskItem task, TaskPart part, Guid teamId, TaskPartSubmission? submission) => new(
+            task.Etap1SeriesId, teamId, task.Id, part.Id, submission?.Reviewer1Id, submission?.Reviewer2Id,
+            submission?.Review1Score, submission?.Review2Score, submission?.AutoReviewState, submission?.Submission,
+            submission?.UpdatedAt, submission?.Version, task.Name, part.Name, part.Description,
+            submission == null ? TaskSubmissionStates.STATE_UNANSWERED : GetSubmissionReviewState(submission));
 
         private async Task EnsureTaskPartSeriesIsOpenAsync(Guid taskPartId)
         {

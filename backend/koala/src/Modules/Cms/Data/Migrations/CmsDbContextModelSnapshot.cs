@@ -87,6 +87,10 @@ namespace koala.src.Modules.Cms.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("edition_id");
 
+                    b.Property<bool>("IsPinned")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_pinned");
+
                     b.Property<bool>("IsVisible")
                         .HasColumnType("boolean")
                         .HasColumnName("is_visable");

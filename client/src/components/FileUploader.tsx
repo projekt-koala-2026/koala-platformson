@@ -1,4 +1,5 @@
-import { useId, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { clearFieldError, markFieldError, refreshFieldError } from "../utils/formValidation";
 
 interface FileUploaderProps {
     onFileSelect: (file: File) => void | Promise<void>;
@@ -8,6 +9,8 @@ interface FileUploaderProps {
     disabled?: boolean;
     label?: string;
     hint?: string;
+    required?: boolean;
+    hasFile?: boolean;
 }
 
 const FileUploader = ({
@@ -18,8 +21,14 @@ const FileUploader = ({
     disabled = false,
     label = "Wybierz plik",
     hint,
+    required = false,
+    hasFile = false,
 }: FileUploaderProps) => {
     const inputId = useId();
+    const rootRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (rootRef.current) refreshFieldError(rootRef.current);
+    }, [hasFile]);
     const dragDepth = useRef(0);
     const [isDragging, setIsDragging] = useState(false);
 
@@ -27,9 +36,11 @@ const FileUploader = ({
         if (!file || disabled) return;
         const validationError = validateFile?.(file);
         if (validationError) {
-            onValidationError?.(validationError);
+            if (rootRef.current) markFieldError(rootRef.current, validationError);
+            onValidationError?.(`${label}: ${validationError}`);
             return;
         }
+        if (rootRef.current) clearFieldError(rootRef.current);
         await onFileSelect(file);
     };
 
@@ -69,7 +80,15 @@ const FileUploader = ({
     };
 
     return (
-        <div>
+        <div
+            ref={rootRef}
+            tabIndex={-1}
+            data-field="File"
+            data-validation={required ? "required-file" : undefined}
+            data-validation-empty={!hasFile}
+            data-validation-label={label}
+            aria-disabled={disabled || undefined}
+        >
             <label
                 htmlFor={inputId}
                 aria-disabled={disabled}

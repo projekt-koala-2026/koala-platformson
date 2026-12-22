@@ -85,7 +85,13 @@ describe("zarządzanie etapami", () => {
         fillDateTime("Początek odpowiadania", "2026-03-03T10:00");
         fillDateTime("Koniec odpowiadania", "2026-03-01T10:00");
         await user.click(screen.getByRole("button", { name: "Zapisz" }));
-        expect(screen.getByRole("alert")).toHaveTextContent("poprawny okres");
+        expect(screen.getByRole("alert")).toHaveTextContent("Data zakończenia musi być późniejsza");
+        expect(
+            screen.getByLabelText("Początek odpowiadania — data").closest("fieldset")
+        ).toHaveAttribute("aria-invalid", "true");
+        expect(
+            screen.getByLabelText("Koniec odpowiadania — data").closest("fieldset")
+        ).toHaveAttribute("aria-invalid", "true");
         expect(post).not.toHaveBeenCalled();
     });
 

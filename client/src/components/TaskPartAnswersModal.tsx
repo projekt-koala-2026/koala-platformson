@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { FaEdit, FaPlus, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import { useFeedbackNotifier, useFeedbackState } from "../hooks/useFeedbackState";
@@ -17,6 +17,8 @@ export default function TaskPartAnswersModal({
     onClose: () => void;
     onSaved: () => void;
 }) {
+    const modalFormId = useId();
+
     const navigate = useNavigate();
     const notifySuccess = useFeedbackNotifier<string>("success");
     const [answers, setAnswers] = useState<ApiTaskAnswer[]>([]);
@@ -45,6 +47,8 @@ export default function TaskPartAnswersModal({
         };
     }, [part.id, navigate, setError]);
     const submit = async (event: FormEvent) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         if (busy || !loaded) return;
         if (!deleting && (!value.trim() || value.trim().length > part.maxSubmissionLength)) {
@@ -69,7 +73,8 @@ export default function TaskPartAnswersModal({
                 ? null
                 : { answer: value.trim(), ...(editing ? { version: editing.version } : {}) },
             deleting ? "DELETE" : editing ? "PUT" : "POST",
-            navigate
+            navigate,
+            validationScope
         );
         if (result.status !== null && result.status >= 200 && result.status < 300) {
             notifySuccess(
@@ -108,8 +113,40 @@ export default function TaskPartAnswersModal({
             }}
             title={`Wzorce odpowiedzi — ${part.name}`}
             maxWidth="lg"
+            footer={
+                <div className="flex flex-wrap items-center justify-end gap-3">
+                    {(editing || deleting) && (
+                        <button
+                            type="button"
+                            disabled={busy || !loaded}
+                            className="rounded-xl border border-line-strong px-4 py-2 text-sm text-ink hover:bg-surface-muted"
+                            onClick={() => {
+                                setEditing(null);
+                                setDeleting(null);
+                                setValue("");
+                            }}
+                        >
+                            Anuluj edycję
+                        </button>
+                    )}
+                    <Button
+                        variant={deleting ? "danger" : "primary"}
+                        text={
+                            deleting
+                                ? "Potwierdź usunięcie"
+                                : editing
+                                  ? "Zapisz wzorzec"
+                                  : "Dodaj wzorzec"
+                        }
+                        icon={deleting ? <FaTrash /> : editing ? <FaEdit /> : <FaPlus />}
+                        type="submit"
+                        form={modalFormId}
+                        disabled={busy || !loaded || (!deleting && !value.trim())}
+                    />
+                </div>
+            }
         >
-            <form onSubmit={(event) => void submit(event)} className="space-y-4">
+            <form id={modalFormId} onSubmit={(event) => void submit(event)} className="space-y-4">
                 <p className="text-sm text-ink-secondary">
                     Każdy wpis to równoważna poprawna odpowiedź, np. „1/2” i „0,5”. Porównanie
                     pomija wielkość liter i skrajne spacje. Bez wzorców odpowiedź wymaga ręcznej
@@ -181,34 +218,6 @@ export default function TaskPartAnswersModal({
                             />
                         </label>
                     )}
-                    <div className="flex flex-wrap justify-end gap-3">
-                        {(editing || deleting) && (
-                            <button
-                                type="button"
-                                className="rounded-xl border border-line-strong px-4 py-2 text-sm text-ink hover:bg-surface-muted"
-                                onClick={() => {
-                                    setEditing(null);
-                                    setDeleting(null);
-                                    setValue("");
-                                }}
-                            >
-                                Anuluj edycję
-                            </button>
-                        )}
-                        <Button
-                            text={
-                                deleting
-                                    ? "Potwierdź usunięcie"
-                                    : editing
-                                      ? "Zapisz wzorzec"
-                                      : "Dodaj wzorzec"
-                            }
-                            icon={deleting ? <FaTrash /> : editing ? <FaEdit /> : <FaPlus />}
-                            type="submit"
-                            disabled={busy || !loaded || (!deleting && !value.trim())}
-                            className={deleting ? "bg-danger hover:bg-danger-hover" : ""}
-                        />
-                    </div>
                 </fieldset>
             </form>
         </Modal>

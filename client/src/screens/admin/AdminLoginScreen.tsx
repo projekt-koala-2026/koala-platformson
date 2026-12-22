@@ -32,6 +32,8 @@ const AdminLoginScreen = () => {
     }, [navigate]);
 
     const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
+        const validationScope = event.currentTarget;
+
         event.preventDefault();
         if (submitting) return;
         notifyError("");
@@ -42,7 +44,8 @@ const AdminLoginScreen = () => {
                 LOGIN_ENDPOINT,
                 { email: login.trim(), password },
                 "POST",
-                navigate
+                navigate,
+                validationScope
             );
             if (!data) {
                 notifyError("Nie udało się zalogować. Sprawdź login i hasło.");
@@ -51,7 +54,13 @@ const AdminLoginScreen = () => {
 
             const roles = rolesToFlags(data.roles);
             if (!roles.isAdmin && !roles.isEditor && !roles.isReviewer && !roles.isRodoModerator) {
-                await apiRequestResult<boolean>(LOGIN_ENDPOINT, null, "DELETE", navigate);
+                await apiRequestResult<boolean>(
+                    LOGIN_ENDPOINT,
+                    null,
+                    "DELETE",
+                    navigate,
+                    validationScope
+                );
                 clearStoredSession();
                 notifyError("To konto nie ma dostępu do panelu administracyjnego.");
                 return;
@@ -95,6 +104,8 @@ const AdminLoginScreen = () => {
                     <label className="block text-sm font-medium text-ink">
                         Hasło
                         <input
+                            data-field="Password"
+                            maxLength={50}
                             className={fieldClass}
                             type="password"
                             autoComplete="current-password"

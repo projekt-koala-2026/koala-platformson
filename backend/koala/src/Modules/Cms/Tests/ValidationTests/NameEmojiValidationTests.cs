@@ -9,7 +9,7 @@ namespace koala.src.Modules.Cms.Tests.ValidationTests;
 public class NameEmojiValidationTests
 {
     private const string PostContent = "{\"title_pl\":\"Title\",\"body_pl\":\"Body\",\"version\":\"1\"}";
-    private const string SponsorContent = "{\"sponsor_web_url\":\"https://example.test\",\"sponsor_logo_image_url\":\"/logo.svg\",\"sponsor_type\":\"partner\",\"body_pl\":\"Body\",\"version\":\"1\"}";
+    private const string SponsorContent = "{\"sponsor_web_url\":\"https://example.test\",\"sponsor_logo_image_url_light_theme\":\"/logo.svg\",\"sponsor_logo_image_url_dark_theme\":\"/logo-dark.svg\",\"sponsor_type\":\"partner\",\"body_pl\":\"Body\",\"version\":\"1\"}";
     private const string PersonContent = "{\"koalicjant_profile_image_url\":\"/profile.png\",\"body_pl\":\"Body\",\"version\":\"1\"}";
 
     [Theory]

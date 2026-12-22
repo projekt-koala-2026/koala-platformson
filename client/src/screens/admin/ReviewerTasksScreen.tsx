@@ -20,6 +20,7 @@ type TaskWithContext = { task: ApiTaskItem; subedition: ApiSubedition; edition: 
 const scoreLabel = (score: boolean | null) =>
     score === null ? "Brak" : score ? "Poprawna" : "Niepoprawna";
 export default function ReviewerTasksScreen() {
+    const fieldsRef = useRef<HTMLFieldSetElement>(null);
     const navigate = useNavigate();
     const userId = getStoredUserId();
     const [submissions, setSubmissions] = useState<ApiTaskPartSubmission[]>([]);
@@ -191,7 +192,8 @@ export default function ReviewerTasksScreen() {
             apiEndpoints.reviewerScore(selected.taskPartId, selected.teamId, context.subedition.id),
             { score: score === "correct" },
             "PUT",
-            navigate
+            navigate,
+            fieldsRef.current
         );
         if (result.data) {
             setSubmissions((current) =>
@@ -205,9 +207,11 @@ export default function ReviewerTasksScreen() {
             notifyNotice("Zapisano ocenę odpowiedzi.");
         } else
             notifyError(
-                result.status === 409
-                    ? "Odpowiedź została zmieniona. Odśwież stronę i spróbuj ponownie."
-                    : "Nie udało się zapisać oceny."
+                result.error?.validationErrors?.length
+                    ? result.error.message
+                    : result.status === 409
+                      ? "Odpowiedź została zmieniona. Odśwież stronę i spróbuj ponownie."
+                      : "Nie udało się zapisać oceny."
             );
         setBusy(false);
     };
@@ -370,6 +374,21 @@ export default function ReviewerTasksScreen() {
                 }}
                 title="Ocena odpowiedzi"
                 maxWidth="lg"
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            disabled={busy}
+                            onClick={() => setSelected(null)}
+                        />
+                        <Button
+                            text={busy ? "Zapisywanie…" : "Zapisz ocenę"}
+                            disabled={busy || !score}
+                            onClick={() => void save()}
+                        />
+                    </div>
+                }
             >
                 {selected && (
                     <div className="space-y-5">
@@ -424,7 +443,12 @@ export default function ReviewerTasksScreen() {
                                 {error}
                             </p>
                         )}
-                        <fieldset disabled={busy}>
+                        <fieldset
+                            ref={fieldsRef}
+                            data-field="Score"
+                            data-validation-label="Twoja ocena"
+                            disabled={busy}
+                        >
                             <legend className="font-semibold text-ink-heading">Twoja ocena</legend>
                             <div className="mt-3 flex flex-wrap gap-6 text-ink">
                                 <label className="flex items-center gap-2">
@@ -447,19 +471,6 @@ export default function ReviewerTasksScreen() {
                                 </label>
                             </div>
                         </fieldset>
-                        <div className="flex justify-end gap-2">
-                            <Button
-                                text="Anuluj"
-                                className="bg-surface-subtle text-ink hover:bg-surface-disabled"
-                                disabled={busy}
-                                onClick={() => setSelected(null)}
-                            />
-                            <Button
-                                text={busy ? "Zapisywanie…" : "Zapisz ocenę"}
-                                disabled={busy || !score}
-                                onClick={() => void save()}
-                            />
-                        </div>
                     </div>
                 )}
             </Modal>

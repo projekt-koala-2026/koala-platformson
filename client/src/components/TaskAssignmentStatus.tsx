@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FaEdit, FaPlus } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import { useFeedbackNotifier, useFeedbackState } from "../hooks/useFeedbackState";
@@ -34,6 +34,7 @@ export default function TaskAssignmentStatus({
     subeditionId: string;
     reviewers: User[];
 }) {
+    const fieldsRef = useRef<HTMLDivElement>(null);
     const navigate = useNavigate();
     const [progress, setProgress] = useState<TaskProgress | null>(null);
     const [pendingReviewers, setPendingReviewers] = useState<PendingReviewer[]>([]);
@@ -150,7 +151,8 @@ export default function TaskAssignmentStatus({
                 ? { reviewer1Id: first, reviewer2Id: second }
                 : { oldReviewer: first, newReviewer: second },
             "PUT",
-            navigate
+            navigate,
+            fieldsRef.current
         );
         if (result.status && result.status >= 200 && result.status < 300) {
             setModal(null);
@@ -163,7 +165,9 @@ export default function TaskAssignmentStatus({
             setRevision((current) => current + 1);
         } else
             notifyError(
-                "Nie udało się zapisać przydziału. Odśwież dane i sprawdź konta recenzentów oraz termin odpowiedzi."
+                result.error?.validationErrors?.length
+                    ? result.error.message
+                    : "Nie udało się zapisać przydziału. Odśwież dane i sprawdź konta recenzentów oraz termin odpowiedzi."
             );
         setBusy(false);
     };
@@ -306,12 +310,7 @@ export default function TaskAssignmentStatus({
                 maxWidth="lg"
                 footer={
                     <div className="flex flex-wrap justify-end gap-3">
-                        <Button
-                            text="Anuluj"
-                            disabled={busy}
-                            className="bg-surface-subtle text-ink hover:bg-surface-disabled"
-                            onClick={close}
-                        />
+                        <Button variant="secondary" text="Anuluj" disabled={busy} onClick={close} />
                         <Button
                             text={busy ? "Zapisywanie…" : "Zapisz"}
                             disabled={busy || !first || !second}
@@ -336,7 +335,7 @@ export default function TaskAssignmentStatus({
                         {error}
                     </p>
                 )}
-                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <div ref={fieldsRef} className="mt-4 grid gap-4 sm:grid-cols-2">
                     <div>
                         <span id="reviewer-first" className="mb-2 block text-sm text-ink">
                             {modal === "assign" ? "Recenzent 1" : "Zastępowany recenzent"}
@@ -345,6 +344,8 @@ export default function TaskAssignmentStatus({
                             <p className="py-3 text-ink">{label(first)}</p>
                         ) : (
                             <SelectListbox
+                                required
+                                fieldName={modal === "assign" ? "Reviewer1Id" : "OldReviewer"}
                                 inline
                                 ariaLabelledBy="reviewer-first"
                                 value={first}
@@ -368,6 +369,8 @@ export default function TaskAssignmentStatus({
                             <p className="py-3 text-ink">{label(second)}</p>
                         ) : (
                             <SelectListbox
+                                required
+                                fieldName={modal === "assign" ? "Reviewer2Id" : "NewReviewer"}
                                 inline
                                 ariaLabelledBy="reviewer-second"
                                 value={second}

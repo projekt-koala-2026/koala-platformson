@@ -89,6 +89,25 @@ export interface ApiTaskPartSubmission {
     review2Score: boolean | null;
 }
 
+export interface ApiAdminTaskReview {
+    etap1SeriesId: string;
+    teamId: string;
+    taskItemId: string;
+    taskPartId: string;
+    taskName: string;
+    taskPartName: string;
+    taskPartDescription: string;
+    submission: string | null;
+    updatedAt: string | null;
+    version: number | null;
+    reviewer1Id: string | null;
+    reviewer2Id: string | null;
+    review1Score: boolean | null;
+    review2Score: boolean | null;
+    autoReviewState: boolean | null;
+    state: "UNANSWERED" | "SUBMITTED" | "CONFLICT" | "PASS" | "FAIL";
+}
+
 export interface ApiSubedition {
     id: string;
     editionId: string;
@@ -122,11 +141,15 @@ export interface ApiRanking {
     version: number;
 }
 export interface ApiRankingData {
+    schoolName?: string | null;
+    schoolCity?: string | null;
     id: string;
     rankingId: string;
     teamName: string;
     hasQualifiedToNextEtap: boolean;
-    pointsAchived: number;
+    pointsAchived: number | null;
+    isPointsCensored?: boolean;
+    teamId?: string | null;
     pointsMax: number;
     createdAt: string;
     updatedAt: string;
@@ -141,6 +164,7 @@ export interface ApiPost {
     createdAt: string;
     updatedAt: string;
     isVisible: boolean;
+    isPinned?: boolean;
     version: number;
 }
 
@@ -347,9 +371,12 @@ export interface Post {
     createdAt: string;
     updatedAt: string;
     isVisible: boolean;
+    isPinned?: boolean;
 }
 export type SponsorType = "organizer" | "sponsor" | "patron";
 export interface Sponsor {
+    logoLightUrl?: string;
+    logoDarkUrl?: string;
     id: string;
     name: string;
     websiteUrl: string;

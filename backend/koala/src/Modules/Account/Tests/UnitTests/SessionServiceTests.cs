@@ -33,6 +33,49 @@ namespace koala.src.Modules.Account.Tests.UnitTests
             return (service, _db, cacheService);
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task CreateSession_UpgradesLegacyHashOnlyAfterThePasswordMatches(bool matches)
+        {
+            const string password = "legacy account password";
+            var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<object>(
+                Microsoft.Extensions.Options.Options.Create(new Microsoft.AspNetCore.Identity.PasswordHasherOptions
+                {
+                    CompatibilityMode = Microsoft.AspNetCore.Identity.PasswordHasherCompatibilityMode.IdentityV2
+                }));
+            var legacyHash = hasher.HashPassword(new object(), password);
+            var options = new DbContextOptionsBuilder<AccountDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+            await using var db = new AccountDbContext(options);
+            var user = new User { Id = Guid.NewGuid(), Email = "legacy@example.test", PasswordHash = legacyHash, Verified = true, Version = 2 };
+            db.Users.Add(user);
+            await db.SaveChangesAsync();
+            var service = new SessionService(db, Mock.Of<ICacheService>(MockBehavior.Strict));
+            var request = new LoginRequestDto(user.Email, matches ? password : "wrong password");
+
+            if (matches)
+            {
+                var session = await service.CreateSessionAsync(request);
+                var stored = await db.Sessions.AsNoTracking().SingleAsync();
+                Assert.Equal((session.SessionId, session.SessionToken, user.Id), (stored.Id, stored.Token, stored.UserId));
+                Assert.Equal(TimeSpan.FromHours(12), stored.ExpiresAt - stored.CreatedAt);
+                Assert.Equal(LifecycleStates.STATE_ACTIVE, stored.State);
+            }
+            else
+            {
+                var error = await Assert.ThrowsAsync<KoalaException>(() => service.CreateSessionAsync(request));
+                Assert.Equal(KoalaErrorCodes.InvalidCredentials, error.ErrorCode);
+                Assert.False(await db.Sessions.AnyAsync());
+            }
+
+            var persisted = await db.Users.AsNoTracking().SingleAsync();
+            Assert.Equal(2, persisted.Version);
+            Assert.Equal(!matches, legacyHash == persisted.PasswordHash);
+            var verification = PasswordHasher.VerifyAndMaybeRehash(persisted.PasswordHash!, password);
+            Assert.True(verification.Verified);
+            Assert.Equal(!matches, verification.NeedsRehash);
+        }
+
         [Fact]
         public async Task User1_GetSessions_ReturnsActiveSessions()
         {
