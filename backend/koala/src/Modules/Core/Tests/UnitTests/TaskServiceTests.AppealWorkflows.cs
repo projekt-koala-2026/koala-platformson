@@ -181,14 +181,16 @@ public partial class TaskServiceTests
         var before = await tasks.GetTaskSubmissionTeamAsync(captain, series.Id, disputed.Id, team.TeamId);
         Assert.Equal(TaskSubmissionStates.STATE_SUBMITTED, before.State);
 
+        var replacement = Guid.NewGuid();
+        account.Setup(a => a.Internal_GetReviewerIdsAsync(It.Is<List<Guid>>(ids => ids.Count == 1 && ids[0] == replacement)))
+            .ReturnsAsync(new List<Guid> { replacement });
+        await tasks.UpdateAssignedReviewer(admin, series.Id, task.Id, new(oldReviewer, replacement));
+        var updatedConflict = Assert.Single((await tasks.GetAdminReviewConflictsAsync(admin, new(), series.Id)).Item1);
+        Assert.Equal(replacement, updatedConflict.Reviewer1Id);
+        Assert.Equal(firstScore, updatedConflict.Review1Score);
+        Assert.Equal(!firstScore, updatedConflict.Review2Score);
         if (pending != null)
         {
-            var replacement = Guid.NewGuid();
-            account.Setup(a => a.Internal_GetReviewerIdsAsync(It.Is<List<Guid>>(ids => ids.Count == 1 && ids[0] == replacement)))
-                .ReturnsAsync(new List<Guid> { replacement });
-            await tasks.UpdateAssignedReviewer(admin, series.Id, task.Id, new(oldReviewer, replacement));
-            Assert.Equal(oldReviewer, submission.Reviewer1Id);
-            Assert.Equal(firstScore, submission.Review1Score);
             Assert.Equal(replacement, pending.Reviewer1Id);
             await tasks.UpsertScoreByReviewerAsync(Reviewer(replacement), replacement, pending.TaskPartId, team.TeamId, series.Id, new(true));
         }

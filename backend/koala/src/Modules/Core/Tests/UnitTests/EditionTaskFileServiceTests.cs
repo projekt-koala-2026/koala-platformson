@@ -30,6 +30,34 @@ public partial class EditionTaskFileServiceTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EditorCanReplaceExistingPdfWithoutChangingItsViewingWindow(bool withFile)
+    {
+        await using var db = CoreTestDatabase.Create();
+        var edition = await SeedAsync(db, withFile);
+        var files = new CoreFileOperations();
+        var service = Service(db, files);
+        var editor = CoreTestDatabase.Principal(RoleNames.NAME_ORGANIZATION_EDITOR);
+        var originalWindow = (edition.TaskPdfFileOpen, edition.TaskPdfFileClose);
+
+        if (withFile)
+        {
+            var path = await service.UpsertEditionTaskFileAsync(editor, edition.Id, Request(edition));
+            Assert.Equal(path, Assert.Single(files.Moves).Destination);
+            Assert.Equal(2, edition.Version);
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<KoalaException>(() => service.UpsertEditionTaskFileAsync(editor, edition.Id, Request(edition)));
+            Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
+            Assert.Empty(files.Writes);
+        }
+
+        Assert.Equal(originalWindow, (edition.TaskPdfFileOpen, edition.TaskPdfFileClose));
+    }
+
+    [Theory]
     [InlineData(".pdf")]
     [InlineData(".PDF")]
     public async Task ReplacePdf_KeepsIdStagesReplacementAndMovesToFinalPath(string extension)
@@ -78,8 +106,9 @@ public partial class EditionTaskFileServiceTests
 
     [Theory]
     [InlineData(RoleNames.NAME_ORGANIZATION_ADMIN)]
+    [InlineData(RoleNames.NAME_ORGANIZATION_EDITOR)]
     [InlineData(RoleNames.NAME_ORGANIZATION_REVIEWER)]
-    public async Task GetPdf_AdminAndReviewerCanReadOutsideParticipantWindow(string role)
+    public async Task GetPdf_OrganizationRolesCanReadOutsideParticipantWindow(string role)
     {
         await using var db = CoreTestDatabase.Create();
         var edition = await SeedAsync(db, withFile: true);

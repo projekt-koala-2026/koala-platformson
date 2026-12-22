@@ -787,6 +787,7 @@ namespace koala.src.Modules.Core.Services
         {
             bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
             bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
+            bool isEditor = ClaimsHelper.IsRoleOrganizationEditor(claimsPrincipal);
             bool isReviewer = ClaimsHelper.IsRoleOrganizationReviewer(claimsPrincipal);
             bool isCaptain = ClaimsHelper.IsRoleCaptain(claimsPrincipal);
 
@@ -803,7 +804,7 @@ namespace koala.src.Modules.Core.Services
             }
 
             DateTime timeNow = DateTime.UtcNow;
-            if (!(isOrganizationAdmin || isReviewer) && (edition.TaskPdfFileOpen > timeNow || timeNow > edition.TaskPdfFileClose))
+            if (!(isOrganizationAdmin || isEditor || isReviewer) && (edition.TaskPdfFileOpen > timeNow || timeNow > edition.TaskPdfFileClose))
             {
                 throw new KoalaException(KoalaErrorCodes.EditionNotFound, "Can only view task file while window for viewing it is open");
             }
@@ -882,13 +883,14 @@ namespace koala.src.Modules.Core.Services
         {
             bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
             bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
+            bool isEditor = ClaimsHelper.IsRoleOrganizationEditor(claimsPrincipal);
 
             if (!isAuthenticated)
             {
                 throw new KoalaException(KoalaErrorCodes.Unauthenticated, "User not logged in");
             }
 
-            if (!isOrganizationAdmin)
+            if (!isOrganizationAdmin && !isEditor)
             {
                 throw new KoalaException(KoalaErrorCodes.Forbidden, "User does not have permission to perform this operation on resource");
             }
@@ -903,6 +905,11 @@ namespace koala.src.Modules.Core.Services
             if (edition.State == LifecycleStates.STATE_CLOSED)
             {
                 throw new KoalaException(KoalaErrorCodes.Conflict, "Cannot upsert task file for a close edition");
+            }
+
+            if (!isOrganizationAdmin && (edition.TaskFileId == null || edition.TaskFileExtension == null))
+            {
+                throw new KoalaException(KoalaErrorCodes.Forbidden, "Only administrators can upload the initial task file");
             }
 
             DateTime timeNow = DateTime.UtcNow;
@@ -989,8 +996,11 @@ namespace koala.src.Modules.Core.Services
                     edition.TaskFileId = id;
                     edition.TaskFileExtension = newExtension;
                     edition.UpdatedAt = timeNow;
-                    edition.TaskPdfFileOpen = request.WindowOpen;
-                    edition.TaskPdfFileClose = request.WindowClose;
+                    if (isOrganizationAdmin)
+                    {
+                        edition.TaskPdfFileOpen = request.WindowOpen;
+                        edition.TaskPdfFileClose = request.WindowClose;
+                    }
                     edition.Version++;
                     await _db.SaveChangesAsync();
                 }
