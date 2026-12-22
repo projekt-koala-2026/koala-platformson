@@ -6,7 +6,8 @@ export const containsEmoji = (value: string): boolean => emojiPattern.test(value
 export const EMOJI_NAME_ERROR = "Emoji nie są dozwolone w tym polu. Usuń je, aby kontynuować.";
 
 export const NAME_MAX_LENGTH = 100;
-export const NAME_RULE_HINT = "Do 100 znaków: litery, cyfry, spacje i interpunkcja, bez emoji.";
+export const NAME_RULE_HINT =
+    "Pole wymagane, maksymalnie 100 znaków. Dozwolone są litery, cyfry, spacje i znaki interpunkcyjne; emoji są niedozwolone.";
 
 // Same character classes and exclusions as Name in the backend DTO validators.
 export const isValidEntityName = (value: string): boolean =>
