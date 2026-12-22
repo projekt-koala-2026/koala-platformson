@@ -5,6 +5,8 @@ import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import ImagePicker from "../../components/ImagePicker";
+import MarkdownEditor from "../../components/MarkdownEditor";
+import MarkdownRenderer from "../../components/MarkdownRenderer";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
 import { useFeedbackState } from "../../hooks/useFeedbackState";
@@ -159,7 +161,9 @@ const EditKoalicjantInfo = () => {
             setRawKoalicjants((items) => ({ ...items, [data.id]: data }));
             notifyFeedback({
                 tone: "success",
-                message: data.isVisible ? "Koalicjant został opublikowany." : "Koalicjant został ukryty.",
+                message: data.isVisible
+                    ? "Koalicjant został opublikowany."
+                    : "Koalicjant został ukryty.",
             });
         } else {
             notifyFeedback({
@@ -338,9 +342,13 @@ const EditKoalicjantInfo = () => {
                                             updatedAt={person.updatedAt}
                                             className="mt-2"
                                         />
-                                        <p className="mt-2 line-clamp-4 text-sm leading-6 text-ink-secondary">
-                                            {person.description || "Brak opisu."}
-                                        </p>
+                                        <div className="mt-2 line-clamp-4 text-sm leading-6 text-ink-secondary">
+                                            {person.description ? (
+                                                <MarkdownRenderer content={person.description} />
+                                            ) : (
+                                                "Brak opisu."
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
                                 <div className="mt-auto flex gap-2 border-t border-line-subtle pt-4">
@@ -488,21 +496,19 @@ const EditKoalicjantInfo = () => {
                                         Wybierz zdjęcie z biblioteki znajdującej się pod opisem.
                                     </p>
                                 )}
-                                <label className="block text-sm font-medium text-ink">
+                                <label className="flex items-center gap-2 text-sm font-medium text-ink">
                                     Opis *
-                                    <textarea
-                                        data-field="Description"
-                                        value={form.description}
-                                        onChange={(event) =>
-                                            setForm((value) => ({
-                                                ...value,
-                                                description: event.target.value,
-                                            }))
-                                        }
-                                        className={`${inputClass} min-h-28 resize-y`}
-                                        required
-                                    />
                                 </label>
+                                <MarkdownEditor
+                                    key={`${modal?.id ?? "new"}-${creating}`}
+                                    label="Opis *"
+                                    initialValue={form.description}
+                                    onChange={(description) =>
+                                        setForm((value) => ({ ...value, description }))
+                                    }
+                                    disabled={saving}
+                                    required
+                                />
                             </div>
                             <div className="grid min-h-48 place-items-center overflow-hidden rounded-2xl border border-line bg-canvas">
                                 {form.profilePicture ? (
