@@ -83,6 +83,7 @@ export const adaptSchool = (school: ApiSchool): School => ({
     state: school.state,
     city: school.city,
     type: school.type,
+    tier: school.tier,
     addres: [school.road, school.building].filter(Boolean).join(" "),
     createdAt: school.createdAt,
     updatedAt: school.updatedAt,

@@ -20,6 +20,13 @@ const mockRows = (count: number): ApiRankingData[] =>
 const bottomPagination = () =>
     within(screen.getByRole("navigation", { name: "Strony wyników — pod wynikami" }));
 
+it("ukrywa oba paski paginacji, gdy ranking jest pusty", () => {
+    renderWithRouter(<RankingResults rows={[]} total={0} page={0} onPage={vi.fn()} />);
+
+    expect(screen.getByText("Brak pozycji w rankingu.")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: /Strony wyników/ })).not.toBeInTheDocument();
+});
+
 it("keeps wide ranking columns scrollable and wraps long mocked team names", () => {
     renderWithRouter(<RankingResults rows={mockRows(20)} total={90} page={2} onPage={vi.fn()} />);
 

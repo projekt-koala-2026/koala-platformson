@@ -38,7 +38,7 @@ export default function RankingResults({
             label="Strony wyników"
             page={page}
             pageSize={pageSize}
-            total={total}
+            total={rows.length ? total : 0}
             onPage={onPage}
             disabled={disabled}
             className={position === "top" ? "mb-4" : "mt-4"}

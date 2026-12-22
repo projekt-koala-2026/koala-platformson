@@ -258,42 +258,45 @@ const EditKoalicjantInfo = () => {
                         {koalicjants.map((person) => (
                             <article
                                 key={person.id}
-                                className="flex min-h-56 flex-col rounded-2xl border border-line bg-surface p-5 shadow-sm"
+                                className="admin-record-card flex min-h-56 flex-col rounded-2xl border border-line bg-surface p-5 shadow-sm"
                             >
-                                <div className="flex items-start gap-4">
-                                    <div className="relative grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-2xl bg-brand-soft text-2xl font-bold text-brand-text">
-                                        <span>{person.name.charAt(0).toUpperCase()}</span>
-                                        {person.profilePicture && (
-                                            <img
-                                                src={resolveApiAssetUrl(person.profilePicture)}
-                                                alt={person.name}
-                                                className="absolute inset-0 h-full w-full object-cover"
-                                                onError={(event) => {
-                                                    event.currentTarget.hidden = true;
-                                                }}
-                                            />
-                                        )}
+                                <div className="admin-record-card-header grid items-start gap-3">
+                                    <div className="flex min-w-0 items-start gap-4">
+                                        <div className="relative grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-2xl bg-brand-soft text-2xl font-bold text-brand-text">
+                                            <span>{person.name.charAt(0).toUpperCase()}</span>
+                                            {person.profilePicture && (
+                                                <img
+                                                    src={resolveApiAssetUrl(person.profilePicture)}
+                                                    alt={person.name}
+                                                    className="absolute inset-0 h-full w-full object-cover"
+                                                    onError={(event) => {
+                                                        event.currentTarget.hidden = true;
+                                                    }}
+                                                />
+                                            )}
+                                        </div>
+                                        <div className="min-w-0">
+                                            <h2 className="text-lg font-semibold text-ink-heading">
+                                                {person.name}
+                                            </h2>
+                                        </div>
                                     </div>
-                                    <div className="min-w-0">
-                                        <h2 className="text-lg font-semibold text-ink-heading">
-                                            {person.name}
-                                        </h2>
+                                    <div className="admin-record-card-meta flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                                         <span
-                                            className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${person.isVisible ? "bg-brand-soft text-brand-text" : "bg-surface-muted text-ink-secondary"}`}
+                                            className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${person.isVisible ? "bg-brand-soft text-brand-text" : "bg-surface-muted text-ink-secondary"}`}
                                         >
                                             {person.isVisible ? "Widoczny" : "Ukryty"}
                                         </span>
                                         <RecordDates
                                             createdAt={person.createdAt}
                                             updatedAt={person.updatedAt}
-                                            className="mt-2"
                                         />
-                                        <p className="mt-2 line-clamp-4 text-sm leading-6 text-ink-secondary">
-                                            {person.description || "Brak opisu."}
-                                        </p>
                                     </div>
                                 </div>
-                                <div className="mt-auto flex gap-2 border-t border-line-subtle pt-4">
+                                <p className="my-4 line-clamp-4 text-sm leading-6 text-ink-secondary">
+                                    {person.description || "Brak opisu."}
+                                </p>
+                                <div className="mt-auto flex flex-wrap gap-2 border-t border-line-subtle pt-4">
                                     <Button
                                         text={
                                             <>

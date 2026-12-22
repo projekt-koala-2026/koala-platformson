@@ -308,60 +308,63 @@ const EditSponsorInfo = () => {
                         {visibleSponsors.map((sponsor) => (
                             <article
                                 key={sponsor.id}
-                                className="flex min-h-52 flex-col rounded-2xl border border-line bg-surface p-5 shadow-sm"
+                                className="admin-record-card flex min-h-52 flex-col rounded-2xl border border-line bg-surface p-5 shadow-sm"
                             >
-                                <div className="flex items-start gap-4">
-                                    <div className="relative grid h-20 w-28 shrink-0 place-items-center overflow-hidden rounded-xl bg-surface-muted text-xl font-bold text-ink-subtle">
-                                        <span>{sponsor.name.charAt(0).toUpperCase()}</span>
-                                        {(sponsor.logoLightUrl ||
+                                <div className="admin-record-card-header grid items-start gap-3">
+                                    <div className="flex min-w-0 items-start gap-4">
+                                        <div className="flex h-20 w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface-muted text-xl font-bold text-ink-subtle">
+                                            {sponsor.logoLightUrl ||
                                             sponsor.logoDarkUrl ||
-                                            sponsor.logoUrl) && (
-                                            <SponsorLogo
-                                                sponsor={sponsor}
-                                                className="max-h-20 max-w-32"
-                                            />
-                                        )}
+                                            sponsor.logoUrl ? (
+                                                <SponsorLogo sponsor={sponsor} />
+                                            ) : (
+                                                <span>{sponsor.name.charAt(0).toUpperCase()}</span>
+                                            )}
+                                        </div>
+                                        <div className="min-w-0">
+                                            <h2 className="text-lg font-semibold text-ink-heading">
+                                                {sponsor.name}
+                                            </h2>
+                                            <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-brand-text">
+                                                {
+                                                    sponsorTypeOptions.find(
+                                                        (option) => option.value === sponsor.type
+                                                    )?.label
+                                                }
+                                            </p>
+
+                                            {sponsor.websiteUrl && (
+                                                <a
+                                                    href={sponsor.websiteUrl}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="mt-1 inline-flex max-w-full items-center gap-1 truncate text-sm font-medium text-brand-text hover:underline"
+                                                >
+                                                    <span className="truncate">
+                                                        {sponsor.websiteUrl}
+                                                    </span>
+                                                    <FaExternalLinkAlt className="shrink-0 text-xs" />
+                                                </a>
+                                            )}
+                                        </div>
                                     </div>
-                                    <div className="min-w-0">
-                                        <h2 className="text-lg font-semibold text-ink-heading">
-                                            {sponsor.name}
-                                        </h2>
-                                        <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-brand-text">
-                                            {
-                                                sponsorTypeOptions.find(
-                                                    (option) => option.value === sponsor.type
-                                                )?.label
-                                            }
-                                        </p>
+
+                                    <div className="admin-record-card-meta flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                                         <span
-                                            className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${sponsor.isVisible ? "bg-brand-soft text-brand-text" : "bg-surface-muted text-ink-secondary"}`}
+                                            className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${sponsor.isVisible ? "bg-brand-soft text-brand-text" : "bg-surface-muted text-ink-secondary"}`}
                                         >
                                             {sponsor.isVisible ? "Widoczny" : "Ukryty"}
                                         </span>
                                         <RecordDates
                                             createdAt={sponsor.createdAt}
                                             updatedAt={sponsor.updatedAt}
-                                            className="mt-2"
                                         />
-                                        {sponsor.websiteUrl && (
-                                            <a
-                                                href={sponsor.websiteUrl}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="mt-1 inline-flex max-w-full items-center gap-1 truncate text-sm font-medium text-brand-text hover:underline"
-                                            >
-                                                <span className="truncate">
-                                                    {sponsor.websiteUrl}
-                                                </span>
-                                                <FaExternalLinkAlt className="shrink-0 text-xs" />
-                                            </a>
-                                        )}
                                     </div>
                                 </div>
                                 <p className="mt-4 flex-1 text-sm leading-6 text-ink-secondary">
                                     {sponsor.description || "Brak opisu."}
                                 </p>
-                                <div className="mt-5 flex gap-2 border-t border-line-subtle pt-4">
+                                <div className="mt-5 flex flex-wrap gap-2 border-t border-line-subtle pt-4">
                                     <Button
                                         text={
                                             <>

@@ -12,6 +12,7 @@ const schools: School[] = Array.from({ length: 250 }, (_, index) => ({
     state: "Mazowieckie",
     city: `Mock City ${index + 1}`,
     type: "Podstawowa",
+    tier: "TIER_1",
     addres: `${index + 1} Testowa`,
     createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-02T00:00:00Z",
@@ -19,6 +20,30 @@ const schools: School[] = Array.from({ length: 250 }, (_, index) => ({
 
 const bottomPagination = () =>
     within(screen.getByRole("navigation", { name: "Strony szkół — pod wynikami" }));
+
+it("wyświetla i filtruje kategorie szkół według tier z API", async () => {
+    const user = userEvent.setup();
+    render(
+        <SchoolsTable
+            schools={[
+                { ...schools[0], type: "Szkoła muzyczna" },
+                { ...schools[1], type: "Technikum", tier: "TIER_2" },
+                { ...schools[2], type: "Liceum", tier: "TIER_2" },
+            ]}
+        />
+    );
+
+    await user.click(screen.getByRole("button", { name: "Filtry szkół" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Filtry szkół" }));
+    await user.click(dialog.getByRole("button", { name: "Kategoria szkoły" }));
+    await user.click(dialog.getByRole("option", { name: "Szkoły ponadpodstawowe" }));
+    await user.click(dialog.getByRole("button", { name: "Zastosuj filtry" }));
+
+    expect(screen.queryByText(schools[0].name)).not.toBeInTheDocument();
+    expect(screen.getByText(schools[1].name)).toBeInTheDocument();
+    expect(screen.getByText(schools[2].name)).toBeInTheDocument();
+    expect(screen.getAllByRole("cell", { name: /Szkoły ponadpodstawowe/ })).toHaveLength(2);
+});
 
 it("zamyka filtry po przejściu do szerokiego układu i zachowuje ostatni zastosowany filtr", async () => {
     const OriginalResizeObserver = ResizeObserver;
@@ -199,5 +224,8 @@ it("shows filtered ranges and scrolls the top pager only after navigation", asyn
     expect(screen.getAllByText(/Wyniki: 1–1 z 1/)).toHaveLength(2);
     await user.clear(screen.getByRole("searchbox", { name: "Filtruj: RSPO" }));
     await user.type(screen.getByRole("searchbox", { name: "Filtruj: RSPO" }), "99999");
-    expect(screen.getAllByText(/Wyniki: 0 z 0/)).toHaveLength(2);
+    expect(screen.getByText(/Brak szkół spełniających kryteria/)).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: /Strony szkół/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Wyczyść filtry" }));
+    expect(screen.getAllByRole("navigation", { name: /Strony szkół/ })).toHaveLength(2);
 });

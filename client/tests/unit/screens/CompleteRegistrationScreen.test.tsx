@@ -20,7 +20,8 @@ const dismissOnboarding = async (user: ReturnType<typeof renderRegistration>["us
 const fillRequiredFields = async (user: ReturnType<typeof renderRegistration>["user"]) => {
     await user.type(screen.getByLabelText(/Imi/), "Ada");
     await user.type(screen.getByLabelText(/Nazwisko/), "Nowak");
-    await user.type(screen.getByLabelText(/Has/), "StrongPass1!");
+    await user.type(screen.getByLabelText(/^Hasło/), "StrongPass1!");
+    await user.type(screen.getByLabelText("Powtórz hasło"), "StrongPass1!");
 };
 
 it("shows the onboarding steps and lets the user return to the registration form", async () => {
@@ -65,14 +66,15 @@ it("requires a strong password before submitting", async () => {
     await dismissOnboarding(user);
     await user.type(screen.getByLabelText(/Imi/), "Ada");
     await user.type(screen.getByLabelText(/Nazwisko/), "Nowak");
-    await user.type(screen.getByLabelText(/Has/), "weakpass");
+    await user.type(screen.getByLabelText(/^Hasło/), "weakpass");
+    await user.type(screen.getByLabelText("Powtórz hasło"), "weakpass");
     await user.click(screen.getByRole("radio", { name: /co najmniej 18 lat/i }));
     await user.click(screen.getByLabelText(/regulamin konkursu/i));
     await user.click(screen.getByLabelText(/przetwarzanie danych osobowych/i));
     await user.click(screen.getByRole("button", { name: /Utw/ }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/Hasło.*wielką literę/);
-    expect(screen.getByLabelText(/Has/)).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText(/^Hasło/)).toHaveAttribute("aria-invalid", "true");
     expect(post).not.toHaveBeenCalled();
 });
 
@@ -114,7 +116,7 @@ it("requires the user to select an age declaration", async () => {
     expect(screen.getByRole("radio", { name: /co najmniej 18 lat/i })).toBeRequired();
 });
 
-it("sends trimmed names and age and consent declarations, then redirects on success", async () => {
+it("blocks mismatched passwords and sends the registration once corrected", async () => {
     const post = vi.fn();
     server.use(
         http.post(`${apiUrl}${apiEndpoints.links}/register/:token`, async ({ request, params }) => {
@@ -126,10 +128,21 @@ it("sends trimmed names and age and consent declarations, then redirects on succ
     await dismissOnboarding(user);
     await user.type(screen.getByLabelText(/Imi/), "  Ada  ");
     await user.type(screen.getByLabelText(/Nazwisko/), "  Nowak  ");
-    await user.type(screen.getByLabelText(/Has/), "StrongPass1!");
+    await user.type(screen.getByLabelText(/^Hasło/), "StrongPass1!");
+    const confirmation = screen.getByLabelText("Powtórz hasło");
+    expect(confirmation).toBeRequired();
+    await user.type(confirmation, "DifferentPass1!");
     await user.click(screen.getByRole("radio", { name: /co najmniej 18 lat/i }));
     await user.click(screen.getByLabelText(/regulamin konkursu/i));
     await user.click(screen.getByLabelText(/przetwarzanie danych osobowych/i));
+    await user.click(screen.getByRole("button", { name: /Utw/ }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Powtórz hasło.*identyczne/);
+    expect(confirmation).toHaveAttribute("aria-invalid", "true");
+    expect(post).not.toHaveBeenCalled();
+    await user.clear(confirmation);
+    await user.type(confirmation, "StrongPass1!");
+    expect(confirmation).not.toHaveAttribute("aria-invalid");
     await user.click(screen.getByRole("button", { name: /Utw/ }));
 
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
@@ -158,7 +171,8 @@ it("shows an expired-link error when the registration token is rejected", async 
     await dismissOnboarding(user);
     await user.type(screen.getByLabelText(/Imi/), "Ada");
     await user.type(screen.getByLabelText(/Nazwisko/), "Nowak");
-    await user.type(screen.getByLabelText(/Has/), "StrongPass1!");
+    await user.type(screen.getByLabelText(/^Hasło/), "StrongPass1!");
+    await user.type(screen.getByLabelText("Powtórz hasło"), "StrongPass1!");
     await user.click(screen.getByRole("radio", { name: /co najmniej 18 lat/i }));
     await user.click(screen.getByLabelText(/regulamin konkursu/i));
     await user.click(screen.getByLabelText(/przetwarzanie danych osobowych/i));

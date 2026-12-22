@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { FaSlidersH } from "react-icons/fa";
 import { usePaginationScroll } from "../hooks/usePaginationScroll";
 import type { School } from "../types/models";
-import { schoolFilterTypeOptions } from "../utils/schoolTypes";
+import { schoolCategoryFilterOptions, schoolCategoryLabel } from "../utils/schoolTypes";
 import Button from "./Button";
 import Modal from "./Modal";
 import Pagination from "./Pagination";
@@ -11,13 +11,13 @@ import RecordDates from "./RecordDates";
 import SelectListbox from "./SelectListbox";
 
 const columns = [
-    { key: "rspo", label: "RSPO", width: "w-28" },
-    { key: "name", label: "Pełna nazwa szkoły", width: "min-w-72" },
-    { key: "nameShort", label: "Nazwa skrócona", width: "min-w-48" },
-    { key: "type", label: "Typ placówki", width: "min-w-44" },
-    { key: "state", label: "Województwo", width: "min-w-40" },
-    { key: "city", label: "Miejscowość", width: "min-w-40" },
-    { key: "addres", label: "Adres", width: "min-w-56" },
+    { key: "rspo", label: "RSPO" },
+    { key: "name", label: "Pełna nazwa szkoły" },
+    { key: "nameShort", label: "Nazwa skrócona" },
+    { key: "tier", label: "Kategoria szkoły" },
+    { key: "state", label: "Województwo" },
+    { key: "city", label: "Miejscowość" },
+    { key: "addres", label: "Adres" },
 ] as const;
 
 type SchoolColumn = (typeof columns)[number]["key"];
@@ -27,7 +27,7 @@ const emptyFilters: SchoolFilters = {
     rspo: "",
     name: "",
     nameShort: "",
-    type: "",
+    tier: "",
     state: "",
     city: "",
     addres: "",
@@ -71,9 +71,11 @@ const SchoolsTable = ({
         () =>
             schools.filter((school) =>
                 columns.every(({ key }) =>
-                    String(school[key] ?? "")
-                        .toLocaleLowerCase("pl-PL")
-                        .includes(filters[key].trim().toLocaleLowerCase("pl-PL"))
+                    key === "tier"
+                        ? !filters.tier || school.tier === filters.tier
+                        : String(school[key] ?? "")
+                              .toLocaleLowerCase("pl-PL")
+                              .includes(filters[key].trim().toLocaleLowerCase("pl-PL"))
                 )
             ),
         [filters, schools]
@@ -123,14 +125,14 @@ const SchoolsTable = ({
                 >
                     {mobile ? label : `Filtruj: ${label}`}
                 </span>
-                {key === "type" ? (
+                {key === "tier" ? (
                     <SelectListbox
-                        className="w-full [&>button]:h-11 [&>button]:gap-1 [&>button>span]:truncate"
+                        className="w-full [&>button]:min-h-11 [&>button]:gap-1"
                         inline={mobile}
                         value={value}
                         onChange={change}
                         ariaLabelledBy={labelId}
-                        options={schoolFilterTypeOptions}
+                        options={schoolCategoryFilterOptions}
                     />
                 ) : (
                     <input
@@ -254,7 +256,8 @@ const SchoolsTable = ({
                                 <th
                                     key={key}
                                     scope="col"
-                                    className={`px-3 py-3 align-top font-semibold text-ink-strong`}
+                                    data-column={key}
+                                    className="px-3 py-3 align-top font-semibold text-ink-strong"
                                 >
                                     <div className="space-y-2">
                                         <span className="flex min-h-10 items-center justify-center text-center leading-5">
@@ -315,10 +318,10 @@ const SchoolsTable = ({
                                             {school.nameShort || "—"}
                                         </td>
                                         <td className="order-0 col-span-2 min-w-0 pb-2 text-sm text-ink-secondary [overflow-wrap:anywhere]">
-                                            <span className="school-card-only">Typ placówki: </span>
-                                            {school.type || "Nie podano"}
+                                            <span className="school-card-only">Kategoria: </span>
+                                            {schoolCategoryLabel(school.tier)}
                                         </td>
-                                        <td className="school-table-only hidden px-3 py-3 text-ink-secondary">
+                                        <td className="school-table-only hidden px-3 py-3 lowercase text-ink-secondary">
                                             {school.state}
                                         </td>
                                         <td className="order-2 min-w-0 py-1 text-ink-secondary [overflow-wrap:anywhere]">
@@ -334,9 +337,11 @@ const SchoolsTable = ({
                     </tbody>
                 </table>
             </div>
-            <div className="border-t border-line bg-canvas px-4 py-3">
-                {renderPagination("bottom")}
-            </div>
+            {filteredSchools.length > 0 && (
+                <div className="border-t border-line bg-canvas px-4 py-3">
+                    {renderPagination("bottom")}
+                </div>
+            )}
         </div>
     );
 };

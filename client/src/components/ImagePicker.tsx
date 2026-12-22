@@ -1,11 +1,12 @@
 import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useState } from "react";
-import { FaCheck, FaFilePdf, FaTrash } from "react-icons/fa";
+import { FaCheck, FaEdit, FaFilePdf, FaTrash } from "react-icons/fa";
 import type { NavigateFunction } from "react-router-dom";
 import { usePaginationScroll } from "../hooks/usePaginationScroll";
 import type { ApiPublicFile, ManagedFile } from "../types/models";
 import { adaptPublicFile } from "../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../utils/apiEndpoints";
 import { apiListRequest, resolveApiAssetUrl } from "../utils/apiFetcher";
+import Button from "./Button";
 import Pagination from "./Pagination";
 import SelectListbox from "./SelectListbox";
 
@@ -14,10 +15,12 @@ export interface ImagePickerHandle {
 }
 interface ImagePickerProps {
     onSelect: (file: ManagedFile) => void | Promise<void>;
+    onEdit?: (file: ManagedFile) => void;
     navigate?: NavigateFunction;
     mode?: "select" | "manage";
     busyId?: string | null;
     allowDocuments?: boolean;
+    documentsOnly?: boolean;
     disabled?: boolean;
 }
 const imageTypes = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
@@ -26,10 +29,12 @@ const ImagePicker = forwardRef<ImagePickerHandle, ImagePickerProps>(
     (
         {
             onSelect,
+            onEdit,
             navigate,
             mode = "select",
             busyId = null,
             allowDocuments = mode === "manage",
+            documentsOnly = false,
             disabled = false,
         },
         ref
@@ -75,8 +80,10 @@ const ImagePicker = forwardRef<ImagePickerHandle, ImagePickerProps>(
                 .filter((file) => {
                     const extension = file.type.toLowerCase();
                     return (
-                        (imageTypes.includes(extension) ||
-                            (allowDocuments && extension === ".pdf")) &&
+                        (documentsOnly
+                            ? extension === ".pdf"
+                            : imageTypes.includes(extension) ||
+                              (allowDocuments && extension === ".pdf")) &&
                         (type === "all" ||
                             (type === "images"
                                 ? imageTypes.includes(extension)
@@ -87,7 +94,7 @@ const ImagePicker = forwardRef<ImagePickerHandle, ImagePickerProps>(
                     );
                 })
                 .sort((a, b) => a.name.localeCompare(b.name, "pl") || a.id.localeCompare(b.id));
-        }, [files, search, type, allowDocuments]);
+        }, [files, search, type, allowDocuments, documentsOnly]);
         const currentPage = Math.min(
             page,
             Math.max(0, Math.ceil(visibleFiles.length / pageSize) - 1)
@@ -125,7 +132,9 @@ const ImagePicker = forwardRef<ImagePickerHandle, ImagePickerProps>(
         );
         return (
             <div className="min-w-0 space-y-4">
-                <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
+                <div
+                    className={`grid items-end gap-3 ${documentsOnly ? "" : "sm:grid-cols-[minmax(0,1fr)_12rem]"}`}
+                >
                     <label className="block text-sm font-medium text-ink">
                         Szukaj w bibliotece
                         <input
@@ -140,25 +149,29 @@ const ImagePicker = forwardRef<ImagePickerHandle, ImagePickerProps>(
                             className="mt-1.5 w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-ink outline-none focus:ring-2 focus:ring-brand-focus"
                         />
                     </label>
-                    <fieldset disabled={blocked} className="min-w-0">
-                        <p id={filterId} className="mb-1.5 text-sm font-medium text-ink">
-                            Typ pliku
-                        </p>
-                        <SelectListbox
-                            value={type}
-                            onChange={(value) => {
-                                setType(value);
-                                setPage(0);
-                            }}
-                            options={options}
-                            ariaLabelledBy={filterId}
-                        />
-                    </fieldset>
+                    {!documentsOnly && (
+                        <fieldset disabled={blocked} className="min-w-0">
+                            <p id={filterId} className="mb-1.5 text-sm font-medium text-ink">
+                                Typ pliku
+                            </p>
+                            <SelectListbox
+                                value={type}
+                                onChange={(value) => {
+                                    setType(value);
+                                    setPage(0);
+                                }}
+                                options={options}
+                                ariaLabelledBy={filterId}
+                            />
+                        </fieldset>
+                    )}
                 </div>
                 {!hasError && renderPagination("top")}
                 {isLoading ? (
                     <p role="status" className="py-10 text-center text-sm text-ink-muted">
-                        {allowDocuments ? "Ładowanie plików…" : "Ładowanie obrazów…"}
+                        {allowDocuments || documentsOnly
+                            ? "Ładowanie plików…"
+                            : "Ładowanie obrazów…"}
                     </p>
                 ) : hasError ? (
                     <div
@@ -166,7 +179,7 @@ const ImagePicker = forwardRef<ImagePickerHandle, ImagePickerProps>(
                         className="app-status-danger rounded-xl border p-6 text-center"
                     >
                         <p className="text-sm">
-                            {allowDocuments
+                            {allowDocuments || documentsOnly
                                 ? "Nie udało się pobrać biblioteki plików."
                                 : "Nie udało się pobrać biblioteki obrazów."}
                         </p>
@@ -182,9 +195,11 @@ const ImagePicker = forwardRef<ImagePickerHandle, ImagePickerProps>(
                     <p className="rounded-xl border border-dashed border-line-strong p-8 text-center text-sm text-ink-muted">
                         {search || type !== "all"
                             ? "Brak plików pasujących do filtrów."
-                            : allowDocuments
-                              ? "Brak plików w bibliotece."
-                              : "Brak obrazów w bibliotece."}
+                            : documentsOnly
+                              ? "Brak plików PDF w bibliotece."
+                              : allowDocuments
+                                ? "Brak plików w bibliotece."
+                                : "Brak obrazów w bibliotece."}
                     </p>
                 ) : (
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -195,7 +210,7 @@ const ImagePicker = forwardRef<ImagePickerHandle, ImagePickerProps>(
                                 const pdf = file.type.toLowerCase() === ".pdf";
                                 const busy = busyId === file.id;
                                 const preview = (
-                                    <span className="flex aspect-square items-center justify-center overflow-hidden bg-surface-muted">
+                                    <span className="relative grid aspect-square w-full place-items-center overflow-hidden bg-surface-muted">
                                         {pdf ? (
                                             <FaFilePdf
                                                 aria-hidden="true"
@@ -207,7 +222,7 @@ const ImagePicker = forwardRef<ImagePickerHandle, ImagePickerProps>(
                                                 alt=""
                                                 loading="lazy"
                                                 draggable={false}
-                                                className="h-full w-full object-contain"
+                                                className="absolute inset-0 h-full w-full object-contain"
                                             />
                                         )}
                                     </span>
@@ -220,19 +235,15 @@ const ImagePicker = forwardRef<ImagePickerHandle, ImagePickerProps>(
                                         </span>
                                     </span>
                                 );
-                                const description = (
-                                    <span>
-                                        {file.description && (
-                                            <span className="block text-xs font-medium text-ink mt-1 mb-1 pt-1 pb-2 pl-2 pr-2 break-words max-h-12 overflow-y-auto overflow-x-hidden">
-                                                {file.description}
-                                            </span>
-                                        )}
+                                const description = file.description && (
+                                    <span className="mt-1 block max-h-12 overflow-y-auto px-2 text-xs text-ink [overflow-wrap:anywhere]">
+                                        {file.description}
                                     </span>
                                 );
                                 return (
                                     <div
                                         key={file.id}
-                                        className="min-w-0 flex flex-col h-full overflow-y-hidden rounded-xl border border-line bg-surface shadow-sm"
+                                        className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-sm"
                                     >
                                         {mode === "manage" ? (
                                             <>
@@ -241,22 +252,45 @@ const ImagePicker = forwardRef<ImagePickerHandle, ImagePickerProps>(
                                                     target="_blank"
                                                     rel="noopener noreferrer"
                                                     aria-label={`Otwórz plik ${file.name}`}
-                                                    className="block h-full rounded-t-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-focus"
+                                                    className="block rounded-t-xl pb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-focus"
                                                 >
                                                     {preview}
                                                     {title}
                                                     {description}
                                                 </a>
-                                                <button
-                                                    type="button"
-                                                    disabled={blocked}
-                                                    aria-label={`Usuń ${pdf ? "plik" : "obraz"} ${file.name}`}
-                                                    onClick={() => void onSelect(managed)}
-                                                    className="flex w-full items-center justify-center gap-2 border-t border-line px-3 py-2 text-sm font-medium text-danger-text hover:bg-danger-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-danger-emphasis disabled:opacity-40"
-                                                >
-                                                    <FaTrash aria-hidden="true" />
-                                                    {busy ? "Usuwanie…" : "Usuń"}
-                                                </button>
+                                                <div className="mt-auto flex shrink-0 flex-wrap gap-2 border-t border-line p-2">
+                                                    {onEdit && (
+                                                        <Button
+                                                            text={
+                                                                <>
+                                                                    Edytuj{" "}
+                                                                    <span className="sr-only">
+                                                                        {file.name}
+                                                                    </span>
+                                                                </>
+                                                            }
+                                                            icon={<FaEdit />}
+                                                            className="flex-1"
+                                                            disabled={blocked}
+                                                            onClick={() => onEdit(managed)}
+                                                        />
+                                                    )}
+                                                    <Button
+                                                        text={
+                                                            <>
+                                                                <span aria-hidden="true">
+                                                                    {busy ? "Usuwanie…" : "Usuń"}
+                                                                </span>
+                                                                <span className="sr-only">{`Usuń ${pdf ? "plik" : "obraz"} ${file.name}`}</span>
+                                                            </>
+                                                        }
+                                                        icon={<FaTrash />}
+                                                        variant="danger"
+                                                        className="flex-1"
+                                                        disabled={blocked}
+                                                        onClick={() => void onSelect(managed)}
+                                                    />
+                                                </div>
                                             </>
                                         ) : (
                                             <button

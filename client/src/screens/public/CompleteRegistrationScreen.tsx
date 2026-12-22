@@ -35,6 +35,7 @@ const CompleteRegistrationScreen = () => {
     const [nameFirst, setNameFirst] = useState("");
     const [nameLast, setNameLast] = useState("");
     const [password, setPassword] = useState("");
+    const [passwordConfirmation, setPasswordConfirmation] = useState("");
     const [ageDeclaration, setAgeDeclaration] = useState<AgeDeclaration>(null);
     const [acceptedRodo, setAcceptedRodo] = useState(false);
     const [acceptedRules, setAcceptedRules] = useState(false);
@@ -63,6 +64,10 @@ const CompleteRegistrationScreen = () => {
             notifyError(
                 "Hasło musi mieć co najmniej 8 znaków oraz zawierać małą i wielką literę, cyfrę i znak specjalny."
             );
+            return;
+        }
+        if (password !== passwordConfirmation) {
+            notifyError("Podane hasła muszą być identyczne.");
             return;
         }
         if (!acceptedRodo || !acceptedRules) {
@@ -340,6 +345,23 @@ const CompleteRegistrationScreen = () => {
                                     Co najmniej 8 znaków, mała i wielka litera, cyfra oraz znak
                                     specjalny.
                                 </span>
+                            </label>
+                            <label className="block text-sm font-medium text-ink">
+                                Powtórz hasło
+                                <input
+                                    data-field="PasswordConfirmation"
+                                    data-match-field="Password"
+                                    maxLength={50}
+                                    className={inputClass}
+                                    type="password"
+                                    autoComplete="new-password"
+                                    value={passwordConfirmation}
+                                    onChange={(event) =>
+                                        setPasswordConfirmation(event.target.value)
+                                    }
+                                    disabled={submitting}
+                                    required
+                                />
                             </label>
                             <fieldset>
                                 <legend className="text-sm font-medium text-ink">

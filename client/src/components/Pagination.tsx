@@ -36,12 +36,13 @@ const Pagination = ({
     position,
 }: PaginationProps) => {
     const sizeId = useId();
+    if (total <= 0) return null;
+
     const navigationLabel = `${label}${position === "top" ? " — nad wynikami" : position === "bottom" ? " — pod wynikami" : ""}`;
     const pages = Math.max(1, Math.ceil(total / pageSize));
     const current = Math.min(Math.max(0, page), pages - 1);
-    const blocked = disabled || total === 0;
     const navigate = (next: number) => {
-        if (blocked || next === current) return;
+        if (disabled || next === current) return;
         onNavigate?.();
         onPage(next);
     };
@@ -69,7 +70,7 @@ const Pagination = ({
                     className={buttonClass}
                     aria-label={`Pierwsza${buttonSuffix}`}
                     title="Pierwsza strona"
-                    disabled={blocked || current === 0}
+                    disabled={disabled || current === 0}
                     onClick={() => navigate(0)}
                 >
                     <FaAngleDoubleLeft aria-hidden="true" />
@@ -79,7 +80,7 @@ const Pagination = ({
                     className={buttonClass}
                     aria-label={`Poprzednia${buttonSuffix}`}
                     title="Poprzednia strona"
-                    disabled={blocked || current === 0}
+                    disabled={disabled || current === 0}
                     onClick={() => navigate(current - 1)}
                 >
                     <FaAngleLeft aria-hidden="true" />
@@ -91,14 +92,14 @@ const Pagination = ({
                     max={pages}
                     step={1}
                     defaultValue={current + 1}
-                    disabled={blocked}
+                    disabled={disabled}
                     aria-label="Numer strony"
                     title="Wpisz numer strony i naciśnij Enter"
                     className="h-9 w-full rounded-lg border border-line bg-surface px-1 text-center text-sm text-ink outline-none focus:ring-2 focus:ring-brand-focus disabled:opacity-40"
                     onBlur={(event) => choose(event.currentTarget)}
                     onStep={(value) => {
                         const next = Number(value);
-                        if (!blocked && Number.isInteger(next) && next >= 1 && next <= pages) {
+                        if (!disabled && Number.isInteger(next) && next >= 1 && next <= pages) {
                             navigate(next - 1);
                         }
                     }}
@@ -124,7 +125,7 @@ const Pagination = ({
                     className={buttonClass}
                     aria-label={`Następna${buttonSuffix}`}
                     title="Następna strona"
-                    disabled={blocked || current >= pages - 1}
+                    disabled={disabled || current >= pages - 1}
                     onClick={() => navigate(current + 1)}
                 >
                     <FaAngleRight aria-hidden="true" />
@@ -134,7 +135,7 @@ const Pagination = ({
                     className={buttonClass}
                     aria-label={`Ostatnia${buttonSuffix}`}
                     title="Ostatnia strona"
-                    disabled={blocked || current >= pages - 1}
+                    disabled={disabled || current >= pages - 1}
                     onClick={() => navigate(pages - 1)}
                 >
                     <FaAngleDoubleRight aria-hidden="true" />
@@ -144,10 +145,8 @@ const Pagination = ({
                 <p className="min-w-28 flex-1 text-sm text-ink-secondary" aria-live="polite">
                     Strona {current + 1} z {pages}
                     {" · Wyniki: "}
-                    {total === 0
-                        ? "0"
-                        : `${current * pageSize + 1}–${Math.min((current + 1) * pageSize, total)}`}{" "}
-                    z {total}
+                    {`${current * pageSize + 1}–${Math.min((current + 1) * pageSize, total)}`} z{" "}
+                    {total}
                 </p>
                 {onPageSize && (
                     <fieldset

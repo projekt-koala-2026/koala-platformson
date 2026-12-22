@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import breakpoints from "../config/breakpoints.json";
 import type { NavigationOption } from "../types/ui";
+import { lockBodyScroll } from "../utils/lockBodyScroll";
 
 interface HamburgerProps {
     options: (NavigationOption & { active?: boolean; separatorBefore?: boolean })[];
@@ -54,12 +55,9 @@ const Hamburger = ({ options }: HamburgerProps) => {
     useEffect(() => {
         if (!isOpen) return;
         const trigger = triggerRef.current;
-        const previousOverflow = document.body.style.overflow;
+        const unlockScroll = isWide ? undefined : lockBodyScroll();
         if (isWide) document.body.classList.add("navigation-panel-open");
-        else {
-            document.body.style.overflow = "hidden";
-            panelRef.current?.focus();
-        }
+        else panelRef.current?.focus();
 
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key === "Escape") {
@@ -86,9 +84,9 @@ const Hamburger = ({ options }: HamburgerProps) => {
         document.addEventListener("keydown", onKeyDown);
         return () => {
             document.removeEventListener("keydown", onKeyDown);
-            document.body.style.overflow = previousOverflow;
-            document.body.classList.remove("navigation-panel-open");
-            trigger?.focus();
+            unlockScroll?.();
+            if (isWide) document.body.classList.remove("navigation-panel-open");
+            trigger?.focus({ preventScroll: true });
         };
     }, [isOpen, isWide, changeOpen]);
 

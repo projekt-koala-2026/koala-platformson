@@ -19,6 +19,7 @@ const mockSchools = (count: number): School[] =>
         state: "Mazowieckie",
         city: `City ${index + 1}`,
         type: "Podstawowa",
+        tier: "TIER_1",
         addres: `${index + 1} Testowa`,
         createdAt: "2026-01-01T12:00:00Z",
         updatedAt: "2026-01-02T12:00:00Z",
