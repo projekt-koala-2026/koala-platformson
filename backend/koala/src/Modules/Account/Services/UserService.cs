@@ -308,6 +308,11 @@ namespace koala.src.Modules.Account.Services
                 query = query.Where(u => u.Censored == userQueryDto.ShowCensored);
             }
 
+            if (userQueryDto.Verified.HasValue)
+            {
+                query = query.Where(u => u.Verified == userQueryDto.Verified.Value);
+            }
+
             if (userQueryDto.UserRoles != null)
             {
                 query = query.Include(u => u.UserRoles).Where(u => u.UserRoles.Any(ur => userQueryDto.UserRoles.Contains(ur.Role.Name)));

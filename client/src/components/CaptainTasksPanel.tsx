@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useNotifications } from "../contexts/NotificationContext";
+import { usePaginationScroll } from "../hooks/usePaginationScroll";
 import type { ApiEdition, ApiSubedition, ApiTaskItem, ApiTeam } from "../types/models";
 import { apiEndpoints, firstPage } from "../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult, apiUrl } from "../utils/apiFetcher";
@@ -33,15 +34,16 @@ type ApiTeamTaskSubmission = {
 function SavedAnswers({ teamId, seriesId }: { teamId: string; seriesId: string }) {
     const navigate = useNavigate();
     const [page, setPage] = useState(0);
+    const [pageSize, setPageSize] = useState(10);
     const [revision, setRevision] = useState(0);
     const [result, setResult] = useState<{
         page: number;
+        pageSize: number;
         revision: number;
         rows: ApiTeamTaskSubmission[];
         total: number;
         error: boolean;
     }>();
-    const pageSize = 10;
 
     useEffect(() => {
         let active = true;
@@ -58,6 +60,7 @@ function SavedAnswers({ teamId, seriesId }: { teamId: string; seriesId: string }
                 }
                 setResult({
                     page,
+                    pageSize,
                     revision,
                     rows: response.data ?? [],
                     total: response.pagination?.totalNumber ?? response.data?.length ?? 0,
@@ -68,10 +71,15 @@ function SavedAnswers({ teamId, seriesId }: { teamId: string; seriesId: string }
         return () => {
             active = false;
         };
-    }, [teamId, seriesId, page, revision, navigate]);
+    }, [teamId, seriesId, page, pageSize, revision, navigate]);
 
-    if (!result || result.page !== page || result.revision !== revision)
-        return <p role="status">Ładowanie odpowiedzi…</p>;
+    const loading =
+        !result ||
+        result.page !== page ||
+        result.pageSize !== pageSize ||
+        result.revision !== revision;
+    const { paginationRef, requestScroll } = usePaginationScroll(loading);
+    if (loading) return <p role="status">Ładowanie odpowiedzi…</p>;
     if (result.error)
         return (
             <div role="alert" className="app-status-danger space-y-3 rounded-xl border p-4">
@@ -80,8 +88,26 @@ function SavedAnswers({ teamId, seriesId }: { teamId: string; seriesId: string }
             </div>
         );
     if (!result.rows.length) return <p>Nie przesłano odpowiedzi w tej serii.</p>;
+    const renderPagination = (position: "top" | "bottom") => (
+        <Pagination
+            anchorRef={paginationRef}
+            onNavigate={requestScroll}
+            position={position}
+            label="Strony przesłanych odpowiedzi"
+            page={page}
+            pageSize={pageSize}
+            total={result.total}
+            visibleCount={result.rows.length}
+            onPage={setPage}
+            onPageSize={(size) => {
+                setPageSize(size);
+                setPage(0);
+            }}
+        />
+    );
     return (
         <div className="space-y-3">
+            {renderPagination("top")}
             {result.rows.map((row) => (
                 <article
                     key={row.taskPartId}
@@ -102,15 +128,7 @@ function SavedAnswers({ teamId, seriesId }: { teamId: string; seriesId: string }
                     </p>
                 </article>
             ))}
-            {result.total > pageSize && (
-                <Pagination
-                    label="Strony przesłanych odpowiedzi"
-                    page={page}
-                    pageSize={pageSize}
-                    total={result.total}
-                    onPage={setPage}
-                />
-            )}
+            {renderPagination("bottom")}
         </div>
     );
 }

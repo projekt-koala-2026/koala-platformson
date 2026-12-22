@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { expect, it, vi } from "vitest";
 import EmailsScreen from "../../../src/screens/admin/EmailsScreen";
@@ -116,6 +116,61 @@ it("preserves a long message and displays the server error after a rejected send
     expect(await screen.findByRole("alert")).toHaveTextContent("Mock mail service unavailable");
     expect(body).toHaveValue(longBody);
     expect(body).toHaveClass("resize-y", "w-full");
+});
+
+it("keeps selected recipients across searches and sends only their account IDs", async () => {
+    const send = vi.fn();
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.users}`, ({ request }) => {
+            expect(new URL(request.url).searchParams.get("Verified")).toBe("true");
+            return HttpResponse.json({
+                data: [
+                    { id: "ada", nameFirst: "Ada", nameLast: "Nowak", email: "ada@example.test" },
+                    { id: "jan", nameFirst: "Jan", nameLast: "Lis", email: "jan@example.test" },
+                    { id: "ewa", nameFirst: "Ewa", nameLast: "Wójcik", email: "ewa@example.test" },
+                ],
+            });
+        }),
+        http.post(`${apiUrl}${apiEndpoints.emailsToUsers}`, async ({ request }) => {
+            send(await request.json());
+            return HttpResponse.json({ data: null });
+        })
+    );
+    const { user } = renderWithRouter(<EmailsScreen />);
+    await chooseGroup(user, "Wybrane konta użytkowników");
+    const search = await screen.findByRole("searchbox", { name: "Szukaj odbiorców" });
+    expect(screen.getAllByRole("navigation", { name: /Strony odbiorców/ })).toHaveLength(2);
+    const bottom = within(
+        screen.getByRole("navigation", { name: "Strony odbiorców — pod wynikami" })
+    );
+    await user.click(bottom.getByRole("button", { name: "Na stronie" }));
+    await user.click(screen.getByRole("option", { name: "20" }));
+    expect(
+        within(
+            screen.getByRole("navigation", { name: "Strony odbiorców — nad wynikami" })
+        ).getByRole("button", { name: "Na stronie" })
+    ).toHaveTextContent("20");
+    await user.type(screen.getByRole("textbox", { name: /Temat wiadomo/ }), " Ogłoszenie ");
+    await user.type(screen.getByRole("textbox", { name: /Wiadomo/ }), " Treść ogłoszenia ");
+    const submit = screen.getByRole("button", { name: "Wyślij wiadomość" });
+    expect(submit).toBeDisabled();
+
+    await user.type(search, "Nowak");
+    await user.click(screen.getByRole("checkbox", { name: /ada@example.test/ }));
+    await user.clear(search);
+    await user.type(search, "jan@example.test");
+    await user.click(screen.getByRole("checkbox", { name: /jan@example.test/ }));
+    expect(
+        within(screen.getByRole("list", { name: "Wybrani odbiorcy" })).getAllByRole("listitem")
+    ).toHaveLength(2);
+    await user.click(submit);
+
+    expect(await screen.findByText(/Zlecono wysyłkę do wybranych kont \(2\)/)).toBeInTheDocument();
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+        email: { messageSubject: "Ogłoszenie", messageBody: "Treść ogłoszenia" },
+        users: ["ada", "jan"],
+    });
+    expect(screen.queryByRole("list", { name: "Wybrani odbiorcy" })).not.toBeInTheDocument();
 });
 
 it("disables form fields and duplicate sends while the bulk request is pending", async () => {

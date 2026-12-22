@@ -21,14 +21,24 @@ const bottomPagination = () =>
     within(screen.getByRole("navigation", { name: "Strony wyników — pod wynikami" }));
 
 it("ukrywa oba paski paginacji, gdy ranking jest pusty", () => {
-    renderWithRouter(<RankingResults rows={[]} total={0} page={0} onPage={vi.fn()} />);
+    renderWithRouter(
+        <RankingResults rows={[]} total={0} page={0} onPage={vi.fn()} onPageSize={vi.fn()} />
+    );
 
     expect(screen.getByText("Brak pozycji w rankingu.")).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: /Strony wyników/ })).not.toBeInTheDocument();
 });
 
 it("keeps wide ranking columns scrollable and wraps long mocked team names", () => {
-    renderWithRouter(<RankingResults rows={mockRows(20)} total={90} page={2} onPage={vi.fn()} />);
+    renderWithRouter(
+        <RankingResults
+            rows={mockRows(20)}
+            total={90}
+            page={2}
+            onPage={vi.fn()}
+            onPageSize={vi.fn()}
+        />
+    );
 
     const table = screen.getByRole("table");
     expect(table.parentElement).toHaveClass("overflow-x-auto");
@@ -41,7 +51,14 @@ it("keeps wide ranking columns scrollable and wraps long mocked team names", () 
 it("supports paging and disabled states with a large mocked result set", async () => {
     const onPage = vi.fn();
     const { user } = renderWithRouter(
-        <RankingResults rows={mockRows(20)} total={500} page={4} onPage={onPage} disabled />
+        <RankingResults
+            rows={mockRows(20)}
+            total={500}
+            page={4}
+            onPage={onPage}
+            onPageSize={vi.fn()}
+            disabled
+        />
     );
 
     expect(bottomPagination().getByRole("button", { name: "Poprzednia" })).toBeDisabled();
@@ -55,7 +72,9 @@ it("wyświetla szkołę i miejscowość oraz brak danych w starszych rankingach"
     const rows = mockRows(2);
     rows[0].schoolName = "Szkoła Logiczna";
     rows[0].schoolCity = "Poznań";
-    renderWithRouter(<RankingResults rows={rows} total={2} page={0} onPage={vi.fn()} />);
+    renderWithRouter(
+        <RankingResults rows={rows} total={2} page={0} onPage={vi.fn()} onPageSize={vi.fn()} />
+    );
     expect(screen.getByRole("columnheader", { name: "Szkoła" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Miejscowość" })).toBeInTheDocument();
     expect(screen.getByText("Szkoła Logiczna")).toBeInTheDocument();

@@ -31,7 +31,7 @@ export default function TeamGuardianModal({
     const [guardianId, setGuardianId] = useState("");
     const [search, setSearch] = useState("");
     const [page, setPage] = useState(0);
-    const pageSize = 10;
+    const [pageSize, setPageSize] = useState(10);
     const [loading, setLoading] = useState(!remove);
     const [error, setError] = useState(false);
     const [revision, setRevision] = useState(0);
@@ -73,6 +73,27 @@ export default function TeamGuardianModal({
             }));
     }, [guardians, search]);
     const visibleOptions = options.slice(page * pageSize, (page + 1) * pageSize);
+    const renderPagination = (position: "top" | "bottom") => (
+        <Pagination
+            position={position}
+            page={page}
+            pageSize={pageSize}
+            total={options.length}
+            visibleCount={visibleOptions.length}
+            label="Strony opiekunów"
+            disabled={loading || error || saving}
+            className="shrink-0"
+            onPage={(next) => {
+                setPage(next);
+                setGuardianId("");
+            }}
+            onPageSize={(size) => {
+                setPageSize(size);
+                setPage(0);
+                setGuardianId("");
+            }}
+        />
+    );
     const close = () => {
         if (!saving) onClose();
     };
@@ -178,9 +199,10 @@ export default function TeamGuardianModal({
                             className="mt-2 block w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink outline-none focus:ring-2 focus:ring-brand-muted"
                         />
                     </label>
+                    {renderPagination("top")}
                     <div className="flex h-64 min-h-0 flex-col overflow-hidden rounded-xl border border-line-strong bg-surface">
                         <div
-                            key={`${page}-${search}-${revision}`}
+                            key={`${page}-${pageSize}-${search}-${revision}`}
                             className="min-h-0 overflow-y-auto overscroll-contain p-2"
                             aria-busy={loading}
                         >
@@ -233,18 +255,7 @@ export default function TeamGuardianModal({
                             )}
                         </div>
                     </div>
-                    <Pagination
-                        page={page}
-                        pageSize={pageSize}
-                        total={options.length}
-                        label="Strony opiekunów"
-                        disabled={loading || error || saving}
-                        className="shrink-0"
-                        onPage={(next) => {
-                            setPage(next);
-                            setGuardianId("");
-                        }}
-                    />
+                    {renderPagination("bottom")}
                 </form>
             )}
         </Modal>

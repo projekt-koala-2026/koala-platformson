@@ -24,7 +24,7 @@ export default function RankingResults({
     page: number;
     onPage: (page: number) => void;
     pageSize?: number;
-    onPageSize?: (size: number) => void;
+    onPageSize: (size: number) => void;
     onEdit?: (row: ApiRankingData) => void;
     onDelete?: (row: ApiRankingData) => void;
     disabled?: boolean;
@@ -38,7 +38,8 @@ export default function RankingResults({
             label="Strony wyników"
             page={page}
             pageSize={pageSize}
-            total={rows.length ? total : 0}
+            total={total}
+            visibleCount={rows.length}
             onPage={onPage}
             disabled={disabled}
             className={position === "top" ? "mb-4" : "mt-4"}

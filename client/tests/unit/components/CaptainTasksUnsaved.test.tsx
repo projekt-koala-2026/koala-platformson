@@ -72,7 +72,8 @@ function setup(overrides: RequestHandler[] = []) {
 }
 
 it("pokazuje nazwane odpowiedzi po zamknięciu serii bez formularza zapisu", async () => {
-    setup([
+    const pageSizes: string[] = [];
+    const { user } = setup([
         http.get(`${apiUrl}${apiEndpoints.subeditions(team.editionId)}`, () =>
             HttpResponse.json({
                 data: [
@@ -88,24 +89,40 @@ it("pokazuje nazwane odpowiedzi po zamknięciu serii bez formularza zapisu", asy
             `${apiUrl}${apiEndpoints.activeTaskItems}`,
             () => new HttpResponse(null, { status: 404 })
         ),
-        http.get(`${apiUrl}${apiEndpoints.teamSeriesSubmissions(team.id, series.id)}`, () =>
-            HttpResponse.json({
-                data: [
-                    {
-                        taskPartId: "part",
-                        taskName: "Obliczenia",
-                        taskPartName: "Wynik",
-                        submission: "42",
-                        state: "PASS",
-                    },
-                ],
-            })
+        http.get(
+            `${apiUrl}${apiEndpoints.teamSeriesSubmissions(team.id, series.id)}`,
+            ({ request }) => {
+                pageSizes.push(new URL(request.url).searchParams.get("PageSize")!);
+                return HttpResponse.json({
+                    data: [
+                        {
+                            taskPartId: "part",
+                            taskName: "Obliczenia",
+                            taskPartName: "Wynik",
+                            submission: "42",
+                            state: "PASS",
+                        },
+                    ],
+                });
+            }
         ),
     ]);
     expect(await screen.findByRole("heading", { name: "Obliczenia · Wynik" })).toBeVisible();
     expect(screen.getByText("42")).toBeVisible();
     expect(screen.getByText("Poprawna")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Zapisz odpowiedź" })).not.toBeInTheDocument();
+    expect(
+        screen.getAllByRole("navigation", { name: /Strony przesłanych odpowiedzi/ })
+    ).toHaveLength(2);
+    const bottom = within(
+        screen.getByRole("navigation", { name: "Strony przesłanych odpowiedzi — pod wynikami" })
+    );
+    await user.click(bottom.getByRole("button", { name: "Na stronie" }));
+    await user.click(screen.getByRole("option", { name: "30" }));
+    await waitFor(() => expect(pageSizes).toEqual(["10", "30"]));
+    expect(
+        await screen.findAllByText(/Strona 1 z 1.*Wyniki: 1–1 z 1.*Wyświetlono: 1/)
+    ).toHaveLength(2);
 });
 
 describe("ochrona niezapisanych odpowiedzi kapitana", () => {

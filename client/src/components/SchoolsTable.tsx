@@ -170,6 +170,7 @@ const SchoolsTable = ({
             page={visiblePage - 1}
             pageSize={pageSize}
             total={filteredSchools.length}
+            visibleCount={paginatedSchools.length}
             onPage={(page) => setCurrentPage(page + 1)}
             buttonSuffix=" strona"
             className="flex-1"

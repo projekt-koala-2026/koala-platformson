@@ -9,6 +9,7 @@ interface PaginationProps {
     page: number;
     pageSize: number;
     total: number;
+    visibleCount: number;
     onPage: (page: number) => void;
     disabled?: boolean;
     label: string;
@@ -16,8 +17,8 @@ interface PaginationProps {
     onNavigate?: () => void;
     className?: string;
     buttonSuffix?: string;
-    onPageSize?: (pageSize: number) => void;
-    position?: "top" | "bottom";
+    onPageSize: (pageSize: number) => void;
+    position: "top" | "bottom";
 }
 
 // Pages are zero-based in API requests and one-based in the interface.
@@ -25,6 +26,7 @@ const Pagination = ({
     page,
     pageSize,
     total,
+    visibleCount,
     onPage,
     disabled = false,
     label,
@@ -36,9 +38,9 @@ const Pagination = ({
     position,
 }: PaginationProps) => {
     const sizeId = useId();
-    if (total <= 0) return null;
+    if (total <= 0 || visibleCount <= 0) return null;
 
-    const navigationLabel = `${label}${position === "top" ? " — nad wynikami" : position === "bottom" ? " — pod wynikami" : ""}`;
+    const navigationLabel = `${label} — ${position === "top" ? "nad" : "pod"} wynikami`;
     const pages = Math.max(1, Math.ceil(total / pageSize));
     const current = Math.min(Math.max(0, page), pages - 1);
     const navigate = (next: number) => {
@@ -145,29 +147,27 @@ const Pagination = ({
                 <p className="min-w-28 flex-1 text-sm text-ink-secondary" aria-live="polite">
                     Strona {current + 1} z {pages}
                     {" · Wyniki: "}
-                    {`${current * pageSize + 1}–${Math.min((current + 1) * pageSize, total)}`} z{" "}
-                    {total}
+                    {`${current * pageSize + 1}–${Math.min(current * pageSize + visibleCount, total)}`}{" "}
+                    z {total} · Wyświetlono: {visibleCount}
                 </p>
-                {onPageSize && (
-                    <fieldset
-                        disabled={disabled}
-                        className="flex shrink-0 items-center gap-2 text-sm text-ink-secondary"
-                    >
-                        <span id={sizeId}>Na stronie</span>
-                        <SelectListbox
-                            value={String(pageSize)}
-                            options={pageSizeOptions}
-                            onChange={(value) => {
-                                if (Number(value) === pageSize) return;
-                                onNavigate?.();
-                                onPageSize(Number(value));
-                            }}
-                            ariaLabelledBy={sizeId}
-                            placement={position === "bottom" ? "top" : "bottom"}
-                            className="w-20"
-                        />
-                    </fieldset>
-                )}
+                <fieldset
+                    disabled={disabled}
+                    className="flex shrink-0 items-center gap-2 text-sm text-ink-secondary"
+                >
+                    <span id={sizeId}>Na stronie</span>
+                    <SelectListbox
+                        value={String(pageSize)}
+                        options={pageSizeOptions}
+                        onChange={(value) => {
+                            if (Number(value) === pageSize) return;
+                            onNavigate?.();
+                            onPageSize(Number(value));
+                        }}
+                        ariaLabelledBy={sizeId}
+                        placement={position === "bottom" ? "top" : "bottom"}
+                        className="w-20"
+                    />
+                </fieldset>
             </div>
         </nav>
     );

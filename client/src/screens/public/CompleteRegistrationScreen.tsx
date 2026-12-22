@@ -363,10 +363,16 @@ const CompleteRegistrationScreen = () => {
                                     required
                                 />
                             </label>
-                            <fieldset>
+                            <fieldset aria-describedby="registration-age-help">
                                 <legend className="text-sm font-medium text-ink">
                                     Potwierdzenie wieku
                                 </legend>
+                                <p
+                                    id="registration-age-help"
+                                    className="mt-1 text-sm text-ink-secondary"
+                                >
+                                    Wybierz jeden przedział wiekowy.
+                                </p>
                                 <div className="mt-2 grid gap-2">
                                     <label className="flex items-start gap-3 rounded-xl border border-line px-3 py-3 text-sm text-ink">
                                         <input
@@ -378,7 +384,7 @@ const CompleteRegistrationScreen = () => {
                                             disabled={submitting}
                                             required
                                         />
-                                        Mam co najmniej 13 lat, ale nie ukończyłem/-am 18 lat.
+                                        Mam od 13 do 17 lat.
                                     </label>
                                     <label className="flex items-start gap-3 rounded-xl border border-line px-3 py-3 text-sm text-ink">
                                         <input

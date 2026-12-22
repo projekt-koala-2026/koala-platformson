@@ -466,7 +466,7 @@ namespace koala.src.Modules.Account.Tests.UnitTests
         [Fact]
         public async Task GetUsers_AdminFiltersAcrossFieldsAndPaginates()
         {
-            var (service, _, _) = await Setup();
+            var (service, db, _) = await Setup();
             var principal = Principal(TestDataSeeder.ID_USER_1, RoleNames.NAME_ORGANIZATION_ADMIN);
             var page = new PageQueryDto { PageNumber = 0, PageSize = 100 };
             var (all, allPagination) = await service.GetUsersAsync(principal, page, new UserQueryDto(ShowCensored: null));
@@ -476,6 +476,7 @@ namespace koala.src.Modules.Account.Tests.UnitTests
             var (editors, _) = await service.GetUsersAsync(principal, page, new UserQueryDto(UserRoles: new() { RoleNames.NAME_ORGANIZATION_EDITOR }, ShowCensored: null));
             var (uncensored, _) = await service.GetUsersAsync(principal, page, new UserQueryDto(ShowCensored: false));
             var (censored, _) = await service.GetUsersAsync(principal, page, new UserQueryDto(ShowCensored: true));
+            var (verified, verifiedPage) = await service.GetUsersAsync(principal, page, new UserQueryDto(ShowCensored: null, Verified: true));
             var (secondPage, secondPageInfo) = await service.GetUsersAsync(principal,
                 new PageQueryDto { PageNumber = 1, PageSize = 5 }, new UserQueryDto(ShowCensored: null));
 
@@ -489,6 +490,9 @@ namespace koala.src.Modules.Account.Tests.UnitTests
             Assert.Contains(editors, user => user.Id == TestDataSeeder.ID_USER_4);
             Assert.All(uncensored, user => Assert.False(user.Censored));
             Assert.All(censored, user => Assert.True(user.Censored));
+            var verifiedIds = await db.Users.Where(user => user.Verified).Select(user => user.Id).ToListAsync();
+            Assert.Equal(verifiedIds.Order(), verified.Select(user => user.Id).Order());
+            Assert.Equal(verifiedIds.Count, verifiedPage.TotalNumber);
             Assert.Equal(5, secondPage.Count);
             Assert.Equal(15, secondPageInfo.TotalNumber);
         }

@@ -6,6 +6,7 @@ import Modal from "../../components/Modal";
 import Pagination from "../../components/Pagination";
 import SelectListbox from "../../components/SelectListbox";
 import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
+import { usePaginationScroll } from "../../hooks/usePaginationScroll";
 import type { ApiAdminTaskReview, ApiEdition, ApiSubedition, ApiTeam } from "../../types/models";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
@@ -39,6 +40,7 @@ export default function AdminReviewsScreen() {
     const [mode, setMode] = useState<"conflicts" | "team">("conflicts");
     const [taskId, setTaskId] = useState("");
     const [page, setPage] = useState(0);
+    const [pageSize, setPageSize] = useState(10);
     const [revision, setRevision] = useState(0);
     const [data, setData] = useState({
         key: "",
@@ -54,9 +56,9 @@ export default function AdminReviewsScreen() {
         const timer = window.setInterval(() => setNow(Date.now()), 1000);
         return () => window.clearInterval(timer);
     }, []);
-    const pageSize = 10;
     const apiPage = mode === "conflicts" ? page : 0;
-    const requestKey = `${mode}/${seriesId}/${teamId}/${mode === "conflicts" ? page : "all"}/${revision}`;
+    const apiPageSize = mode === "conflicts" ? pageSize : 0;
+    const requestKey = `${mode}/${seriesId}/${teamId}/${apiPage}/${apiPageSize}/${revision}`;
 
     useEffect(() => {
         let active = true;
@@ -136,7 +138,7 @@ export default function AdminReviewsScreen() {
         const request =
             mode === "conflicts"
                 ? apiRequestResult<ApiAdminTaskReview[]>(
-                      `${apiEndpoints.adminReviewConflicts}?PageNumber=${apiPage}&PageSize=${pageSize}&etap1SeriesId=${seriesId}`,
+                      `${apiEndpoints.adminReviewConflicts}?PageNumber=${apiPage}&PageSize=${apiPageSize}&etap1SeriesId=${seriesId}`,
                       null,
                       "GET",
                       navigate
@@ -154,9 +156,9 @@ export default function AdminReviewsScreen() {
                 result.data &&
                 result.pagination &&
                 apiPage > 0 &&
-                apiPage * pageSize >= result.pagination.totalNumber
+                apiPage * apiPageSize >= result.pagination.totalNumber
             ) {
-                setPage(Math.max(0, Math.ceil(result.pagination.totalNumber / pageSize) - 1));
+                setPage(Math.max(0, Math.ceil(result.pagination.totalNumber / apiPageSize) - 1));
                 return;
             }
             setData({
@@ -173,18 +175,23 @@ export default function AdminReviewsScreen() {
         return () => {
             active = false;
         };
-    }, [contextKey, editionId, seriesId, teamId, mode, apiPage, requestKey, navigate]);
+    }, [contextKey, editionId, seriesId, teamId, mode, apiPage, apiPageSize, requestKey, navigate]);
 
     const contextReady = contextKey === editionId && !contextError;
     const loading = !contextReady || data.key !== requestKey;
+    const { paginationRef, requestScroll } = usePaginationScroll(loading);
     const rows = data.key === requestKey ? data.rows : [];
     const taskOptions = [
         ...new Map(rows.map((row) => [row.taskItemId, row.taskName])).entries(),
     ].map(([value, label]) => ({ value, label }));
     const filtered =
         mode === "team" && taskId ? rows.filter((row) => row.taskItemId === taskId) : rows;
+    const total = mode === "team" ? filtered.length : data.total;
+    const visiblePage = Math.min(page, Math.max(0, Math.ceil(total / pageSize) - 1));
     const visible =
-        mode === "team" ? filtered.slice(page * pageSize, (page + 1) * pageSize) : filtered;
+        mode === "team"
+            ? filtered.slice(visiblePage * pageSize, (visiblePage + 1) * pageSize)
+            : filtered;
     const groups = useMemo(() => {
         const result = new Map<string, ApiAdminTaskReview[]>();
         for (const row of visible)
@@ -203,7 +210,25 @@ export default function AdminReviewsScreen() {
         row.reviewer1Id &&
         row.reviewer2Id &&
         row.reviewer1Id !== row.reviewer2Id;
-    const total = mode === "team" ? filtered.length : data.total;
+    const renderPagination = (position: "top" | "bottom") => (
+        <Pagination
+            anchorRef={paginationRef}
+            onNavigate={requestScroll}
+            position={position}
+            label="Strony odpowiedzi"
+            page={visiblePage}
+            pageSize={pageSize}
+            total={total}
+            visibleCount={visible.length}
+            onPage={setPage}
+            onPageSize={(size) => {
+                setPageSize(size);
+                setPage(0);
+            }}
+            disabled={saving}
+            className={position === "top" ? "mb-4" : "mt-4"}
+        />
+    );
     const reset = () => {
         setPage(0);
         setTaskId("");
@@ -400,15 +425,7 @@ export default function AdminReviewsScreen() {
                             </div>
                         ) : (
                             <>
-                                <Pagination
-                                    label="Strony odpowiedzi"
-                                    page={page}
-                                    pageSize={pageSize}
-                                    total={total}
-                                    onPage={setPage}
-                                    disabled={saving}
-                                    className="mb-4"
-                                />
+                                {renderPagination("top")}
                                 {!visible.length && (
                                     <p className="rounded-xl border border-dashed border-line p-6 text-center text-ink-muted">
                                         {mode === "conflicts"
@@ -487,6 +504,7 @@ export default function AdminReviewsScreen() {
                                         </section>
                                     ))}
                                 </div>
+                                {renderPagination("bottom")}
                             </>
                         )}
                     </>

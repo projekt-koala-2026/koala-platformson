@@ -108,12 +108,21 @@ it("requires the user to select an age declaration", async () => {
     await user.click(screen.getByLabelText(/regulamin konkursu/i));
     await user.click(screen.getByLabelText(/przetwarzanie danych osobowych/i));
 
-    expect(screen.getByRole("button", { name: /Utw/ }).closest("form")).not.toBeNull();
-    expect(screen.getByRole("button", { name: /Utw/ }).closest("form")?.checkValidity()).toBe(
-        false
+    const submit = screen.getByRole("button", { name: /Utw/ });
+    await user.click(submit);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Potwierdzenie wieku: Wybierz jedną opcję."
     );
-    expect(screen.getByRole("radio", { name: /co najmniej 13 lat/i })).toBeRequired();
-    expect(screen.getByRole("radio", { name: /co najmniej 18 lat/i })).toBeRequired();
+    const younger = screen.getByRole("radio", { name: /od 13 do 17 lat/i });
+    const adult = screen.getByRole("radio", { name: /co najmniej 18 lat/i });
+    expect(younger).toHaveAttribute("aria-invalid", "true");
+    expect(adult).not.toHaveAttribute("aria-invalid");
+
+    await user.click(adult);
+    expect(adult).toBeChecked();
+    expect(younger).not.toBeChecked();
+    expect(younger).not.toHaveAttribute("aria-invalid");
+    expect(submit.closest("form")?.checkValidity()).toBe(true);
 });
 
 it("blocks mismatched passwords and sends the registration once corrected", async () => {
@@ -191,7 +200,7 @@ it("shows a retry message when registration fails unexpectedly", async () => {
     const { user } = renderRegistration();
     await dismissOnboarding(user);
     await fillRequiredFields(user);
-    await user.click(screen.getByRole("radio", { name: /co najmniej 13 lat/i }));
+    await user.click(screen.getByRole("radio", { name: /od 13 do 17 lat/i }));
     await user.click(screen.getByLabelText(/regulamin konkursu/i));
     await user.click(screen.getByLabelText(/przetwarzanie danych osobowych/i));
     await user.click(screen.getByRole("button", { name: /Utw/ }));

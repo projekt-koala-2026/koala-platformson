@@ -80,12 +80,14 @@ it("zapisuje negatywne rozstrzygnięcie z wersją i odświeża kolejkę bez prze
     );
     const { user } = renderWithRouter(<AdminReviewsScreen />);
     await user.click(await screen.findByRole("button", { name: "Rozstrzygnij konflikt" }));
+    expect(screen.getAllByRole("navigation", { name: /Strony odpowiedzi/ })).toHaveLength(2);
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByText("42")).toBeInTheDocument();
     await user.click(dialog.getByRole("radio", { name: "Niepoprawna" }));
     await user.click(dialog.getByRole("button", { name: "Zapisz ocenę" }));
     await waitFor(() => expect(payload).toEqual({ score: false, version: 4 }));
     expect(await screen.findByText("Brak konfliktów ocen w wybranej serii.")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: /Strony odpowiedzi/ })).not.toBeInTheDocument();
     expect(await screen.findByRole("status")).toHaveTextContent(
         "rankingi wymagają osobnego przeliczenia"
     );

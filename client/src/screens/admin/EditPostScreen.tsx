@@ -568,7 +568,8 @@ const EditPostScreen = () => {
             label="Strony wpisów"
             page={postsPage}
             pageSize={postsPageSize}
-            total={posts.length ? postsTotal : 0}
+            total={postsTotal}
+            visibleCount={posts.length}
             onPage={refreshPosts}
             disabled={loading || postsLoading || busy || postsError}
             className={position === "top" ? "mb-4" : "mt-4"}
