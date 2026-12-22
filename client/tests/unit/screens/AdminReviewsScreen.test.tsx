@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+﻿import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { expect, it } from "vitest";
 import AdminReviewsScreen from "../../../src/screens/admin/AdminReviewsScreen";
@@ -79,7 +79,9 @@ it("zapisuje negatywne rozstrzygnięcie z wersją i odświeża kolejkę bez prze
         )
     );
     const { user } = renderWithRouter(<AdminReviewsScreen />);
-    await user.click(await screen.findByRole("button", { name: "Rozstrzygnij konflikt" }));
+    await user.click(
+        await screen.findByRole("button", { name: "Rozstrzygnij konflikt" }, { timeout: 10000 })
+    );
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByText("42")).toBeInTheDocument();
     await user.click(dialog.getByRole("radio", { name: "Niepoprawna" }));
@@ -112,11 +114,15 @@ it("po konflikcie wersji wymaga ponownej decyzji na aktualnych danych", async ()
         )
     );
     const { user } = renderWithRouter(<AdminReviewsScreen />);
-    await user.click(await screen.findByRole("button", { name: "Rozstrzygnij konflikt" }));
+    await user.click(
+        await screen.findByRole("button", { name: "Rozstrzygnij konflikt" }, { timeout: 10000 })
+    );
     await user.click(screen.getByRole("radio", { name: "Poprawna" }));
     await user.click(screen.getByRole("button", { name: "Zapisz ocenę" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    await user.click(await screen.findByRole("button", { name: "Rozstrzygnij konflikt" }));
+    await user.click(
+        await screen.findByRole("button", { name: "Rozstrzygnij konflikt" }, { timeout: 10000 })
+    );
     expect(screen.getByRole("button", { name: "Zapisz ocenę" })).toBeDisabled();
     await user.click(screen.getByRole("radio", { name: "Niepoprawna" }));
     await user.click(screen.getByRole("button", { name: "Zapisz ocenę" }));

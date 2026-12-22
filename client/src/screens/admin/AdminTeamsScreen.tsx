@@ -388,7 +388,9 @@ const AdminTeamsScreen = ({ view = "teams" }: { view?: "teams" | "guardians" }) 
                                                 {team.name}
                                             </td>
                                             <td className="px-4 py-4 text-ink-secondary">
-                                                {team.tier === "TIER_2" ? "Średnia" : "Podstawowa"}
+                                                {team.tier === "TIER_2"
+                                                    ? "Ponadpodstawowa"
+                                                    : "Podstawowa"}
                                             </td>
                                             <td className="px-4 py-4">
                                                 <StatusBadge
