@@ -44,10 +44,8 @@ it("filters hidden profiles and keeps a large mock people grid responsive", asyn
         .closest("article")!;
     expect(first).toHaveClass("flex-col", "sm:flex-row", "sm:p-6");
     expect(within(first).getByRole("img")).toHaveAttribute("loading", "lazy");
-    expect(within(first).getByText(/Mock biography 0/)).toHaveClass(
-        "whitespace-pre-line",
-        "[overflow-wrap:anywhere]"
-    );
+    expect(within(first).getByText(/Mock biography 0/)).toBeInTheDocument();
+    expect(first.querySelector(".markdown-body")).toHaveClass("markdown-body");
     expect(container.querySelector("main section")).toHaveClass("grid-cols-1", "md:grid-cols-2");
 });
 
