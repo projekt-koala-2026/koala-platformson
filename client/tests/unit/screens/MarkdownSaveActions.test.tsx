@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+﻿import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import StaticPageEditor from "../../../src/components/StaticPageEditor";
@@ -113,9 +113,13 @@ describe("zapisywanie treści Markdown", () => {
             expect(
                 save.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_PRECEDING
             ).toBeTruthy();
-            await user.type(screen.getByPlaceholderText("Tytuł wpisu"), "Przykładowy wpis");
-            await user.type(screen.getByRole("textbox", { name: /Nazwa robocza/ }), internalName);
-            await user.type(input, "Treść testowa");
+            fireEvent.change(screen.getByPlaceholderText("Tytuł wpisu"), {
+                target: { value: "Przykładowy wpis" },
+            });
+            fireEvent.change(screen.getByRole("textbox", { name: /Nazwa robocza/ }), {
+                target: { value: internalName },
+            });
+            fireEvent.change(input, { target: { value: "Treść testowa" } });
             expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
             if (state === "INACTIVE")
                 expect(screen.getByRole("button", { name: "Opublikuj" })).toBeDisabled();

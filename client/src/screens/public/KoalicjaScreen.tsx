@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import KoalaIllustration from "../../components/KoalaIllustration";
+import MarkdownRenderer from "../../components/MarkdownRenderer";
 import PublicFooter from "../../components/PublicFooter";
 import PublicHeader from "../../components/PublicHeader";
 import type { ApiKoalicjant, Koalicjant } from "../../types/models";
@@ -87,9 +88,9 @@ const KoalicjaScreen = () => {
                                 <h2 className="mt-1 text-xl font-semibold text-ink-strong [overflow-wrap:anywhere]">
                                     {person.name}
                                 </h2>
-                                <p className="mt-3 whitespace-pre-line text-sm leading-6 text-ink-secondary [overflow-wrap:anywhere]">
-                                    {person.description?.trim()}
-                                </p>
+                                <div className="mt-3 text-sm leading-6 text-ink-secondary [overflow-wrap:anywhere]">
+                                    <MarkdownRenderer content={person.description?.trim()} />
+                                </div>
                             </div>
                         </article>
                     ))}

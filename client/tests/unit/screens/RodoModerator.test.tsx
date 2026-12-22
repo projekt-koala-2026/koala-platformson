@@ -122,7 +122,9 @@ it("podsumowanie admina używa wspólnej listy drużyn i nie odpytuje RODO", asy
     );
     renderWithRouter(<PanelScreen />);
     expect(await screen.findByRole("heading", { name: "Bieżąca edycja" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Podstawowa: 1, Średnia: 0" })).toBeInTheDocument();
+    expect(
+        screen.getByRole("img", { name: "Podstawowa: 1, Ponadpodstawowa: 0" })
+    ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Zgody RODO" })).not.toBeInTheDocument();
 });

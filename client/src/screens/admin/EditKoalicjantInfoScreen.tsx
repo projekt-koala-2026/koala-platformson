@@ -1,10 +1,12 @@
 import type { FormEvent } from "react";
 import { useEffect, useId, useState } from "react";
-import { FaEdit, FaImage, FaPlus, FaTrash } from "react-icons/fa";
+import { FaEdit, FaEye, FaEyeSlash, FaImage, FaPlus, FaTrash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import ImagePicker from "../../components/ImagePicker";
+import MarkdownEditor from "../../components/MarkdownEditor";
+import MarkdownRenderer from "../../components/MarkdownRenderer";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
 import { useFeedbackState } from "../../hooks/useFeedbackState";
@@ -44,6 +46,7 @@ const EditKoalicjantInfo = () => {
     const [form, setForm] = useState<KoalicjantForm>(emptyForm);
     const [showImages, setShowImages] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [visibilityId, setVisibilityId] = useState<string | null>(null);
     const [feedback, setFeedback, notifyFeedback] = useFeedbackState<{
         tone: "success" | "error";
         message: string;
@@ -127,10 +130,61 @@ const EditKoalicjantInfo = () => {
         }
         setSaving(false);
     };
+    const changeVisibility = async (person: Koalicjant) => {
+        if (saving || visibilityId) return;
+        const source = rawKoalicjants[person.id];
+        if (!source) {
+            notifyFeedback({
+                tone: "error",
+                message: "Odśwież listę przed zmianą widoczności koalicjanta.",
+            });
+            return;
+        }
+
+        setVisibilityId(person.id);
+        notifyFeedback(null);
+        const { data, error } = await apiRequestResult<ApiKoalicjant>(
+            `${apiEndpoints.koalicjants}/${person.id}`,
+            {
+                nameFirst: source.nameFirst,
+                nameLast: source.nameLast,
+                contentJson: source.contentJson,
+                isVisible: !source.isVisible,
+            },
+            "PUT",
+            navigate
+        );
+        if (data) {
+            setKoalicjants((items) =>
+                items.map((item) => (item.id === data.id ? adaptKoalicjant(data) : item))
+            );
+            setRawKoalicjants((items) => ({ ...items, [data.id]: data }));
+            notifyFeedback({
+                tone: "success",
+                message: data.isVisible
+                    ? "Koalicjant został opublikowany."
+                    : "Koalicjant został ukryty.",
+            });
+        } else {
+            notifyFeedback({
+                tone: "error",
+                message: error?.message ?? "Nie udało się zmienić widoczności koalicjanta.",
+            });
+        }
+        setVisibilityId(null);
+    };
     const chooseImage = (file: ManagedFile) => {
-        setForm((value) => ({ ...value, profilePicture: file.filePath }));
+        setForm((value) => ({
+            ...value,
+            profilePicture: new URL(resolveApiAssetUrl(file.filePath), window.location.origin).href,
+        }));
         setShowImages(false);
     };
+
+    const imageInputValue =
+        form.profilePicture && !/^(https?:|data:|blob:)/i.test(form.profilePicture)
+            ? new URL(resolveApiAssetUrl(form.profilePicture), window.location.origin).href
+            : form.profilePicture;
 
     const submit = async (event: FormEvent<HTMLFormElement>) => {
         const validationScope = event.currentTarget;
@@ -288,12 +342,28 @@ const EditKoalicjantInfo = () => {
                                             updatedAt={person.updatedAt}
                                             className="mt-2"
                                         />
-                                        <p className="mt-2 line-clamp-4 text-sm leading-6 text-ink-secondary">
-                                            {person.description || "Brak opisu."}
-                                        </p>
+                                        <div className="mt-2 line-clamp-4 text-sm leading-6 text-ink-secondary">
+                                            {person.description ? (
+                                                <MarkdownRenderer content={person.description} />
+                                            ) : (
+                                                "Brak opisu."
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
                                 <div className="mt-auto flex gap-2 border-t border-line-subtle pt-4">
+                                    <Button
+                                        text={
+                                            visibilityId === person.id
+                                                ? "Zapisywanie…"
+                                                : person.isVisible
+                                                  ? "Ukryj"
+                                                  : "Opublikuj"
+                                        }
+                                        icon={person.isVisible ? <FaEyeSlash /> : <FaEye />}
+                                        disabled={saving || visibilityId !== null}
+                                        onClick={() => void changeVisibility(person)}
+                                    />
                                     <Button
                                         text={
                                             <>
@@ -334,6 +404,7 @@ const EditKoalicjantInfo = () => {
                             onClick={closeModal}
                             disabled={saving}
                         />
+
                         <Button
                             type="submit"
                             form={modalFormId}
@@ -392,7 +463,7 @@ const EditKoalicjantInfo = () => {
                                 <label className="block text-sm font-medium text-ink">
                                     Adres zdjęcia *
                                     <input
-                                        value={form.profilePicture}
+                                        value={imageInputValue}
                                         data-field="ProfilePicture"
                                         onChange={(event) =>
                                             setForm((value) => ({
@@ -400,6 +471,7 @@ const EditKoalicjantInfo = () => {
                                                 profilePicture: event.target.value,
                                             }))
                                         }
+                                        type="url"
                                         className={inputClass}
                                         placeholder="https://… lub ścieżka z biblioteki"
                                         required
@@ -415,42 +487,24 @@ const EditKoalicjantInfo = () => {
                                     onClick={() => setShowImages(true)}
                                     variant="secondary"
                                 />
-                                <label className="block text-sm font-medium text-ink">
+                                {showImages && (
+                                    <p className="text-sm text-ink-subtle">
+                                        Wybierz zdjęcie z biblioteki znajdującej się pod opisem.
+                                    </p>
+                                )}
+                                <label className="flex items-center gap-2 text-sm font-medium text-ink">
                                     Opis *
-                                    <textarea
-                                        data-field="Description"
-                                        value={form.description}
-                                        onChange={(event) =>
-                                            setForm((value) => ({
-                                                ...value,
-                                                description: event.target.value,
-                                            }))
-                                        }
-                                        className={`${inputClass} min-h-28 resize-y`}
-                                        required
-                                    />
                                 </label>
-                                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-canvas p-4">
-                                    <input
-                                        type="checkbox"
-                                        checked={form.isVisible}
-                                        onChange={(event) =>
-                                            setForm((value) => ({
-                                                ...value,
-                                                isVisible: event.target.checked,
-                                            }))
-                                        }
-                                        className="mt-0.5"
-                                    />
-                                    <span>
-                                        <span className="block text-sm font-medium text-ink">
-                                            Widoczny na stronie publicznej
-                                        </span>
-                                        <span className="mt-1 block text-xs leading-5 text-ink-muted">
-                                            Wyłącz, aby ukryć koalicjanta bez usuwania danych.
-                                        </span>
-                                    </span>
-                                </label>
+                                <MarkdownEditor
+                                    key={`${modal?.id ?? "new"}-${creating}`}
+                                    label="Opis *"
+                                    initialValue={form.description}
+                                    onChange={(description) =>
+                                        setForm((value) => ({ ...value, description }))
+                                    }
+                                    disabled={saving}
+                                    required
+                                />
                             </div>
                             <div className="grid min-h-48 place-items-center overflow-hidden rounded-2xl border border-line bg-canvas">
                                 {form.profilePicture ? (
