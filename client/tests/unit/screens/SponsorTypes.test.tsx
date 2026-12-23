@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+﻿import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { expect, it } from "vitest";
 import PublicFooter from "../../../src/components/PublicFooter";
@@ -172,8 +172,7 @@ it("wczytuje i zapisuje zmianę typu w formularzu edycji", async () => {
     const updatedName = "Sponsor nr 12 (2026) — ".padEnd(100, "x");
     const nameInput = screen.getByRole("textbox", { name: /Nazwa/ });
     expect(nameInput).toHaveAttribute("maxlength", "100");
-    await user.clear(nameInput);
-    await user.type(nameInput, updatedName);
+    fireEvent.change(nameInput, { target: { value: updatedName } });
     await user.click(select);
     await user.click(screen.getByRole("option", { name: "Patron" }));
     await user.click(screen.getByRole("button", { name: "Zapisz" }));

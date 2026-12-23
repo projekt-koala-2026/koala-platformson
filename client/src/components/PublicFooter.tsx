@@ -82,7 +82,8 @@ const PublicFooter = ({ showSponsors = true }: { showSponsors?: boolean }) => {
                 <p
                     className={`${showSponsors && sponsors.length > 0 ? "mt-1.5" : ""} text-center text-xs text-ink-muted`}
                 >
-                    © {new Date().getFullYear()} KOALA — Wielkopolski konkurs grup szkolnych.
+                    © {new Date().getFullYear()} KOALA — Wielkopolski konkurs
+                    matematyczno-informatyczny.
                 </p>
             </div>
         </footer>
