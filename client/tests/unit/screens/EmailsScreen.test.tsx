@@ -122,7 +122,7 @@ it("keeps selected recipients across searches and sends only their account IDs",
     const send = vi.fn();
     server.use(
         http.get(`${apiUrl}${apiEndpoints.users}`, ({ request }) => {
-            expect(new URL(request.url).searchParams.get("Verified")).toBe("true");
+            expect(new URL(request.url).searchParams.has("Verified")).toBe(false);
             return HttpResponse.json({
                 data: [
                     { id: "ada", nameFirst: "Ada", nameLast: "Nowak", email: "ada@example.test" },
@@ -171,6 +171,30 @@ it("keeps selected recipients across searches and sends only their account IDs",
         users: ["ada", "jan"],
     });
     expect(screen.queryByRole("list", { name: "Wybrani odbiorcy" })).not.toBeInTheDocument();
+});
+
+it("loads additional recipient pages from the admin user list", async () => {
+    const requestedPages: string[] = [];
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.users}`, ({ request }) => {
+            const params = new URL(request.url).searchParams;
+            expect(params.has("Verified")).toBe(false);
+            expect(params.get("ShowCensored")).toBe("");
+            const page = params.get("PageNumber")!;
+            requestedPages.push(page);
+            return HttpResponse.json({
+                data: [{ id: `user-${page}`, email: `user-${page}@example.test` }],
+                pagination: { pageNumber: Number(page), pageSize: 100, totalNumber: 2 },
+            });
+        })
+    );
+
+    const { user } = renderWithRouter(<EmailsScreen />);
+    await chooseGroup(user, "Wybrane konta użytkowników");
+
+    expect(await screen.findByRole("checkbox", { name: /user-1@example.test/ })).toBeVisible();
+    expect(screen.getByRole("checkbox", { name: /user-0@example.test/ })).toBeVisible();
+    expect(requestedPages).toEqual(["0", "1"]);
 });
 
 it("disables form fields and duplicate sends while the bulk request is pending", async () => {

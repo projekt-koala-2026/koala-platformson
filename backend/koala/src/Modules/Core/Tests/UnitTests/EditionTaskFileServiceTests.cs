@@ -12,14 +12,16 @@ public partial class EditionTaskFileServiceTests
 {
     private const string PrivatePath = "private-test-files";
 
-    [Fact]
-    public async Task UploadPdf_SavesEditionMetadataWindowAndVersion()
+    [Theory]
+    [InlineData(RoleNames.NAME_ORGANIZATION_ADMIN)]
+    [InlineData(RoleNames.NAME_ORGANIZATION_EDITOR)]
+    public async Task UploadPdf_AdminAndEditorCanUploadTheFirstFile(string role)
     {
         await using var db = CoreTestDatabase.Create();
         var edition = await SeedAsync(db);
         var files = new CoreFileOperations();
         var request = Request(edition);
-        var path = await Service(db, files).UpsertEditionTaskFileAsync(CoreTestDatabase.Admin(), edition.Id, request);
+        var path = await Service(db, files).UpsertEditionTaskFileAsync(CoreTestDatabase.Principal(role), edition.Id, request);
         Assert.NotNull(edition.TaskFileId);
         Assert.Equal(".pdf", edition.TaskFileExtension);
         Assert.Equal(request.WindowOpen, edition.TaskPdfFileOpen);
@@ -30,45 +32,22 @@ public partial class EditionTaskFileServiceTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task EditorCanReplaceExistingPdfWithoutChangingItsViewingWindow(bool withFile)
-    {
-        await using var db = CoreTestDatabase.Create();
-        var edition = await SeedAsync(db, withFile);
-        var files = new CoreFileOperations();
-        var service = Service(db, files);
-        var editor = CoreTestDatabase.Principal(RoleNames.NAME_ORGANIZATION_EDITOR);
-        var originalWindow = (edition.TaskPdfFileOpen, edition.TaskPdfFileClose);
-
-        if (withFile)
-        {
-            var path = await service.UpsertEditionTaskFileAsync(editor, edition.Id, Request(edition));
-            Assert.Equal(path, Assert.Single(files.Moves).Destination);
-            Assert.Equal(2, edition.Version);
-        }
-        else
-        {
-            var error = await Assert.ThrowsAsync<KoalaException>(() => service.UpsertEditionTaskFileAsync(editor, edition.Id, Request(edition)));
-            Assert.Equal(KoalaErrorCodes.Forbidden, error.ErrorCode);
-            Assert.Empty(files.Writes);
-        }
-
-        Assert.Equal(originalWindow, (edition.TaskPdfFileOpen, edition.TaskPdfFileClose));
-    }
-
-    [Theory]
-    [InlineData(".pdf")]
-    [InlineData(".PDF")]
-    public async Task ReplacePdf_KeepsIdStagesReplacementAndMovesToFinalPath(string extension)
+    [InlineData(RoleNames.NAME_ORGANIZATION_ADMIN, ".pdf")]
+    [InlineData(RoleNames.NAME_ORGANIZATION_ADMIN, ".PDF")]
+    [InlineData(RoleNames.NAME_ORGANIZATION_EDITOR, ".pdf")]
+    [InlineData(RoleNames.NAME_ORGANIZATION_EDITOR, ".PDF")]
+    public async Task ReplacePdf_AdminAndEditorKeepIdAndUpdateViewingWindow(string role, string extension)
     {
         await using var db = CoreTestDatabase.Create();
         var edition = await SeedAsync(db, withFile: true);
         var id = edition.TaskFileId;
         var files = new CoreFileOperations();
         files.ExistingFiles.Add(Path.Combine(PrivatePath, $"{id}.pdf"));
-        var path = await Service(db, files).UpsertEditionTaskFileAsync(CoreTestDatabase.Admin(), edition.Id, Request(edition, "tasks" + extension));
+        var request = Request(edition, "tasks" + extension);
+        var path = await Service(db, files).UpsertEditionTaskFileAsync(CoreTestDatabase.Principal(role), edition.Id, request);
         Assert.Equal(id, edition.TaskFileId);
+        Assert.Equal(request.WindowOpen, edition.TaskPdfFileOpen);
+        Assert.Equal(request.WindowClose, edition.TaskPdfFileClose);
         Assert.Equal(2, edition.Version);
         Assert.EndsWith(".tmp", Assert.Single(files.Writes));
         Assert.Equal(path, Assert.Single(files.Moves).Destination);
@@ -76,16 +55,18 @@ public partial class EditionTaskFileServiceTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task DeletePdf_ClearsMetadataWhetherOrNotPhysicalFileExists(bool exists)
+    [InlineData(RoleNames.NAME_ORGANIZATION_ADMIN, false)]
+    [InlineData(RoleNames.NAME_ORGANIZATION_ADMIN, true)]
+    [InlineData(RoleNames.NAME_ORGANIZATION_EDITOR, false)]
+    [InlineData(RoleNames.NAME_ORGANIZATION_EDITOR, true)]
+    public async Task DeletePdf_AdminAndEditorClearMetadataWhetherOrNotPhysicalFileExists(string role, bool exists)
     {
         await using var db = CoreTestDatabase.Create();
         var edition = await SeedAsync(db, withFile: true);
         var files = new CoreFileOperations();
         var path = Path.Combine(PrivatePath, $"{edition.TaskFileId}.pdf");
         if (exists) files.ExistingFiles.Add(path);
-        await Service(db, files).DeleteEditionTaskFileAsync(CoreTestDatabase.Admin(), edition.Id);
+        await Service(db, files).DeleteEditionTaskFileAsync(CoreTestDatabase.Principal(role), edition.Id);
         Assert.Null(edition.TaskFileId);
         Assert.Null(edition.TaskFileExtension);
         Assert.Equal(exists ? 1 : 0, files.Deletes.Count);
@@ -150,14 +131,16 @@ public partial class EditionTaskFileServiceTests
         Assert.Equal(KoalaErrorCodes.FileNotFound, error.ErrorCode);
     }
 
-    [Fact]
-    public async Task UpdatePdfWindow_PreservesFileAndUpdatesWindow()
+    [Theory]
+    [InlineData(RoleNames.NAME_ORGANIZATION_ADMIN)]
+    [InlineData(RoleNames.NAME_ORGANIZATION_EDITOR)]
+    public async Task UpdatePdfWindow_AdminAndEditorCanChangeWindowWithoutReplacingFile(string role)
     {
         await using var db = CoreTestDatabase.Create();
         var edition = await SeedAsync(db, withFile: true);
         var id = edition.TaskFileId;
         var request = new EditionTaskFileUpserTimeWindoDto(DateTime.UtcNow.AddDays(1), DateTime.UtcNow.AddDays(4));
-        var result = await Service(db, new()).UpsertEditionTaskFileTimeWindowAsync(CoreTestDatabase.Admin(), edition.Id, request);
+        var result = await Service(db, new()).UpsertEditionTaskFileTimeWindowAsync(CoreTestDatabase.Principal(role), edition.Id, request);
         Assert.Equal(id, edition.TaskFileId);
         Assert.Equal(request.WindowOpen, result.TaskFileTimeWindowOpen);
         Assert.Equal(request.WindowClose, result.TaskFileTimeWindowClose);

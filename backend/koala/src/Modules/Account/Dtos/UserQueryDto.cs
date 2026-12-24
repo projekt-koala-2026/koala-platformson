@@ -10,8 +10,7 @@ namespace koala.src.Modules.Account.Dtos
         string? NameFirst = null,
         string? NameLast = null,
         List<string>? UserRoles = null,
-        bool? ShowCensored = false,
-        bool? Verified = null
+        bool? ShowCensored = false
     );
 
     public class UserQueryDtoValidator : AbstractValidator<UserQueryDto>

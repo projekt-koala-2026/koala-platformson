@@ -283,6 +283,7 @@ namespace koala.src.Modules.Account.Services
 
             var query = _db.Users
                 .AsNoTracking()
+                .Where(user => user.Verified)
                 .Include(user => user.UserRoles)
                 .ThenInclude(userRole => userRole.Role)
                 .AsQueryable();
@@ -306,11 +307,6 @@ namespace koala.src.Modules.Account.Services
             if (userQueryDto.ShowCensored != null)
             {
                 query = query.Where(u => u.Censored == userQueryDto.ShowCensored);
-            }
-
-            if (userQueryDto.Verified.HasValue)
-            {
-                query = query.Where(u => u.Verified == userQueryDto.Verified.Value);
             }
 
             if (userQueryDto.UserRoles != null)

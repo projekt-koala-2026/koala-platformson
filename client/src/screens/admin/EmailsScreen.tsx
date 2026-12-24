@@ -68,7 +68,7 @@ export default function EmailsScreen() {
         if (!toUsers) return;
         let active = true;
         void apiListRequestResult<User>(
-            `${apiEndpoints.users}?${firstPage}&Verified=true&ShowCensored=`,
+            `${apiEndpoints.users}?${firstPage}&ShowCensored=`,
             null,
             "GET",
             navigate
