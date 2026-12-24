@@ -21,6 +21,22 @@
     container: header / inline-size;
 }
 
+.admin-record-card {
+    container: admin-record-card / inline-size;
+}
+
+@container admin-record-card (min-width: 29rem) {
+    .admin-record-card-header {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .admin-record-card-meta {
+        flex-direction: column;
+        align-items: flex-end;
+        text-align: right;
+    }
+}
+
 /* Account for the space taken by an open sidebar, rather than the viewport alone. */
 @container header (min-width: 76rem) {
     .header-layout {
@@ -50,8 +66,17 @@
         vertical-align: top;
         padding: 0.75rem;
     }
-    .school-directory th:nth-child(2) {
+    .school-directory th[data-column="rspo"] {
+        width: 8%;
+    }
+    .school-directory th[data-column="name"] {
         width: 25%;
+    }
+    .school-directory th[data-column="tier"] {
+        width: 19%;
+    }
+    .school-directory th[data-column="state"] {
+        width: 15%;
     }
     .school-directory td .school-table-only {
         display: block;

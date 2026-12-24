@@ -4,7 +4,6 @@ import {
     clearStoredSession,
     getAuthArea,
     getAuthenticatedHomePath,
-    getLoginPath,
     getStoredUserId,
     getUserRoles,
     hasAnyRole,
@@ -79,14 +78,9 @@ describe("authService", () => {
         expect(getAuthenticatedHomePath({ ...noRoles, isRodoModerator: true })).toBe(
             "/admin/rodos"
         );
-        expect(getAuthenticatedHomePath({ ...noRoles, isGuardian: true })).toBe("/captain");
+        expect(getAuthenticatedHomePath({ ...noRoles, isGuardian: true })).toBe("/");
+        expect(getAuthenticatedHomePath({ ...noRoles, isCaptain: true })).toBe("/");
         expect(getAuthenticatedHomePath(noRoles)).toBeNull();
-    });
-
-    it("keeps organization and team login routes separate", () => {
-        expect(getLoginPath({ ...noRoles, isEditor: true })).toBe("/admin/login");
-        expect(getLoginPath({ ...noRoles, isCaptain: true })).toBe("/login");
-        expect(getLoginPath(noRoles)).toBe("/login");
     });
 
     it("checks access against every allowed role alias", () => {

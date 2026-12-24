@@ -4,14 +4,17 @@ import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import FileUploader from "../../components/FileUploader";
+import ImagePicker from "../../components/ImagePicker";
 import Modal from "../../components/Modal";
 import RecordDates from "../../components/RecordDates";
+import SelectListbox from "../../components/SelectListbox";
 import { useFeedbackState } from "../../hooks/useFeedbackState";
 import type {
     ApiEdition,
     ApiPublicFile,
     ApiStaticPage,
     Edition,
+    ManagedFile,
     ProblemFile,
     ProblemsByEdition,
 } from "../../types/models";
@@ -36,21 +39,24 @@ const MAX_PDF_SIZE = 10 * 1024 * 1024;
 
 type Feedback = { tone: "success" | "warning" | "error"; message: string } | null;
 
-function replaceArchiveEntry(data: ProblemsByEdition, original: ProblemFile, updated: ProblemFile) {
-    return Object.fromEntries(
-        Object.entries(data).map(([editionId, sections]) => {
-            const nextSections = new Map<string, ProblemFile[]>();
-            for (const [section, files] of Object.entries(sections)) {
-                const followsTitle =
-                    files.length === 1 && files[0].id === original.id && section === original.title;
-                const key = followsTitle ? updated.title : section;
-                const nextFiles = files.map((file) => (file.id === original.id ? updated : file));
-                nextSections.set(key, [...(nextSections.get(key) ?? []), ...nextFiles]);
-            }
-            return [editionId, Object.fromEntries(nextSections)];
-        })
+const isUsedFromLibrary = (archive: ProblemsByEdition, id: string) =>
+    Object.values(archive).some((groups) =>
+        Object.values(groups).some((files) => files.some((file) => file.libraryFileId === id))
     );
-}
+
+const archiveEntry = (
+    file: ManagedFile,
+    title: string,
+    description: string,
+    referenceId?: string
+): ProblemFile => ({
+    id: referenceId ?? file.id,
+    ...(referenceId ? { libraryFileId: file.id } : {}),
+    title,
+    fileName: file.filePath.split("/").pop() || file.title,
+    url: file.filePath,
+    description: description || undefined,
+});
 
 const validatePdf = (file: File) => {
     if (file.size === 0) return "Wybrany plik jest pusty.";
@@ -63,6 +69,7 @@ const validatePdf = (file: File) => {
 
 const EditProblemsScreen = () => {
     const modalFormId = useId();
+    const groupLabelId = useId();
 
     const navigate = useNavigate();
     const canEdit = useMemo(() => isAdmin() || isEditor(), []);
@@ -70,20 +77,25 @@ const EditProblemsScreen = () => {
     const [selectedEditionId, setSelectedEditionId] = useState("");
     const [allProblemsData, setAllProblemsData] = useState<ProblemsByEdition>({});
     const [taskPage, setTaskPage] = useState<ApiStaticPage | null>(null);
+    const [groupInputValue, setGroupInputValue] = useState("");
+    const [creatingGroup, setCreatingGroup] = useState(false);
     const [titleInputValue, setTitleInputValue] = useState("");
     const [descriptionInputValue, setDescriptionInputValue] = useState("");
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [libraryFile, setLibraryFile] = useState<ManagedFile | null>(null);
+    const [showLibrary, setShowLibrary] = useState(false);
     const [loading, setLoading] = useState(true);
     const [uploading, setUploading] = useState(false);
     const [deletingId, setDeletingId] = useState<string | null>(null);
     const [feedback, setFeedback, notifyFeedback] = useFeedbackState<Feedback>(null, "error");
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [editingFile, setEditingFile] = useState<ProblemFile | null>(null);
+    const [editingGroup, setEditingGroup] = useState("");
     const [pendingArchiveEntry, setPendingArchiveEntry] = useState<ProblemFile | null>(null);
 
     useEffect(() => {
         if (!canEdit) {
-            navigate("/admin/login");
+            navigate("/login");
             return;
         }
 
@@ -134,9 +146,13 @@ const EditProblemsScreen = () => {
     };
 
     const resetUploadForm = () => {
+        setGroupInputValue("");
+        setCreatingGroup(false);
         setTitleInputValue("");
         setDescriptionInputValue("");
         setSelectedFile(null);
+        setLibraryFile(null);
+        setShowLibrary(false);
     };
 
     const closeAddModal = () => {
@@ -150,29 +166,46 @@ const EditProblemsScreen = () => {
 
     const openAddModal = () => {
         resetUploadForm();
+        setCreatingGroup(Object.keys(currentEditionData).length === 0);
         notifyFeedback(null);
         setIsAddModalOpen(true);
     };
 
-    const openEditModal = (file: ProblemFile) => {
+    const openEditModal = (group: string, file: ProblemFile) => {
         resetUploadForm();
         notifyFeedback(null);
         setTitleInputValue(file.title || file.fileName);
         setDescriptionInputValue(file.description ?? "");
+        setGroupInputValue(group);
+        setEditingGroup(group);
         setEditingFile(file);
+    };
+
+    const chooseLibraryFile = (file: ManagedFile) => {
+        setSelectedFile(null);
+        setLibraryFile(file);
+        if (!titleInputValue.trim()) setTitleInputValue(file.title);
+        if (!editingFile && !descriptionInputValue.trim()) {
+            setDescriptionInputValue(file.description ?? "");
+        }
+        notifyFeedback(null);
+        setShowLibrary(false);
     };
 
     const editEntry = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (!editingFile || uploading) return;
         const scope = event.currentTarget;
+        const group = groupInputValue.trim();
         const name = titleInputValue.trim();
         const description = descriptionInputValue.trim();
         const fileError = selectedFile && validatePdf(selectedFile);
-        if (!isValidEntityName(name) || fileError) {
+        if (!isValidEntityName(group) || !isValidEntityName(name) || fileError) {
             notifyFeedback({
                 tone: "error",
-                message: fileError || `Nazwa dokumentu: ${NAME_RULE_HINT}`,
+                message:
+                    fileError ||
+                    `${!isValidEntityName(group) ? "Nazwa grupy" : "Nazwa dokumentu"}: ${NAME_RULE_HINT}`,
             });
             return;
         }
@@ -194,11 +227,9 @@ const EditProblemsScreen = () => {
                 return;
             }
             const archive = staticPageProblems(page);
-            if (
-                !Object.values(archive[selectedEditionId] ?? {}).some((files) =>
-                    files.some((file) => file.id === editingFile.id)
-                )
-            ) {
+            const groups = new Map(Object.entries(archive[selectedEditionId] ?? {}));
+            const oldFiles = groups.get(editingGroup);
+            if (!oldFiles?.some((file) => file.id === editingFile.id)) {
                 setTaskPage(page);
                 setAllProblemsData(archive);
                 notifyFeedback({
@@ -209,52 +240,95 @@ const EditProblemsScreen = () => {
             }
             let updated = pendingArchiveEntry;
             if (!updated) {
-                let payload: FormData | { name: string; description: string | null } = {
-                    name,
-                    description: description || null,
-                };
-                const url = `${apiEndpoints.publicFiles}/${editingFile.id}`;
-                if (selectedFile) {
-                    const formData = new FormData();
-                    formData.append("Name", name);
-                    if (description) formData.append("Description", description);
-                    formData.append(
-                        "File",
+                if (libraryFile) {
+                    updated = archiveEntry(libraryFile, name, description, editingFile.id);
+                } else if (
+                    selectedFile &&
+                    (editingFile.libraryFileId || isUsedFromLibrary(archive, editingFile.id))
+                ) {
+                    const uploaded = await uploadFile(
                         selectedFile,
-                        selectedFile.name.replace(/\.pdf$/i, ".pdf")
+                        name,
+                        "problems",
+                        navigate,
+                        description || undefined,
+                        undefined,
+                        scope
                     );
-                    payload = formData;
+                    if (!uploaded) {
+                        notifyFeedback({
+                            tone: "error",
+                            message: "Nie udało się wysłać pliku PDF.",
+                        });
+                        return;
+                    }
+                    updated = archiveEntry(uploaded, name, description);
+                } else if (editingFile.libraryFileId) {
+                    updated = {
+                        ...editingFile,
+                        title: name,
+                        description: description || undefined,
+                    };
+                } else {
+                    let payload: FormData | { name: string; description: string | null } = {
+                        name,
+                        description: description || null,
+                    };
+                    const url = `${apiEndpoints.publicFiles}/${editingFile.id}`;
+                    if (selectedFile) {
+                        const formData = new FormData();
+                        formData.append("Name", name);
+                        if (description) formData.append("Description", description);
+                        formData.append(
+                            "File",
+                            selectedFile,
+                            selectedFile.name.replace(/\.pdf$/i, ".pdf")
+                        );
+                        payload = formData;
+                    }
+                    const result = await apiRequestResult<ApiPublicFile>(
+                        selectedFile ? `${url}/file` : url,
+                        payload,
+                        "PUT",
+                        navigate,
+                        scope
+                    );
+                    const legacyLink =
+                        !selectedFile && result.error?.code === "KOALA_PUBLIC_FILE_NOT_FOUND";
+                    if (!result.data && !legacyLink) {
+                        notifyFeedback({
+                            tone: "error",
+                            message:
+                                result.error?.message ?? "Nie udało się zapisać zmian dokumentu.",
+                        });
+                        return;
+                    }
+                    updated = {
+                        ...editingFile,
+                        title: result.data?.name ?? name,
+                        description: description || undefined,
+                        ...(selectedFile && result.data
+                            ? {
+                                  fileName: selectedFile.name,
+                                  url: `/api/koala/content/${result.data.path}?v=${result.data.version}`,
+                              }
+                            : {}),
+                    };
                 }
-                const result = await apiRequestResult<ApiPublicFile>(
-                    selectedFile ? `${url}/file` : url,
-                    payload,
-                    "PUT",
-                    navigate,
-                    scope
-                );
-                const legacyLink =
-                    !selectedFile && result.error?.code === "KOALA_PUBLIC_FILE_NOT_FOUND";
-                if (!result.data && !legacyLink) {
-                    notifyFeedback({
-                        tone: "error",
-                        message: result.error?.message ?? "Nie udało się zapisać zmian dokumentu.",
-                    });
-                    return;
-                }
-                updated = {
-                    ...editingFile,
-                    title: result.data?.name ?? name,
-                    description: description || undefined,
-                    ...(selectedFile && result.data
-                        ? {
-                              fileName: selectedFile.name,
-                              url: `/api/koala/content/${result.data.path}?v=${result.data.version}`,
-                          }
-                        : {}),
-                };
                 setPendingArchiveEntry(updated);
             }
-            const nextArchive = replaceArchiveEntry(archive, editingFile, updated);
+            if (group === editingGroup) {
+                groups.set(
+                    group,
+                    oldFiles.map((file) => (file.id === editingFile.id ? updated : file))
+                );
+            } else {
+                const remaining = oldFiles.filter((file) => file.id !== editingFile.id);
+                if (remaining.length) groups.set(editingGroup, remaining);
+                else groups.delete(editingGroup);
+                groups.set(group, [...(groups.get(group) ?? []), updated]);
+            }
+            const nextArchive = { ...archive, [selectedEditionId]: Object.fromEntries(groups) };
             if (!(await saveMetadata(nextArchive, page))) {
                 notifyFeedback({
                     tone: "error",
@@ -277,8 +351,10 @@ const EditProblemsScreen = () => {
         const validationScope = event.currentTarget;
 
         event.preventDefault();
-        const subpoint = titleInputValue.trim();
-        if (containsEmoji(subpoint)) {
+        if (uploading) return;
+        const group = groupInputValue.trim();
+        const title = titleInputValue.trim();
+        if (containsEmoji(group) || containsEmoji(title)) {
             setFeedback({ tone: "error", message: EMOJI_NAME_ERROR });
             return;
         }
@@ -286,16 +362,19 @@ const EditProblemsScreen = () => {
             notifyFeedback({ tone: "error", message: "Wybierz edycję konkursu." });
             return;
         }
-        if (!isValidEntityName(subpoint)) {
-            notifyFeedback({ tone: "error", message: `Nazwa dokumentu: ${NAME_RULE_HINT}` });
+        if (!isValidEntityName(group) || !isValidEntityName(title)) {
+            notifyFeedback({
+                tone: "error",
+                message: `${!isValidEntityName(group) ? "Nazwa grupy" : "Nazwa dokumentu"}: ${NAME_RULE_HINT}`,
+            });
             return;
         }
-        if (!selectedFile) {
+        if (!selectedFile && !libraryFile) {
             notifyFeedback({ tone: "error", message: "Wybierz plik PDF." });
             return;
         }
         const description = descriptionInputValue.trim();
-        const validationError = validatePdf(selectedFile);
+        const validationError = selectedFile && validatePdf(selectedFile);
         if (validationError) {
             notifyFeedback({ tone: "error", message: validationError });
             return;
@@ -304,18 +383,21 @@ const EditProblemsScreen = () => {
         setUploading(true);
         notifyFeedback(null);
         let uploadError: string | undefined;
-        const uploadedFile = await uploadFile(
-            selectedFile,
-            subpoint,
-            "problems",
-            navigate,
-            description || undefined,
-            (message) => {
-                uploadError = message;
-            },
-            validationScope
-        );
-        if (!uploadedFile) {
+        const uploadedFile =
+            selectedFile &&
+            (await uploadFile(
+                selectedFile,
+                title,
+                "problems",
+                navigate,
+                description || undefined,
+                (message) => {
+                    uploadError = message;
+                },
+                validationScope
+            ));
+        const source = libraryFile ?? uploadedFile;
+        if (!source) {
             notifyFeedback({
                 tone: "error",
                 message: uploadError ?? "Nie udało się wysłać pliku na serwer.",
@@ -324,27 +406,28 @@ const EditProblemsScreen = () => {
             return;
         }
 
-        const fileUrl =
-            uploadedFile.filePath ||
-            uploadedFile.url ||
-            `/api/koala/content/${uploadedFile.id}.pdf`;
-        const newProblem: ProblemFile = {
-            id: uploadedFile.id,
-            title: uploadedFile.title,
-            fileName: fileUrl.split("/").pop() || selectedFile.name,
-            url: fileUrl,
-            description: uploadedFile.description || description || undefined,
-        };
-        const editionData = allProblemsData[selectedEditionId] ?? {};
+        const newProblem = archiveEntry(
+            source,
+            title,
+            description,
+            libraryFile ? crypto.randomUUID() : undefined
+        );
+        const groups = new Map(Object.entries(allProblemsData[selectedEditionId] ?? {}));
+        groups.set(group, [...(groups.get(group) ?? []), newProblem]);
         const updatedData: ProblemsByEdition = {
             ...allProblemsData,
-            [selectedEditionId]: {
-                ...editionData,
-                [subpoint]: [...(editionData[subpoint] ?? []), newProblem],
-            },
+            [selectedEditionId]: Object.fromEntries(groups),
         };
 
         if (!(await saveMetadata(updatedData))) {
+            if (!uploadedFile) {
+                notifyFeedback({
+                    tone: "error",
+                    message: "Nie udało się dodać dokumentu do archiwum.",
+                });
+                setUploading(false);
+                return;
+            }
             const rollback = await apiRequestResult(
                 `${apiEndpoints.publicFiles}/${uploadedFile.id}`,
                 null,
@@ -392,6 +475,11 @@ const EditProblemsScreen = () => {
         }
 
         setAllProblemsData(updatedData);
+        if (pdf.libraryFileId || isUsedFromLibrary(updatedData, pdf.id)) {
+            notifyFeedback({ tone: "success", message: "Dokument został usunięty z archiwum." });
+            setDeletingId(null);
+            return;
+        }
         const { status } = await apiRequestResult<null>(
             `${apiEndpoints.publicFiles}/${pdf.id}`,
             null,
@@ -542,7 +630,9 @@ const EditProblemsScreen = () => {
                                                                 disabled={
                                                                     uploading || deletingId !== null
                                                                 }
-                                                                onClick={() => openEditModal(pdf)}
+                                                                onClick={() =>
+                                                                    openEditModal(subpoint, pdf)
+                                                                }
                                                                 className="px-3"
                                                             />
                                                             <Button
@@ -577,7 +667,7 @@ const EditProblemsScreen = () => {
             </main>
 
             <Modal
-                isOpen={isAddModalOpen || editingFile !== null}
+                isOpen={(isAddModalOpen || editingFile !== null) && !showLibrary}
                 onClose={closeAddModal}
                 title={editingFile ? "Edytuj dokument" : "Dodaj dokument"}
                 maxWidth="lg"
@@ -631,8 +721,54 @@ const EditProblemsScreen = () => {
                         </p>
                     )}
 
+                    <fieldset
+                        disabled={uploading || pendingArchiveEntry !== null}
+                        className="min-w-0 space-y-2"
+                    >
+                        <legend id={groupLabelId} className="pb-2 text-sm font-medium text-ink">
+                            Grupa dokumentów
+                        </legend>
+                        <SelectListbox
+                            ariaLabelledBy={groupLabelId}
+                            value={
+                                creatingGroup
+                                    ? "new"
+                                    : groupInputValue
+                                      ? `group:${groupInputValue}`
+                                      : ""
+                            }
+                            options={[
+                                { value: "", label: "Wybierz grupę" },
+                                ...Object.keys(currentEditionData).map((group) => ({
+                                    value: `group:${group}`,
+                                    label: group,
+                                })),
+                                { value: "new", label: "Utwórz nową grupę" },
+                            ]}
+                            onChange={(value) => {
+                                setCreatingGroup(value === "new");
+                                setGroupInputValue(
+                                    value.startsWith("group:") ? value.slice("group:".length) : ""
+                                );
+                            }}
+                        />
+                        {creatingGroup && (
+                            <label className="block text-sm font-medium text-ink">
+                                Nazwa nowej grupy
+                                <input
+                                    data-validation="entity-name"
+                                    value={groupInputValue}
+                                    onChange={(event) => setGroupInputValue(event.target.value)}
+                                    maxLength={NAME_MAX_LENGTH}
+                                    placeholder="np. Etap 1"
+                                    className="mt-2 block w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink outline-none focus:ring-2 focus:ring-brand-muted"
+                                    required
+                                />
+                            </label>
+                        )}
+                    </fieldset>
                     <label className="block text-sm font-medium text-ink">
-                        Nazwa pliku
+                        Nazwa dokumentu
                         <input
                             data-field="Name"
                             data-validation="entity-name"
@@ -640,15 +776,14 @@ const EditProblemsScreen = () => {
                             type="text"
                             value={titleInputValue}
                             onChange={(event) => setTitleInputValue(event.target.value)}
-                            placeholder="np. Seria pierwsza"
-                            autoFocus
+                            placeholder="np. Zestaw zadań dla szkół podstawowych"
                             disabled={uploading || pendingArchiveEntry !== null}
                             className="mt-2 block w-full min-w-0 rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink shadow-sm outline-none transition placeholder:text-ink-subtle focus:border-brand-focus focus:ring-2 focus:ring-brand-muted disabled:cursor-not-allowed disabled:bg-surface-muted"
                             required
                         />
                     </label>
                     <label className="block text-sm font-medium text-ink">
-                        Opis pliku (opcjonalnie)
+                        Opis dokumentu (opcjonalnie)
                         <input
                             type="text"
                             value={descriptionInputValue}
@@ -660,7 +795,7 @@ const EditProblemsScreen = () => {
                     </label>
                     <div className="min-w-0 space-y-2">
                         <p className="text-sm font-medium text-ink">
-                            {editingFile ? "Podmień plik PDF (opcjonalnie)" : "Plik PDF"}
+                            {editingFile ? "Podmień PDF (opcjonalnie)" : "Plik PDF"}
                         </p>
                         {editingFile && (
                             <a
@@ -675,7 +810,7 @@ const EditProblemsScreen = () => {
                             </a>
                         )}
                         <FileUploader
-                            required={!editingFile}
+                            required={!editingFile && !libraryFile}
                             hasFile={Boolean(selectedFile)}
                             accept="application/pdf,.pdf"
                             label={
@@ -691,19 +826,42 @@ const EditProblemsScreen = () => {
                             }
                             onFileSelect={(file) => {
                                 setSelectedFile(file);
+                                setLibraryFile(null);
                                 notifyFeedback(null);
                             }}
                         />
-                        {editingFile && selectedFile && !pendingArchiveEntry && (
+                        <Button
+                            variant="secondary"
+                            text="Wybierz PDF z biblioteki"
+                            disabled={uploading || pendingArchiveEntry !== null}
+                            onClick={() => setShowLibrary(true)}
+                        />
+                        {libraryFile && (
+                            <p className="break-words text-sm text-ink-secondary">
+                                PDF z biblioteki: <strong>{libraryFile.title}</strong>
+                            </p>
+                        )}
+                        {editingFile && (selectedFile || libraryFile) && !pendingArchiveEntry && (
                             <Button
                                 variant="secondary"
                                 text="Zostaw dotychczasowy PDF"
                                 disabled={uploading}
-                                onClick={() => setSelectedFile(null)}
+                                onClick={() => {
+                                    setSelectedFile(null);
+                                    setLibraryFile(null);
+                                }}
                             />
                         )}
                     </div>
                 </form>
+            </Modal>
+            <Modal
+                isOpen={showLibrary}
+                onClose={() => setShowLibrary(false)}
+                title="Wybierz PDF z biblioteki"
+                maxWidth="xl"
+            >
+                <ImagePicker navigate={navigate} documentsOnly onSelect={chooseLibraryFile} />
             </Modal>
         </div>
     );

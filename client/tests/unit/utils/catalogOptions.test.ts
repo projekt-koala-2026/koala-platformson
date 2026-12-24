@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { apiEndpoints } from "../../../src/utils/apiEndpoints";
-import { schoolFilterTypeOptions } from "../../../src/utils/schoolTypes";
+import { schoolCategoryFilterOptions } from "../../../src/utils/schoolTypes";
 import {
     sponsorFilterTypeOptions,
     sponsorGroups,
@@ -8,12 +8,12 @@ import {
 } from "../../../src/utils/sponsorTypes";
 
 describe("options and API route builders", () => {
-    it("provides unique school filters including the unfiltered choice", () => {
-        expect(schoolFilterTypeOptions[0]).toEqual({ value: "", label: "Wszystkie szkoły" });
-        expect(new Set(schoolFilterTypeOptions.map(({ value }) => value)).size).toBe(
-            schoolFilterTypeOptions.length
-        );
-        expect(schoolFilterTypeOptions).toContainEqual({ value: "Technikum", label: "Technika" });
+    it("provides the unfiltered choice and the two contest school categories", () => {
+        expect(schoolCategoryFilterOptions).toEqual([
+            { value: "", label: "Wszystkie szkoły" },
+            { value: "TIER_1", label: "Szkoły podstawowe" },
+            { value: "TIER_2", label: "Szkoły ponadpodstawowe" },
+        ]);
     });
 
     it("keeps sponsor types, filters and public group labels aligned", () => {

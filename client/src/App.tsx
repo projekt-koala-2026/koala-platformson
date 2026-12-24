@@ -6,7 +6,6 @@ import { LoadingProvider } from "./contexts/LoadingContext";
 import type { Role } from "./types/models";
 import { getAuthArea, getOrganizationHomePath, getUserRoles } from "./utils/authService";
 
-const AdminLoginScreen = lazy(() => import("./screens/admin/AdminLoginScreen"));
 const SessionsScreen = lazy(() => import("./screens/SessionsScreen"));
 const AdminRodoScreen = lazy(() => import("./screens/admin/AdminRodoScreen"));
 const AdminTeamsScreen = lazy(() => import("./screens/admin/AdminTeamsScreen"));
@@ -62,9 +61,7 @@ const LegacyPasswordRedirect = ({ area }: { area: "organization" | "team" }) => 
         ? area === "organization"
             ? getOrganizationHomePath(roles)
             : "/captain"
-        : area === "organization"
-          ? "/admin/login"
-          : "/login";
+        : "/login";
     return <Navigate to={target} replace />;
 };
 
@@ -75,7 +72,7 @@ export default function App() {
             <BrowserRouter>
                 <Suspense fallback={<RouteFallback />}>
                     <Routes>
-                        <Route path="/admin/login" element={<AdminLoginScreen />} />
+                        <Route path="/admin/login" element={<Navigate to="/login" replace />} />
                         <Route
                             path="/admin/sessions"
                             element={
@@ -86,7 +83,6 @@ export default function App() {
                                         "ORGANIZATION_REVIEWER",
                                         "ORGANIZATION_RODO_MODERATOR",
                                     ]}
-                                    redirectTo="/admin/login"
                                 >
                                     <SessionsScreen area="organization" />
                                 </ProtectedRoute>
@@ -95,7 +91,7 @@ export default function App() {
                         <Route
                             path="/sessions"
                             element={
-                                <ProtectedRoute allowedRoles={teamMembers} redirectTo="/login">
+                                <ProtectedRoute allowedRoles={teamMembers}>
                                     <SessionsScreen area="team" />
                                 </ProtectedRoute>
                             }
@@ -103,7 +99,7 @@ export default function App() {
                         <Route
                             path="/admin/review-assignments"
                             element={
-                                <ProtectedRoute allowedRoles={adminOnly} redirectTo="/admin/login">
+                                <ProtectedRoute allowedRoles={adminOnly}>
                                     <AssignReviewersScreen />
                                 </ProtectedRoute>
                             }
@@ -111,10 +107,7 @@ export default function App() {
                         <Route
                             path="/admin/reviews"
                             element={
-                                <ProtectedRoute
-                                    allowedRoles={reviewersOnly}
-                                    redirectTo="/admin/login"
-                                >
+                                <ProtectedRoute allowedRoles={reviewersOnly}>
                                     <ReviewerTasksScreen />
                                 </ProtectedRoute>
                             }
@@ -122,7 +115,7 @@ export default function App() {
                         <Route
                             path="/admin"
                             element={
-                                <ProtectedRoute allowedRoles={adminOnly} redirectTo="/admin/login">
+                                <ProtectedRoute allowedRoles={adminOnly}>
                                     <PanelScreen />
                                 </ProtectedRoute>
                             }
@@ -134,7 +127,7 @@ export default function App() {
                         <Route
                             path="/admin/users"
                             element={
-                                <ProtectedRoute allowedRoles={adminOnly} redirectTo="/admin/login">
+                                <ProtectedRoute allowedRoles={adminOnly}>
                                     <UsersScreen />
                                 </ProtectedRoute>
                             }
@@ -146,10 +139,7 @@ export default function App() {
                         <Route
                             path="/admin/images"
                             element={
-                                <ProtectedRoute
-                                    allowedRoles={contentEditors}
-                                    redirectTo="/admin/login"
-                                >
+                                <ProtectedRoute allowedRoles={contentEditors}>
                                     <ImageHandlingScreen />
                                 </ProtectedRoute>
                             }
@@ -157,10 +147,7 @@ export default function App() {
                         <Route
                             path="/admin/sponsors"
                             element={
-                                <ProtectedRoute
-                                    allowedRoles={contentEditors}
-                                    redirectTo="/admin/login"
-                                >
+                                <ProtectedRoute allowedRoles={contentEditors}>
                                     <EditSponsorInfo />
                                 </ProtectedRoute>
                             }
@@ -168,10 +155,7 @@ export default function App() {
                         <Route
                             path="/admin/koalicjants"
                             element={
-                                <ProtectedRoute
-                                    allowedRoles={contentEditors}
-                                    redirectTo="/admin/login"
-                                >
+                                <ProtectedRoute allowedRoles={contentEditors}>
                                     <EditKoalicjantInfo />
                                 </ProtectedRoute>
                             }
@@ -179,10 +163,7 @@ export default function App() {
                         <Route
                             path="/admin/rules"
                             element={
-                                <ProtectedRoute
-                                    allowedRoles={contentEditors}
-                                    redirectTo="/admin/login"
-                                >
+                                <ProtectedRoute allowedRoles={contentEditors}>
                                     <EditRule />
                                 </ProtectedRoute>
                             }
@@ -190,10 +171,7 @@ export default function App() {
                         <Route
                             path="/admin/history"
                             element={
-                                <ProtectedRoute
-                                    allowedRoles={contentEditors}
-                                    redirectTo="/admin/login"
-                                >
+                                <ProtectedRoute allowedRoles={contentEditors}>
                                     <EditHistory />
                                 </ProtectedRoute>
                             }
@@ -201,10 +179,7 @@ export default function App() {
                         <Route
                             path="/admin/posts"
                             element={
-                                <ProtectedRoute
-                                    allowedRoles={contentEditors}
-                                    redirectTo="/admin/login"
-                                >
+                                <ProtectedRoute allowedRoles={contentEditors}>
                                     <EditPost />
                                 </ProtectedRoute>
                             }
@@ -212,7 +187,7 @@ export default function App() {
                         <Route
                             path="/admin/editions"
                             element={
-                                <ProtectedRoute allowedRoles={adminOnly} redirectTo="/admin/login">
+                                <ProtectedRoute allowedRoles={adminOnly}>
                                     <EditionsScreen />
                                 </ProtectedRoute>
                             }
@@ -220,7 +195,7 @@ export default function App() {
                         <Route
                             path="/admin/subeditions"
                             element={
-                                <ProtectedRoute allowedRoles={adminOnly} redirectTo="/admin/login">
+                                <ProtectedRoute allowedRoles={adminOnly}>
                                     <SubeditionsScreen />
                                 </ProtectedRoute>
                             }
@@ -228,7 +203,7 @@ export default function App() {
                         <Route
                             path="/admin/competition-tasks"
                             element={
-                                <ProtectedRoute allowedRoles={adminOnly} redirectTo="/admin/login">
+                                <ProtectedRoute allowedRoles={contentEditors}>
                                     <CompetitionTasksScreen />
                                 </ProtectedRoute>
                             }
@@ -236,7 +211,7 @@ export default function App() {
                         <Route
                             path="/admin/rankings"
                             element={
-                                <ProtectedRoute allowedRoles={adminOnly} redirectTo="/admin/login">
+                                <ProtectedRoute allowedRoles={adminOnly}>
                                     <RankingsScreen />
                                 </ProtectedRoute>
                             }
@@ -244,7 +219,7 @@ export default function App() {
                         <Route
                             path="/admin/review-corrections"
                             element={
-                                <ProtectedRoute allowedRoles={adminOnly} redirectTo="/admin/login">
+                                <ProtectedRoute allowedRoles={adminOnly}>
                                     <AdminReviewsScreen />
                                 </ProtectedRoute>
                             }
@@ -252,10 +227,7 @@ export default function App() {
                         <Route
                             path="/admin/problems"
                             element={
-                                <ProtectedRoute
-                                    allowedRoles={contentEditors}
-                                    redirectTo="/admin/login"
-                                >
+                                <ProtectedRoute allowedRoles={contentEditors}>
                                     <EditProblemsScreen />
                                 </ProtectedRoute>
                             }
@@ -263,7 +235,7 @@ export default function App() {
                         <Route
                             path="/admin/schools"
                             element={
-                                <ProtectedRoute allowedRoles={adminOnly} redirectTo="/admin/login">
+                                <ProtectedRoute allowedRoles={adminOnly}>
                                     <EditSchoolsScreen />
                                 </ProtectedRoute>
                             }
@@ -271,10 +243,7 @@ export default function App() {
                         <Route
                             path="/admin/teams"
                             element={
-                                <ProtectedRoute
-                                    allowedRoles={teamViewers}
-                                    redirectTo="/admin/login"
-                                >
+                                <ProtectedRoute allowedRoles={teamViewers}>
                                     <AdminTeamsScreen />
                                 </ProtectedRoute>
                             }
@@ -282,7 +251,7 @@ export default function App() {
                         <Route
                             path="/admin/emails"
                             element={
-                                <ProtectedRoute allowedRoles={adminOnly} redirectTo="/admin/login">
+                                <ProtectedRoute allowedRoles={adminOnly}>
                                     <EmailsScreen />
                                 </ProtectedRoute>
                             }
@@ -290,10 +259,7 @@ export default function App() {
                         <Route
                             path="/admin/rodos"
                             element={
-                                <ProtectedRoute
-                                    allowedRoles={rodoModerators}
-                                    redirectTo="/admin/login"
-                                >
+                                <ProtectedRoute allowedRoles={rodoModerators}>
                                     <AdminRodoScreen />
                                 </ProtectedRoute>
                             }
@@ -301,10 +267,7 @@ export default function App() {
                         <Route
                             path="/admin/guardians"
                             element={
-                                <ProtectedRoute
-                                    allowedRoles={rodoModerators}
-                                    redirectTo="/admin/login"
-                                >
+                                <ProtectedRoute allowedRoles={rodoModerators}>
                                     <AdminTeamsScreen view="guardians" />
                                 </ProtectedRoute>
                             }

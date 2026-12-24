@@ -24,7 +24,9 @@ interface AdminHeaderProps {
 }
 
 // Sidebar order; separatorBefore adds a subtle line above a link.
-const editorLinks: NavigationLink[] = [
+const competitionTasksLink = { label: "Zadania konkursowe", path: "/admin/competition-tasks" };
+
+const contentLinks: NavigationLink[] = [
     { label: "Wpisy", path: "/admin/posts", separatorBefore: true },
     { label: "Historia", path: "/admin/history" },
     { label: "Regulamin", path: "/admin/rules" },
@@ -34,21 +36,22 @@ const editorLinks: NavigationLink[] = [
     { label: "Biblioteka plików", path: "/admin/images" },
 ];
 
+const editorLinks: NavigationLink[] = [
+    ...contentLinks,
+    { ...competitionTasksLink, separatorBefore: true },
+];
+
 const administratorLinks: NavigationLink[] = [
     { label: "Start", path: "/admin" },
     { label: "Użytkownicy", path: "/admin/users" },
     { label: "Wiadomości", path: "/admin/emails" },
     { label: "Edycje", path: "/admin/editions", separatorBefore: true },
-    { label: "Serie I etapu", path: "/admin/subeditions", indentLevel: 1 },
-    {
-        label: "Zadania konkursowe",
-        path: "/admin/competition-tasks",
-        indentLevel: 2,
-    },
+    { label: "Serie I etapu", path: "/admin/subeditions" },
+    competitionTasksLink,
     { label: "Przydzielanie recenzentów", path: "/admin/review-assignments" },
     { label: "Odpowiedzi i oceny", path: "/admin/review-corrections" },
-    { label: "Rankingi", path: "/admin/rankings", indentLevel: 1 },
-    ...editorLinks,
+    { label: "Rankingi", path: "/admin/rankings" },
+    ...contentLinks,
     { label: "Szkoły", path: "/admin/schools", separatorBefore: true },
     { label: "Drużyny", path: "/admin/teams" },
 ];
@@ -88,7 +91,7 @@ const AdminHeader = ({ navigate }: AdminHeaderProps) => {
         setLoggingOut(true);
         await apiRequestResult<boolean>(apiEndpoints.sessions, null, "DELETE", navigate);
         clearStoredSession();
-        navigate("/admin/login");
+        navigate("/login");
         setLoggingOut(false);
     };
 
@@ -102,7 +105,6 @@ const AdminHeader = ({ navigate }: AdminHeaderProps) => {
                                 label: link.label,
                                 icon: <NavigationIcon path={link.path} />,
                                 separatorBefore: link.separatorBefore,
-                                indentLevel: link.indentLevel,
                                 active: location.pathname === link.path,
                                 onClick: () => navigate(link.path),
                             }))}
@@ -140,7 +142,7 @@ const AdminHeader = ({ navigate }: AdminHeaderProps) => {
                                             : "text-ink hover:bg-surface-muted hover:text-ink-heading"
                                     }`}
                                 >
-                                    {link.label}
+                                    {link.path === "/admin/subeditions" ? "Serie" : link.label}
                                 </button>
                             );
                         })}

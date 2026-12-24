@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import breakpoints from "../config/breakpoints.json";
 import type { NavigationOption } from "../types/ui";
+import { lockBodyScroll } from "../utils/lockBodyScroll";
 
 interface HamburgerProps {
     options: (NavigationOption & { active?: boolean; separatorBefore?: boolean })[];
@@ -54,12 +55,9 @@ const Hamburger = ({ options }: HamburgerProps) => {
     useEffect(() => {
         if (!isOpen) return;
         const trigger = triggerRef.current;
-        const previousOverflow = document.body.style.overflow;
+        const unlockScroll = isWide ? undefined : lockBodyScroll();
         if (isWide) document.body.classList.add("navigation-panel-open");
-        else {
-            document.body.style.overflow = "hidden";
-            panelRef.current?.focus();
-        }
+        else panelRef.current?.focus();
 
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key === "Escape") {
@@ -86,9 +84,9 @@ const Hamburger = ({ options }: HamburgerProps) => {
         document.addEventListener("keydown", onKeyDown);
         return () => {
             document.removeEventListener("keydown", onKeyDown);
-            document.body.style.overflow = previousOverflow;
-            document.body.classList.remove("navigation-panel-open");
-            trigger?.focus();
+            unlockScroll?.();
+            if (isWide) document.body.classList.remove("navigation-panel-open");
+            trigger?.focus({ preventScroll: true });
         };
     }, [isOpen, isWide, changeOpen]);
 
@@ -169,7 +167,7 @@ const Hamburger = ({ options }: HamburgerProps) => {
                                                 if (!isWide) changeOpen(false);
                                                 void option.onClick();
                                             }}
-                                            className={`flex w-full items-center gap-3 rounded-lg py-3 pr-4 ${option.indentLevel === 2 ? "pl-12" : option.indentLevel === 1 ? "pl-8" : "pl-4"} text-left text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-focus disabled:cursor-not-allowed disabled:opacity-50 ${option.active ? "bg-brand-soft text-brand-text-strong" : "text-ink-strong hover:bg-brand-soft hover:text-brand-text-strong active:bg-brand-muted"}`}
+                                            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-focus disabled:cursor-not-allowed disabled:opacity-50 ${option.active ? "bg-brand-soft text-brand-text-strong" : "text-ink-strong hover:bg-brand-soft hover:text-brand-text-strong active:bg-brand-muted"}`}
                                         >
                                             {option.icon && (
                                                 <span

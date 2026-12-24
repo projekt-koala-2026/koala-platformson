@@ -43,7 +43,6 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
     const [action, setAction] = useState<Action | null>(null);
     const [error, setError, notifyError] = useFeedbackState<string>("", "error");
     const notifyNotice = useFeedbackNotifier<string>("success");
-    const loginPath = area === "organization" ? "/admin/login" : "/login";
 
     useEffect(() => {
         let active = true;
@@ -57,7 +56,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
             if (!active) return;
             if (result.status === 401) {
                 clearStoredSession();
-                navigate(loginPath, { replace: true });
+                navigate("/login", { replace: true });
                 return;
             }
             if (result.data) {
@@ -86,7 +85,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
         return () => {
             active = false;
         };
-    }, [filter, revision, loginPath, navigate, setError]);
+    }, [filter, revision, navigate, setError]);
 
     const submit = async (event: FormEvent) => {
         event.preventDefault();
@@ -107,7 +106,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
         );
         if (result.status === 401) {
             clearStoredSession();
-            navigate(loginPath, { replace: true });
+            navigate("/login", { replace: true });
             return;
         }
         if (result.status === null || result.status < 200 || result.status >= 300) {
@@ -120,7 +119,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
         }
         if (action.type === "all") {
             clearStoredSession();
-            navigate(loginPath, { replace: true });
+            navigate("/login", { replace: true });
             return;
         }
         // The API does not identify the current session; verify it after revocation.
@@ -134,7 +133,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
             : null;
         if (!current || current.status === 401) {
             clearStoredSession();
-            navigate(loginPath, { replace: true });
+            navigate("/login", { replace: true });
             return;
         }
         notifyNotice(
@@ -148,6 +147,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
     };
 
     const { paginationRef, requestScroll } = usePaginationScroll(loading);
+    const visibleSessions = sessions.slice(page * pageSize, (page + 1) * pageSize);
     const renderPagination = (position: "top" | "bottom") => (
         <Pagination
             anchorRef={paginationRef}
@@ -158,6 +158,7 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
             page={page}
             pageSize={pageSize}
             total={sessions.length}
+            visibleCount={visibleSessions.length}
             onPage={setPage}
             disabled={busy}
             className={position === "top" ? "mb-4" : "mt-4"}
@@ -251,67 +252,63 @@ export default function SessionsScreen({ area }: { area: AuthArea }) {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-line-subtle">
-                                        {sessions
-                                            .slice(page * pageSize, (page + 1) * pageSize)
-                                            .map((session) => (
-                                                <tr key={session.sessionId}>
-                                                    <td className="px-4 py-4">
-                                                        <span
-                                                            className="block max-w-[12rem] truncate font-mono text-xs"
-                                                            title={session.sessionId}
-                                                        >
-                                                            {session.sessionId}
-                                                        </span>
-                                                    </td>
-                                                    <td className="px-4 py-4">
-                                                        <span
-                                                            className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${isActive(session) ? "bg-brand-muted text-brand-text-strong" : "bg-surface-muted text-ink-secondary"}`}
-                                                        >
-                                                            {stateLabel(session)}
-                                                        </span>
-                                                    </td>
-                                                    <td className="whitespace-nowrap px-4 py-4 text-ink-secondary">
-                                                        {date(session.createdAt)}
-                                                    </td>
-                                                    <td className="whitespace-nowrap px-4 py-4 text-ink-secondary">
-                                                        {date(session.updatedAt)}
-                                                    </td>
-                                                    <td className="whitespace-nowrap px-4 py-4 text-ink-secondary">
-                                                        {date(session.expiresAt)}
-                                                    </td>
-                                                    <td className="px-4 py-4">
-                                                        <div className="flex gap-2">
-                                                            <Button
-                                                                text="Dezaktywuj"
-                                                                icon={<FaBan />}
-                                                                disabled={
-                                                                    busy || !isActive(session)
-                                                                }
-                                                                onClick={() => {
-                                                                    notifyError("");
-                                                                    setAction({
-                                                                        type: "deactivate",
-                                                                        session,
-                                                                    });
-                                                                }}
-                                                            />
-                                                            <Button
-                                                                variant="danger"
-                                                                text="Usuń"
-                                                                icon={<FaTrash />}
-                                                                disabled={busy}
-                                                                onClick={() => {
-                                                                    notifyError("");
-                                                                    setAction({
-                                                                        type: "delete",
-                                                                        session,
-                                                                    });
-                                                                }}
-                                                            />
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            ))}
+                                        {visibleSessions.map((session) => (
+                                            <tr key={session.sessionId}>
+                                                <td className="px-4 py-4">
+                                                    <span
+                                                        className="block max-w-[12rem] truncate font-mono text-xs"
+                                                        title={session.sessionId}
+                                                    >
+                                                        {session.sessionId}
+                                                    </span>
+                                                </td>
+                                                <td className="px-4 py-4">
+                                                    <span
+                                                        className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${isActive(session) ? "bg-brand-muted text-brand-text-strong" : "bg-surface-muted text-ink-secondary"}`}
+                                                    >
+                                                        {stateLabel(session)}
+                                                    </span>
+                                                </td>
+                                                <td className="whitespace-nowrap px-4 py-4 text-ink-secondary">
+                                                    {date(session.createdAt)}
+                                                </td>
+                                                <td className="whitespace-nowrap px-4 py-4 text-ink-secondary">
+                                                    {date(session.updatedAt)}
+                                                </td>
+                                                <td className="whitespace-nowrap px-4 py-4 text-ink-secondary">
+                                                    {date(session.expiresAt)}
+                                                </td>
+                                                <td className="px-4 py-4">
+                                                    <div className="flex gap-2">
+                                                        <Button
+                                                            text="Dezaktywuj"
+                                                            icon={<FaBan />}
+                                                            disabled={busy || !isActive(session)}
+                                                            onClick={() => {
+                                                                notifyError("");
+                                                                setAction({
+                                                                    type: "deactivate",
+                                                                    session,
+                                                                });
+                                                            }}
+                                                        />
+                                                        <Button
+                                                            variant="danger"
+                                                            text="Usuń"
+                                                            icon={<FaTrash />}
+                                                            disabled={busy}
+                                                            onClick={() => {
+                                                                notifyError("");
+                                                                setAction({
+                                                                    type: "delete",
+                                                                    session,
+                                                                });
+                                                            }}
+                                                        />
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
                                     </tbody>
                                 </table>
                             </div>

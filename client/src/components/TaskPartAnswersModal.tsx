@@ -10,10 +10,12 @@ import Modal from "./Modal";
 
 export default function TaskPartAnswersModal({
     part,
+    canEditExisting,
     onClose,
     onSaved,
 }: {
     part: ApiTaskPart;
+    canEditExisting: boolean;
     onClose: () => void;
     onSaved: () => void;
 }) {
@@ -169,33 +171,35 @@ export default function TaskPartAnswersModal({
                                 <span className="min-w-0 break-words text-ink-heading">
                                     {answer.answer}
                                 </span>
-                                <div className="flex gap-2">
-                                    <button
-                                        type="button"
-                                        className="inline-flex items-center gap-2 rounded-lg border border-line-strong px-3 py-2 text-sm text-ink hover:bg-surface-muted disabled:opacity-50"
-                                        disabled={busy}
-                                        onClick={() => {
-                                            setEditing(answer);
-                                            setDeleting(null);
-                                            setValue(answer.answer);
-                                        }}
-                                    >
-                                        <FaEdit aria-hidden="true" />
-                                        Edytuj
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-danger-text hover:bg-danger-soft disabled:opacity-50"
-                                        disabled={busy}
-                                        onClick={() => {
-                                            setDeleting(answer);
-                                            setEditing(null);
-                                        }}
-                                    >
-                                        <FaTrash aria-hidden="true" />
-                                        Usuń
-                                    </button>
-                                </div>
+                                {canEditExisting && (
+                                    <div className="flex gap-2">
+                                        <button
+                                            type="button"
+                                            className="inline-flex items-center gap-2 rounded-lg border border-line-strong px-3 py-2 text-sm text-ink hover:bg-surface-muted disabled:opacity-50"
+                                            disabled={busy}
+                                            onClick={() => {
+                                                setEditing(answer);
+                                                setDeleting(null);
+                                                setValue(answer.answer);
+                                            }}
+                                        >
+                                            <FaEdit aria-hidden="true" />
+                                            Edytuj
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-danger-text hover:bg-danger-soft disabled:opacity-50"
+                                            disabled={busy}
+                                            onClick={() => {
+                                                setDeleting(answer);
+                                                setEditing(null);
+                                            }}
+                                        >
+                                            <FaTrash aria-hidden="true" />
+                                            Usuń
+                                        </button>
+                                    </div>
+                                )}
                             </li>
                         ))}
                     </ul>

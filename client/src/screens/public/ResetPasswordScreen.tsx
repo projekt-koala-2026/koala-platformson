@@ -1,12 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Button from "../../components/Button";
-import PublicFooter from "../../components/PublicFooter";
-import PublicHeader from "../../components/PublicHeader";
 import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
 import { apiEndpoints } from "../../utils/apiEndpoints";
 import { apiRequestResult } from "../../utils/apiFetcher";
-import { clearStoredSession, getLoginPath } from "../../utils/authService";
+import { clearStoredSession } from "../../utils/authService";
 
 const fieldClass =
     "mt-2 w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-ink-heading shadow-sm outline-none transition focus:border-brand-focus focus:ring-2 focus:ring-brand-muted disabled:bg-surface-muted";
@@ -23,19 +21,12 @@ const ResetPasswordScreen = () => {
     const notifySuccess = useFeedbackNotifier<string>("success");
     const [searchParams] = useSearchParams();
     const token = searchParams.get("token")?.trim() ?? "";
-    const accountArea = searchParams.get("area");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [confirmation, setConfirmation] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const notifyError = useFeedbackNotifier<string>("error");
     const [success, setSuccess] = useState("");
-    const loginPath =
-        accountArea === "organization"
-            ? "/admin/login"
-            : accountArea === "team"
-              ? "/login"
-              : getLoginPath();
 
     const submit = async (event: FormEvent<HTMLFormElement>) => {
         const validationScope = event.currentTarget;
@@ -104,7 +95,6 @@ const ResetPasswordScreen = () => {
 
     return (
         <div className="flex min-h-screen flex-col bg-canvas">
-            <PublicHeader navigate={navigate} />
             <main className="grid flex-1 place-items-center px-4 py-10 sm:px-6">
                 <section className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8">
                     <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
@@ -189,14 +179,13 @@ const ResetPasswordScreen = () => {
                     )}
                     <button
                         type="button"
-                        onClick={() => navigate(loginPath)}
+                        onClick={() => navigate("/login")}
                         className="mt-4 w-full rounded-lg px-3 py-2 text-sm font-medium text-ink-secondary hover:bg-surface-muted"
                     >
                         Wróć do logowania
                     </button>
                 </section>
             </main>
-            <PublicFooter />
         </div>
     );
 };

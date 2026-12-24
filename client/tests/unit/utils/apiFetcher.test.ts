@@ -118,7 +118,7 @@ describe("apiRequestResult", () => {
         expect(result).toMatchObject({ data: null, status: 401 });
         expect(localStorage.getItem("userId")).toBeNull();
         expect(localStorage.getItem("userRoles")).toBeNull();
-        expect(navigate).toHaveBeenCalledWith("/admin/login");
+        expect(navigate).toHaveBeenCalledWith("/login");
     });
 
     it("returns a null status when the network request fails", async () => {
@@ -331,7 +331,7 @@ describe("apiRequestResult", () => {
 
         expect(result).toBeNull();
         expect(localStorage.getItem("userId")).toBeNull();
-        expect(navigate).toHaveBeenCalledWith("/admin/login");
+        expect(navigate).toHaveBeenCalledWith("/login");
     });
 
     it("returns null when the multipart request fails at the network layer", async () => {

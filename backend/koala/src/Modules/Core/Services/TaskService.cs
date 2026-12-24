@@ -36,14 +36,14 @@ namespace koala.src.Modules.Core.Services
         public async Task<TaskItemDto> CreateTaskItemAsync(ClaimsPrincipal? claimsPrincipal, Guid etap1series_id, TaskItemCreateDto request)
         {
             bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
-            bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
+            bool canManageTaskForms = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal) || ClaimsHelper.IsRoleOrganizationEditor(claimsPrincipal);
 
             if (!isAuthenticated)
             {
                 throw new KoalaException(KoalaErrorCodes.Unauthenticated, "User not logged in");
             }
 
-            if (!isOrganizationAdmin)
+            if (!canManageTaskForms)
             {
                 throw new KoalaException(KoalaErrorCodes.Forbidden, "User does not have permission to perform this operation on resource");
             }
@@ -271,7 +271,7 @@ namespace koala.src.Modules.Core.Services
         public async Task<TaskItemDto> GetTaskItemAsync(ClaimsPrincipal? claimsPrincipal, Guid etap1series_id, Guid task_item_id)
         {
             bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
-            bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
+            bool canManageTaskForms = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal) || ClaimsHelper.IsRoleOrganizationEditor(claimsPrincipal);
             bool isOrganizationReviewer = ClaimsHelper.IsRoleOrganizationReviewer(claimsPrincipal);
 
             if (!isAuthenticated)
@@ -279,7 +279,7 @@ namespace koala.src.Modules.Core.Services
                 throw new KoalaException(KoalaErrorCodes.Unauthenticated, "User not logged in");
             }
 
-            if (!isOrganizationAdmin && !isOrganizationReviewer)
+            if (!canManageTaskForms && !isOrganizationReviewer)
             {
                 throw new KoalaException(KoalaErrorCodes.Forbidden, "User does not have permission to perform this operation on resource");
             }
@@ -339,7 +339,7 @@ namespace koala.src.Modules.Core.Services
         public async Task<(List<TaskItemDto>, ApiPagination)> GetTaskItemsAsync(ClaimsPrincipal? claimsPrincipal, Guid etap1series_id, PageQueryDto pageQueryDto)
         {
             bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
-            bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
+            bool canManageTaskForms = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal) || ClaimsHelper.IsRoleOrganizationEditor(claimsPrincipal);
             bool isOrganizationReviewer = ClaimsHelper.IsRoleOrganizationReviewer(claimsPrincipal);
 
             if (!isAuthenticated)
@@ -347,7 +347,7 @@ namespace koala.src.Modules.Core.Services
                 throw new KoalaException(KoalaErrorCodes.Unauthenticated, "User not logged in");
             }
 
-            if (!isOrganizationAdmin && !isOrganizationReviewer)
+            if (!canManageTaskForms && !isOrganizationReviewer)
             {
                 throw new KoalaException(KoalaErrorCodes.Forbidden, "User does not have permission to perform this operation on resource");
             }
@@ -475,14 +475,14 @@ namespace koala.src.Modules.Core.Services
         public async Task<TaskPartDto> CreateTaskPartAsync(ClaimsPrincipal? claimsPrincipal, Guid task_item_id, TaskPartCreateDto request)
         {
             bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
-            bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
+            bool canManageTaskForms = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal) || ClaimsHelper.IsRoleOrganizationEditor(claimsPrincipal);
 
             if (!isAuthenticated)
             {
                 throw new KoalaException(KoalaErrorCodes.Unauthenticated, "User not logged in");
             }
 
-            if (!isOrganizationAdmin)
+            if (!canManageTaskForms)
             {
                 throw new KoalaException(KoalaErrorCodes.Forbidden, "User does not have permission to perform this operation on resource");
             }
@@ -656,14 +656,14 @@ namespace koala.src.Modules.Core.Services
         public async Task<TaskAnswerDto> CreateTaskAnswerAsync(ClaimsPrincipal? claimsPrincipal, Guid task_part_id, TaskAnswerCreateDto createTaskAnswerDto)
         {
             bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
-            bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
+            bool canManageTaskForms = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal) || ClaimsHelper.IsRoleOrganizationEditor(claimsPrincipal);
 
             if (!isAuthenticated)
             {
                 throw new KoalaException(KoalaErrorCodes.Unauthenticated, "User not logged in");
             }
 
-            if (!isOrganizationAdmin)
+            if (!canManageTaskForms)
             {
                 throw new KoalaException(KoalaErrorCodes.Forbidden, "User does not have permission to perform this operation on resource");
             }
@@ -799,14 +799,14 @@ namespace koala.src.Modules.Core.Services
         public async Task<TaskAnswerDto> GetTaskPartAnswerAsync(ClaimsPrincipal? claimsPrincipal, Guid task_part_id, Guid task_answer_id)
         {
             bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
-            bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
+            bool canManageTaskForms = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal) || ClaimsHelper.IsRoleOrganizationEditor(claimsPrincipal);
 
             if (!isAuthenticated)
             {
                 throw new KoalaException(KoalaErrorCodes.Unauthenticated, "User not logged in");
             }
 
-            if (!isOrganizationAdmin)
+            if (!canManageTaskForms)
             {
                 throw new KoalaException(KoalaErrorCodes.Forbidden, "User does not have permission to perform this operation on resource");
             }
@@ -834,14 +834,14 @@ namespace koala.src.Modules.Core.Services
         public async Task<(List<TaskAnswerDto> Data, ApiPagination Pagination)> GetTaskPartAnswersAsync(ClaimsPrincipal? claimsPrincipal, Guid task_part_id, PageQueryDto pageQueryDto)
         {
             bool isAuthenticated = ClaimsHelper.IsAuthenticated(claimsPrincipal);
-            bool isOrganizationAdmin = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal);
+            bool canManageTaskForms = ClaimsHelper.IsRoleOrganizationAdmin(claimsPrincipal) || ClaimsHelper.IsRoleOrganizationEditor(claimsPrincipal);
 
             if (!isAuthenticated)
             {
                 throw new KoalaException(KoalaErrorCodes.Unauthenticated, "User not logged in");
             }
 
-            if (!isOrganizationAdmin)
+            if (!canManageTaskForms)
             {
                 throw new KoalaException(KoalaErrorCodes.Forbidden, "User does not have permission to perform this operation on resource");
             }
@@ -1656,18 +1656,22 @@ namespace koala.src.Modules.Core.Services
             var submissions = await _db.TaskSubmissions
                 .Include(s => s.TaskPart)
                 .ThenInclude(tp => tp.TaskItem)
-                .Where(s => s.TaskPart.TaskItem.Etap1SeriesId == Etap1SeriesId && s.TaskPart.TaskItemId == task_item_id && ((s.Reviewer1Id == taskReviewerPairs.OldReviewer && s.Review1Score == null) || (s.Reviewer2Id == taskReviewerPairs.OldReviewer && s.Review2Score == null)))
+                .Where(s => s.TaskPart.TaskItem.Etap1SeriesId == Etap1SeriesId && s.TaskPart.TaskItemId == task_item_id &&
+                    (s.Reviewer1Id == taskReviewerPairs.OldReviewer || s.Reviewer2Id == taskReviewerPairs.OldReviewer))
                 .OrderBy(s => s.TaskPart.TaskItemId)
                 .ThenBy(s => s.TaskPartId)
                 .ToListAsync();
 
             if (!submissions.Any())
             {
-                throw new KoalaException(KoalaErrorCodes.Etap1SeriesNotFound, "did not found un asigned tasks that can be given to the reviewer");
+                throw new KoalaException(KoalaErrorCodes.Etap1SeriesNotFound, "No submissions are assigned to the reviewer for this task");
             }
 
             if (submissions.Any(s => s.Reviewer1Id == taskReviewerPairs.NewReviewer || s.Reviewer2Id == taskReviewerPairs.NewReviewer))
                 throw new KoalaException(KoalaErrorCodes.Conflict, "The new reviewer is already assigned to an affected submission");
+
+            if (submissions.Any(s => s.Reviewer1Id == taskReviewerPairs.OldReviewer && s.Reviewer2Id == taskReviewerPairs.OldReviewer))
+                throw new KoalaException(KoalaErrorCodes.Conflict, "The old reviewer occupies both slots on an affected submission");
 
             var now = DateTime.UtcNow;
 
@@ -1677,7 +1681,7 @@ namespace koala.src.Modules.Core.Services
                 {
                     sub.Reviewer1Id = taskReviewerPairs.NewReviewer;
                 }
-                if (sub.Reviewer2Id == taskReviewerPairs.OldReviewer)
+                else
                 {
                     sub.Reviewer2Id = taskReviewerPairs.NewReviewer;
                 }

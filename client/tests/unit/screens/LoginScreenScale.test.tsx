@@ -1,8 +1,8 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { useLocation } from "react-router-dom";
 import { expect, it } from "vitest";
-import AdminLoginScreen from "../../../src/screens/admin/AdminLoginScreen";
+import LoginScreen from "../../../src/screens/public/LoginScreen";
 import { apiEndpoints } from "../../../src/utils/apiEndpoints";
 import { apiUrl } from "../../../src/utils/apiFetcher";
 import { renderWithRouter } from "../../helpers/renderWithRouter";
@@ -10,7 +10,7 @@ import { server } from "../../mocks/server";
 
 const CurrentPath = () => <output data-testid="current-path">{useLocation().pathname}</output>;
 
-it("keeps the admin login usable on narrow layouts and routes a mocked reviewer session", async () => {
+it("keeps the shared login usable on narrow layouts and routes a mocked reviewer session", async () => {
     server.use(
         http.post(`${apiUrl}${apiEndpoints.sessions}`, () =>
             HttpResponse.json({
@@ -27,12 +27,13 @@ it("keeps the admin login usable on narrow layouts and routes a mocked reviewer 
 
     const { user, container } = renderWithRouter(
         <>
-            <AdminLoginScreen />
+            <LoginScreen />
             <CurrentPath />
-        </>
+        </>,
+        { initialEntries: ["/login"] }
     );
-    expect(container.querySelector("main")).toHaveClass("p-4");
-    expect(container.querySelector("form")).toHaveClass("max-w-md", "sm:p-8");
+    expect(container.querySelector("main")).toHaveClass("px-4");
+    expect(container.querySelector("main section")).toHaveClass("max-w-md", "sm:p-8");
     await user.type(
         screen.getByRole("textbox", { name: /Login lub e-mail/ }),
         " reviewer@example.test "
@@ -40,10 +41,12 @@ it("keeps the admin login usable on narrow layouts and routes a mocked reviewer 
     await user.type(screen.getByLabelText("Hasło"), "ExamplePass123!");
     await user.click(screen.getByRole("button", { name: "Zaloguj" }));
 
-    expect(await screen.findByTestId("current-path")).toHaveTextContent("/admin/reviews");
+    await waitFor(() =>
+        expect(screen.getByTestId("current-path")).toHaveTextContent("/admin/reviews")
+    );
 });
 
-it("rejects a mocked participant account from the organization panel", async () => {
+it("routes a mocked participant to the homepage without logging them out", async () => {
     let logoutCalled = false;
     server.use(
         http.post(`${apiUrl}${apiEndpoints.sessions}`, () =>
@@ -63,7 +66,13 @@ it("rejects a mocked participant account from the organization panel", async () 
         })
     );
 
-    const { user } = renderWithRouter(<AdminLoginScreen />);
+    const { user } = renderWithRouter(
+        <>
+            <LoginScreen />
+            <CurrentPath />
+        </>,
+        { initialEntries: ["/login"] }
+    );
     await user.type(
         screen.getByRole("textbox", { name: /Login lub e-mail/ }),
         "captain@example.test"
@@ -71,6 +80,6 @@ it("rejects a mocked participant account from the organization panel", async () 
     await user.type(screen.getByLabelText("Hasło"), "ExamplePass123!");
     await user.click(screen.getByRole("button", { name: "Zaloguj" }));
 
-    expect(await screen.findByText(/To konto nie ma dostępu/)).toBeInTheDocument();
-    expect(logoutCalled).toBe(true);
+    await waitFor(() => expect(screen.getByTestId("current-path").textContent).toBe("/"));
+    expect(logoutCalled).toBe(false);
 });

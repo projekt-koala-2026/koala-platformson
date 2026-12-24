@@ -60,7 +60,7 @@ const PublicHeader = ({ navigate }: PublicHeaderProps) => {
         setLoggingOut(true);
         await apiRequestResult<boolean>(apiEndpoints.sessions, null, "DELETE", navigate);
         clearStoredSession();
-        navigate(isOrganizationUser ? "/admin/login" : "/login");
+        navigate("/login");
         setLoggingOut(false);
     };
 

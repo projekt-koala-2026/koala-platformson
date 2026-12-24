@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { expect, it, vi } from "vitest";
 import TeamGuardianModal from "../../../src/components/TeamGuardianModal";
@@ -54,11 +54,16 @@ it("stale pokazuje listę, filtruje także osoby z dalszych stron i resetuje str
         />
     );
     await screen.findByRole("radio", { name: /Nowak00/ });
+    const top = within(screen.getByRole("navigation", { name: "Strony opiekunów — nad wynikami" }));
+    const bottom = within(
+        screen.getByRole("navigation", { name: "Strony opiekunów — pod wynikami" })
+    );
     expect(screen.getAllByRole("radio")).toHaveLength(10);
     expect(requested).toEqual([0, 1]);
-    expect(screen.getByRole("button", { name: "Pierwsza" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Ostatnia" }));
+    expect(top.getByRole("button", { name: "Pierwsza" })).toBeDisabled();
+    await user.click(bottom.getByRole("button", { name: "Ostatnia" }));
     expect(screen.getAllByRole("radio")).toHaveLength(9);
+    expect(screen.getAllByText(/Strona 2 z 2.*Wyniki: 11–19 z 19.*Wyświetlono: 9/)).toHaveLength(2);
     await user.click(screen.getByRole("radio", { name: /Nowak18/ }));
     expect(screen.getByRole("button", { name: "Przypisz opiekuna" })).toBeEnabled();
     fireEvent.change(screen.getByRole("searchbox", { name: "Szukaj opiekuna" }), {
@@ -67,10 +72,19 @@ it("stale pokazuje listę, filtruje także osoby z dalszych stron i resetuje str
     expect(screen.getAllByRole("radio")).toHaveLength(1);
     expect(screen.getByRole("radio", { name: /Nowak17/ })).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Przypisz opiekuna" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Następna" })).toBeDisabled();
+    expect(bottom.getByRole("button", { name: "Następna" })).toBeDisabled();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "brak wyniku" } });
     expect(screen.getByRole("status")).toHaveTextContent("Brak opiekunów pasujących");
+    expect(screen.queryByRole("navigation", { name: /Strony opiekunów/ })).not.toBeInTheDocument();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
     expect(screen.getAllByRole("radio")).toHaveLength(10);
+    await user.click(
+        within(
+            screen.getByRole("navigation", { name: "Strony opiekunów — pod wynikami" })
+        ).getByRole("button", { name: "Na stronie" })
+    );
+    await user.click(screen.getByRole("option", { name: "20" }));
+    expect(screen.getAllByRole("radio")).toHaveLength(19);
+    expect(screen.getAllByText(/Strona 1 z 1.*Wyniki: 1–19 z 19.*Wyświetlono: 19/)).toHaveLength(2);
     expect(requested).toEqual([0, 1]);
 });

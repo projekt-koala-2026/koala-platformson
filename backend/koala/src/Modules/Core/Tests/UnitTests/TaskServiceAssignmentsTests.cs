@@ -45,7 +45,7 @@ public partial class TaskServiceTests
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
-    public async Task ReplaceReviewer_TransfersOnlyUnscoredSlotsAndRetainsHistoricalGrades(int slot)
+    public async Task ReplaceReviewer_TransfersGradedAndUngradedSlotsWithoutChangingScores(int slot)
     {
         await using var db = CoreTestDatabase.CreateRelational();
         var series = AddSubedition(db, DateTime.UtcNow.AddDays(-1));
@@ -58,8 +58,8 @@ public partial class TaskServiceTests
             submission.Reviewer1Id = slot == 1 ? old : partner;
             submission.Reviewer2Id = slot == 2 ? old : partner;
         }
-        if (slot == 1) { graded.Review1Score = true; pending.Review2Score = true; }
-        else { graded.Review2Score = true; pending.Review1Score = true; }
+        if (slot == 1) { graded.Review1Score = false; pending.Review2Score = true; }
+        else { graded.Review2Score = false; pending.Review1Score = true; }
         db.TaskSubmissions.AddRange(graded, pending);
         await db.SaveChangesAsync();
         var service = new TaskService(db, VerifiedReviewers().Object);
@@ -68,9 +68,10 @@ public partial class TaskServiceTests
         db.ChangeTracker.Clear();
         var savedGraded = await db.TaskSubmissions.SingleAsync(s => s.TeamId == graded.TeamId);
         var savedPending = await db.TaskSubmissions.SingleAsync(s => s.TeamId == pending.TeamId);
-        Assert.Equal(old, slot == 1 ? savedGraded.Reviewer1Id : savedGraded.Reviewer2Id);
-        Assert.True(slot == 1 ? savedGraded.Review1Score : savedGraded.Review2Score);
-        Assert.Equal(1, savedGraded.Version);
+        Assert.Equal(replacement, slot == 1 ? savedGraded.Reviewer1Id : savedGraded.Reviewer2Id);
+        Assert.Equal(partner, slot == 1 ? savedGraded.Reviewer2Id : savedGraded.Reviewer1Id);
+        Assert.False(slot == 1 ? savedGraded.Review1Score : savedGraded.Review2Score);
+        Assert.Equal(2, savedGraded.Version);
         Assert.Equal(replacement, slot == 1 ? savedPending.Reviewer1Id : savedPending.Reviewer2Id);
         Assert.Null(slot == 1 ? savedPending.Review1Score : savedPending.Review2Score);
         Assert.True(slot == 1 ? savedPending.Review2Score : savedPending.Review1Score);
@@ -78,6 +79,35 @@ public partial class TaskServiceTests
         var outstanding = await service.GetTaskItemPendingReviewersAsync(CoreTestDatabase.Admin(), part.TaskItemId);
         Assert.Contains(outstanding, r => r.ReviewerId == replacement && r.Pending == 1);
         Assert.DoesNotContain(outstanding, r => r.ReviewerId == old);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReplaceReviewer_RejectsDuplicatePairEvenOnFullyGradedSubmission(bool oldOccupiesBothSlots)
+    {
+        await using var db = CoreTestDatabase.CreateRelational();
+        var series = AddSubedition(db, DateTime.UtcNow.AddDays(-1));
+        var part = AddTask(series);
+        var old = Guid.NewGuid();
+        var replacement = Guid.NewGuid();
+        var submission = AddSubmission(part, "answer", Guid.NewGuid());
+        submission.Reviewer1Id = old;
+        submission.Reviewer2Id = oldOccupiesBothSlots ? old : replacement;
+        submission.Review1Score = false;
+        submission.Review2Score = true;
+        db.TaskSubmissions.Add(submission);
+        await db.SaveChangesAsync();
+        var service = new TaskService(db, VerifiedReviewers().Object);
+
+        var error = await Assert.ThrowsAsync<KoalaException>(() => service.UpdateAssignedReviewer(
+            CoreTestDatabase.Admin(), series.Id, part.TaskItemId, new(old, replacement)));
+
+        Assert.Equal(KoalaErrorCodes.Conflict, error.ErrorCode);
+        db.ChangeTracker.Clear();
+        var saved = await db.TaskSubmissions.SingleAsync();
+        Assert.Equal((old, oldOccupiesBothSlots ? old : replacement, false, true, 1),
+            (saved.Reviewer1Id, saved.Reviewer2Id, saved.Review1Score, saved.Review2Score, saved.Version));
     }
 
     [Theory]

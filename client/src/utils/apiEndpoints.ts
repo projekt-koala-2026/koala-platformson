@@ -19,6 +19,7 @@ export const apiEndpoints = {
             : `${API_ROOT}/core/tasks/admin/etap1series/${seriesId}/team/${teamId}/submissions/${partId}/review`,
     bulkEmails: (group: "schools" | "captains" | "guardians") =>
         `${API_ROOT}/account/emails/${group}`,
+    emailsToUsers: `${API_ROOT}/account/emails/users`,
     teams: `${API_ROOT}/account/teams`,
     teamMembers: (teamId: string) => `${API_ROOT}/account/teams/${teamId}/member`,
     teamMember: (teamId: string, memberId: string) =>

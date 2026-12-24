@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -23,6 +24,47 @@ namespace koala.src.Modules.Core.Tests.UnitTests;
 
 public class CoreCompetitionHttpTests
 {
+    [Theory]
+    [InlineData(RoleNames.NAME_ORGANIZATION_ADMIN, HttpStatusCode.OK)]
+    [InlineData(RoleNames.NAME_ORGANIZATION_EDITOR, HttpStatusCode.OK)]
+    [InlineData(RoleNames.NAME_ORGANIZATION_REVIEWER, HttpStatusCode.Forbidden)]
+    [InlineData(RoleNames.NAME_ORGANIZATION_RODO_MODERATOR, HttpStatusCode.Forbidden)]
+    [InlineData(RoleNames.NAME_TEAM_CAPTAIN, HttpStatusCode.Forbidden)]
+    [InlineData(RoleNames.NAME_TEAM_GUARDIAN, HttpStatusCode.Forbidden)]
+    [InlineData(null, HttpStatusCode.Unauthorized)]
+    public async Task EditionTaskFile_WindowAndDeleteFollowRolePermissions(string? role, HttpStatusCode expected)
+    {
+        await using var db = CoreTestDatabase.CreateRelational();
+        var edition = CoreTestDatabase.Edition(state: LifecycleStates.STATE_ACTIVE);
+        var fileId = Guid.NewGuid();
+        edition.TaskFileId = fileId;
+        edition.TaskFileExtension = ".pdf";
+        db.Editions.Add(edition);
+        await db.SaveChangesAsync();
+
+        var previousWindow = (edition.TaskPdfFileOpen, edition.TaskPdfFileClose);
+        var filePath = Path.Combine("private-test-files", $"{fileId}.pdf");
+        var files = new CoreFileOperations();
+        files.ExistingFiles.Add(filePath);
+        await using var app = await StartApiAsync(db, Mock.Of<IAccountModule>(), files);
+        using var client = CreateClient(app, role);
+        var url = $"/api/koala/core/editions/{edition.Id}/tasks/file";
+        var request = new EditionTaskFileUpserTimeWindoDto(DateTime.UtcNow.Date.AddDays(1), DateTime.UtcNow.Date.AddDays(2));
+
+        using var window = await client.PutAsJsonAsync($"{url}/window-time", request);
+        Assert.Equal(expected, window.StatusCode);
+        var afterWindow = await db.Editions.AsNoTracking().SingleAsync();
+        var allowed = expected == HttpStatusCode.OK;
+        Assert.Equal(allowed ? (request.WindowOpen, request.WindowClose) : previousWindow,
+            (afterWindow.TaskPdfFileOpen, afterWindow.TaskPdfFileClose));
+
+        using var delete = await client.DeleteAsync(url);
+        Assert.Equal(expected, delete.StatusCode);
+        var afterDelete = await db.Editions.AsNoTracking().SingleAsync();
+        Assert.Equal(allowed ? null : (Guid?)fileId, afterDelete.TaskFileId);
+        Assert.Equal(allowed ? new[] { filePath } : [], files.Deletes);
+    }
+
     [Theory]
     [InlineData(null, HttpStatusCode.Unauthorized)]
     [InlineData(RoleNames.NAME_TEAM_CAPTAIN, HttpStatusCode.Forbidden)]
@@ -211,12 +253,13 @@ public class CoreCompetitionHttpTests
         return row;
     }
 
-    private static async Task<WebApplication> StartApiAsync(CoreDbContext db, IAccountModule account)
+    private static async Task<WebApplication> StartApiAsync(CoreDbContext db, IAccountModule account, CoreFileOperations? files = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
         builder.Services.AddControllers().AddApplicationPart(typeof(RankingController).Assembly);
+        builder.Services.AddSingleton(new EditionService(db, account, "private-test-files", files ?? new CoreFileOperations()));
         builder.Services.AddSingleton(new RankingService(db, account));
         builder.Services.AddSingleton(new TaskService(db, account));
         builder.Services.AddProblemDetails();

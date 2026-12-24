@@ -10,12 +10,12 @@ const renderProtectedPage = () =>
             <Route
                 path="/admin"
                 element={
-                    <ProtectedRoute allowedRoles={["ORGANIZATION_ADMIN"]} redirectTo="/admin/login">
+                    <ProtectedRoute allowedRoles={["ORGANIZATION_ADMIN"]}>
                         <h1>Panel administratora</h1>
                     </ProtectedRoute>
                 }
             />
-            <Route path="/admin/login" element={<h1>Logowanie administratora</h1>} />
+            <Route path="/login" element={<h1>Zaloguj się</h1>} />
         </Routes>,
         { initialEntries: ["/admin"] }
     );
@@ -34,9 +34,7 @@ describe("ProtectedRoute", () => {
 
         renderProtectedPage();
 
-        expect(
-            screen.getByRole("heading", { name: "Logowanie administratora" })
-        ).toBeInTheDocument();
+        expect(screen.getByRole("heading", { name: "Zaloguj się" })).toBeInTheDocument();
         expect(screen.queryByRole("heading", { name: "Panel administratora" })).toBeNull();
     });
 });

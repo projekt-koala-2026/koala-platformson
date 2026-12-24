@@ -74,6 +74,13 @@ export const controlLabel = (element: HTMLElement): string => {
             .map((id) => document.getElementById(id)?.textContent?.trim() ?? "")
             .join(" ");
     if (aria) return aria;
+    if (element instanceof HTMLInputElement && element.type === "radio") {
+        const groupLabel = element
+            .closest("fieldset")
+            ?.querySelector("legend")
+            ?.textContent?.trim();
+        if (groupLabel) return groupLabel;
+    }
     if (
         element instanceof HTMLInputElement ||
         element instanceof HTMLTextAreaElement ||
@@ -128,11 +135,13 @@ export const fieldMessage = (element: HTMLElement): string | null => {
             return null;
         const v = element.validity;
         if (v.badInput) return "Wpisz poprawną liczbę.";
-        if (v.valueMissing)
-            return element instanceof HTMLInputElement &&
-                ["checkbox", "radio"].includes(element.type)
-                ? "Zaznacz wymaganą opcję."
-                : "Uzupełnij to pole.";
+        if (v.valueMissing) {
+            if (element instanceof HTMLInputElement && element.type === "radio")
+                return "Wybierz jedną opcję.";
+            if (element instanceof HTMLInputElement && element.type === "checkbox")
+                return "Zaznacz wymaganą opcję.";
+            return "Uzupełnij to pole.";
+        }
         if (v.typeMismatch)
             return element instanceof HTMLInputElement && element.type === "email"
                 ? "Wpisz poprawny adres e-mail, np. nazwa@domena.pl."
@@ -248,7 +257,19 @@ export const validateFields = (scope: ParentNode | null): boolean => {
     const issues: FieldIssue[] = [];
     scope.querySelectorAll<HTMLElement>(controls).forEach((element) => {
         const message = fieldMessage(element);
-        if (message) issues.push({ element, label: controlLabel(element), message });
+        const reportedRadioGroup =
+            element instanceof HTMLInputElement &&
+            element.type === "radio" &&
+            element.name &&
+            issues.some(
+                ({ element: other }) =>
+                    other instanceof HTMLInputElement &&
+                    other.type === "radio" &&
+                    other.form === element.form &&
+                    other.name === element.name
+            );
+        if (message && !reportedRadioGroup)
+            issues.push({ element, label: controlLabel(element), message });
         else clearFieldError(element);
     });
     showFieldIssues(issues);
