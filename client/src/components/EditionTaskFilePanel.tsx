@@ -16,11 +16,13 @@ import Modal from "./Modal";
 
 export default function EditionTaskFilePanel({
     edition,
+    canManageAvailability,
     onSaved,
     onBusyChange,
     disabled = false,
 }: {
     edition: ApiEdition;
+    canManageAvailability: boolean;
     onSaved: () => void;
     onBusyChange: (busy: boolean) => void;
     disabled?: boolean;
@@ -35,6 +37,7 @@ export default function EditionTaskFilePanel({
     const [busy, setBusy] = useState(false);
     const notifyError = useFeedbackNotifier<string>("error");
     const notifyNotice = useFeedbackNotifier<string>("success");
+    const showWindowFields = canManageAvailability && mode !== "delete";
     const open = (next: typeof mode) => {
         setMode(next);
         setFile(null);
@@ -48,7 +51,7 @@ export default function EditionTaskFilePanel({
         if (busy || !mode) return;
         let from = new Date(0),
             to = new Date(0);
-        if (mode !== "delete") {
+        if (showWindowFields) {
             try {
                 from = parseLocalDateTime(start, edition.taskFileTimeWindowOpen);
                 to = parseLocalDateTime(end, edition.taskFileTimeWindowClose);
@@ -58,7 +61,7 @@ export default function EditionTaskFilePanel({
             }
         }
         if (
-            mode !== "delete" &&
+            showWindowFields &&
             (!start ||
                 !end ||
                 !Number.isFinite(from.getTime()) ||
@@ -83,8 +86,18 @@ export default function EditionTaskFilePanel({
         if (mode === "upload" && file) {
             const data = new FormData();
             data.set("File", file);
-            data.set("WindowOpen", from.toISOString());
-            data.set("WindowClose", to.toISOString());
+            data.set(
+                "WindowOpen",
+                showWindowFields
+                    ? from.toISOString()
+                    : (edition.taskFileTimeWindowOpen ?? from.toISOString())
+            );
+            data.set(
+                "WindowClose",
+                showWindowFields
+                    ? to.toISOString()
+                    : (edition.taskFileTimeWindowClose ?? to.toISOString())
+            );
             data.set("Version", String(edition.version));
             try {
                 // This endpoint returns the PDF, so avoid decoding binary data as text.
@@ -118,7 +131,7 @@ export default function EditionTaskFilePanel({
         onBusyChange(false);
         if (status === 401) {
             clearStoredSession();
-            navigate("/admin/login");
+            navigate("/login");
             return;
         }
         if (status !== null && status >= 200 && status < 300) {
@@ -126,7 +139,9 @@ export default function EditionTaskFilePanel({
             notifyNotice(
                 mode === "delete"
                     ? "Usunięto plik zadań edycji."
-                    : "Zapisano plik lub jego dostępność."
+                    : mode === "upload"
+                      ? "Zapisano plik zadań edycji."
+                      : "Zapisano godziny dostępności pliku."
             );
             onSaved();
         } else notifyError(message);
@@ -153,13 +168,15 @@ export default function EditionTaskFilePanel({
                             Otwórz PDF
                         </a>
                     )}
-                    <Button
-                        text={edition.hasTaskFile ? "Zmień PDF" : "Wgraj PDF"}
-                        icon={<FaUpload />}
-                        disabled={disabled || busy || edition.state === "CLOSED"}
-                        onClick={() => open("upload")}
-                    />
-                    {edition.hasTaskFile && (
+                    {(canManageAvailability || edition.hasTaskFile) && (
+                        <Button
+                            text={edition.hasTaskFile ? "Zmień PDF" : "Wgraj PDF"}
+                            icon={<FaUpload />}
+                            disabled={disabled || busy || edition.state === "CLOSED"}
+                            onClick={() => open("upload")}
+                        />
+                    )}
+                    {canManageAvailability && edition.hasTaskFile && (
                         <>
                             <Button
                                 text="Dostępność"
@@ -180,7 +197,7 @@ export default function EditionTaskFilePanel({
             </div>
             <p className="mt-3 text-sm text-ink-secondary">
                 {edition.hasTaskFile
-                    ? `Dostępny od ${edition.taskFileTimeWindowOpen ? formatDateTime(edition.taskFileTimeWindowOpen) : "—"} do ${edition.taskFileTimeWindowClose ? formatDateTime(edition.taskFileTimeWindowClose) : "—"}. Administrator i recenzenci mogą otwierać plik poza tym przedziałem.`
+                    ? `Dostępny dla drużyn od ${edition.taskFileTimeWindowOpen ? formatDateTime(edition.taskFileTimeWindowOpen) : "—"} do ${edition.taskFileTimeWindowClose ? formatDateTime(edition.taskFileTimeWindowClose) : "—"}.`
                     : "Nie wgrano jeszcze pliku z zadaniami."}
             </p>
 
@@ -189,7 +206,13 @@ export default function EditionTaskFilePanel({
                 onClose={() => {
                     if (!busy) setMode(null);
                 }}
-                title={mode === "delete" ? "Usuń plik zadań" : "Plik zadań i dostępność"}
+                title={
+                    mode === "delete"
+                        ? "Usuń plik zadań"
+                        : canManageAvailability
+                          ? "Plik zadań i dostępność"
+                          : "Zmień PDF z zadaniami"
+                }
                 maxWidth="lg"
                 footer={
                     <div className="flex flex-wrap items-center justify-end gap-3">
@@ -214,7 +237,7 @@ export default function EditionTaskFilePanel({
                     onSubmit={(event) => void submit(event)}
                     className="space-y-4"
                 >
-                    {mode !== "delete" && (
+                    {showWindowFields && (
                         <p className="text-xs text-ink-secondary">{localTimeHint}</p>
                     )}
 
@@ -251,22 +274,24 @@ export default function EditionTaskFilePanel({
                                         )}
                                     </>
                                 )}
-                                <div className="grid gap-4 sm:grid-cols-2">
-                                    <DateTimeInput
-                                        label="Dostępny od"
-                                        value={start}
-                                        onChange={(value) => setStart(value)}
-                                        disabled={busy}
-                                        required
-                                    />
-                                    <DateTimeInput
-                                        label="Dostępny do"
-                                        value={end}
-                                        onChange={(value) => setEnd(value)}
-                                        disabled={busy}
-                                        required
-                                    />
-                                </div>
+                                {showWindowFields && (
+                                    <div className="grid gap-4 sm:grid-cols-2">
+                                        <DateTimeInput
+                                            label="Dostępny od"
+                                            value={start}
+                                            onChange={(value) => setStart(value)}
+                                            disabled={busy}
+                                            required
+                                        />
+                                        <DateTimeInput
+                                            label="Dostępny do"
+                                            value={end}
+                                            onChange={(value) => setEnd(value)}
+                                            disabled={busy}
+                                            required
+                                        />
+                                    </div>
+                                )}
                             </>
                         )}
                     </fieldset>

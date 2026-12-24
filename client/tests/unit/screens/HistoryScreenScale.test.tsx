@@ -35,6 +35,7 @@ it("scales the mobile archive tabs and filters a large mocked post archive by se
             createdAt: new Date(Date.UTC(2026, 0, index + 1)).toISOString(),
             updatedAt: "2026-02-01T00:00:00Z",
             isVisible: true,
+            isPinned: index === 31,
             version: 1,
         };
     });
@@ -56,7 +57,7 @@ it("scales the mobile archive tabs and filters a large mocked post archive by se
         http.get(`${apiUrl}${apiEndpoints.posts}`, () => HttpResponse.json({ data: posts }))
     );
 
-    const { user } = renderWithRouter(<HistoryScreen />);
+    const { user, unmount } = renderWithRouter(<HistoryScreen />);
     const tabs = await screen.findByRole("tablist", { name: "Edycje konkursu" });
     expect(tabs).toHaveClass("overflow-x-auto");
     expect(within(tabs).getAllByRole("tab")).toHaveLength(32);
@@ -66,11 +67,26 @@ it("scales the mobile archive tabs and filters a large mocked post archive by se
     );
 
     const panel = screen.getByRole("tabpanel");
-    expect(within(panel).getAllByRole("article")).toHaveLength(3);
-    expect(within(panel).getByRole("heading", { name: "Archive post 31" })).toBeInTheDocument();
+    const articles = within(panel).getAllByRole("article");
+    expect(articles).toHaveLength(3);
+    expect(
+        within(articles[0]).getByRole("heading", { name: "Archive post 31" })
+    ).toBeInTheDocument();
+    expect(within(articles[0]).getByText("Przypięty")).toBeInTheDocument();
+    expect(
+        within(articles[1]).getByRole("heading", { name: "Archive post 95" })
+    ).toBeInTheDocument();
     await user.click(within(tabs).getByRole("tab", { name: "Mock edition 00" }));
     expect(within(screen.getByRole("tabpanel")).getAllByRole("article")).toHaveLength(3);
     expect(
         within(screen.getByRole("tabpanel")).getByRole("heading", { name: "Archive post 0" })
     ).toBeInTheDocument();
+    expect(within(panel).queryByText("Przypięty")).not.toBeInTheDocument();
+
+    posts[31].isPinned = false;
+    unmount();
+    renderWithRouter(<HistoryScreen />);
+    const refreshedPanel = within(await screen.findByRole("tabpanel"));
+    expect(refreshedPanel.queryByText("Przypięty")).not.toBeInTheDocument();
+    expect(refreshedPanel.getAllByRole("heading")[0]).toHaveTextContent("Archive post 95");
 });

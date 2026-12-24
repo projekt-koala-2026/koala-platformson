@@ -5,10 +5,17 @@ import MarkdownRenderer from "../../components/MarkdownRenderer";
 import PublicFooter from "../../components/PublicFooter";
 import PublicHeader from "../../components/PublicHeader";
 import RecordDates from "../../components/RecordDates";
-import type { ApiEdition, ApiPost, Edition, Post } from "../../types/models";
-import { adaptEdition, adaptPost } from "../../utils/apiAdapters";
+import type { ApiEdition, ApiPost, ApiStaticPage, Edition, Post } from "../../types/models";
+import {
+    adaptEdition,
+    adaptPost,
+    defaultHomeKoalaSrc,
+    homePageDescription,
+    homePageKoalaPath,
+    homePageName,
+} from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
-import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
+import { apiListRequestResult, apiRequestResult, resolveApiAssetUrl } from "../../utils/apiFetcher";
 
 const ACTIVE_EDITION_ENDPOINT = apiEndpoints.activeEdition;
 
@@ -19,9 +26,17 @@ const HomeScreen = () => {
     const [loadedAt, setLoadedAt] = useState<number | null>(null);
     const [loading, setLoading] = useState(true);
     const [hasError, setHasError] = useState(false);
+    const [koalaPath, setKoalaPath] = useState<string | null>(null);
 
     useEffect(() => {
         let active = true;
+        void apiListRequestResult<ApiStaticPage>(apiEndpoints.staticPages, null, "GET").then(
+            ({ data }) => {
+                if (!active) return;
+                const page = data?.find((item) => item.name === homePageName);
+                if (page) setKoalaPath(homePageKoalaPath(page));
+            }
+        );
         void (async () => {
             const editionResult = await apiRequestResult<ApiEdition>(
                 ACTIVE_EDITION_ENDPOINT,
@@ -84,12 +99,13 @@ const HomeScreen = () => {
                 <header className="mb-8 flex items-start justify-between gap-4 sm:gap-8">
                     <div className="min-w-0">
                         <p className="text-sm font-semibold uppercase tracking-wider text-brand-text">
-                            Wpisy dotyczące bieżącej edycji konkursu KOALA.
+                            {homePageDescription}
                         </p>
                         <h1 className="mt-2 text-3xl font-bold text-ink-heading">Aktualności</h1>
                     </div>
                     <KoalaIllustration
-                        src={`${import.meta.env.BASE_URL}images/koala/koala_mis.webp`}
+                        src={koalaPath ? resolveApiAssetUrl(koalaPath) : defaultHomeKoalaSrc}
+                        fallbackSrc={defaultHomeKoalaSrc}
                     />
                 </header>
 

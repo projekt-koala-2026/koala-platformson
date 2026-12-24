@@ -7,9 +7,6 @@ import { apiUrl } from "../../../src/utils/apiFetcher";
 import { renderWithRouter } from "../../helpers/renderWithRouter";
 import { server } from "../../mocks/server";
 
-vi.mock("../../../src/components/PublicHeader", () => ({ default: () => null }));
-vi.mock("../../../src/components/PublicFooter", () => ({ default: () => null }));
-
 it("normalizes the email on a reset-link request and shows a privacy-safe confirmation", async () => {
     let payload: unknown;
     server.use(
@@ -20,6 +17,8 @@ it("normalizes the email on a reset-link request and shows a privacy-safe confir
     );
     const { user } = renderWithRouter(<ResetPasswordScreen />);
 
+    expect(screen.queryByRole("banner")).not.toBeInTheDocument();
+    expect(screen.queryByRole("contentinfo")).not.toBeInTheDocument();
     await user.type(screen.getByRole("textbox", { name: "E-mail" }), "PERSON@EXAMPLE.ORG");
     await user.click(screen.getByRole("button", { name: "Wyślij link" }));
 
@@ -40,6 +39,7 @@ it("rejects weak and mismatched new passwords without calling the reset endpoint
         initialEntries: ["/reset-password?token=mock-token&area=organization"],
     });
 
+    expect(screen.queryByRole("banner")).not.toBeInTheDocument();
     const password = screen.getByLabelText(/Nowe has/);
     const confirmation = screen.getByLabelText(/Powt/);
     await user.type(password, "weakpass");

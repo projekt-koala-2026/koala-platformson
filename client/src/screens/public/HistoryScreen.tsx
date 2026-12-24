@@ -65,6 +65,7 @@ const HistoryScreen = () => {
                 .filter((post) => post.editionId === selectedEditionId)
                 .sort(
                     (first, second) =>
+                        Number(Boolean(second.isPinned)) - Number(Boolean(first.isPinned)) ||
                         new Date(second.createdAt).getTime() - new Date(first.createdAt).getTime()
                 ),
         [posts, selectedEditionId]
@@ -165,6 +166,11 @@ const HistoryScreen = () => {
                                             key={post.id}
                                             className="rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6"
                                         >
+                                            {post.isPinned && (
+                                                <p className="mb-2 inline-flex rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-text">
+                                                    Przypięty
+                                                </p>
+                                            )}
                                             <h3 className="mt-2 break-words text-xl font-semibold text-ink-heading">
                                                 {post.title}
                                             </h3>

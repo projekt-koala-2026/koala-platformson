@@ -58,6 +58,7 @@ describe("other API adapter paths", () => {
             id: "school-1",
             name: "Mock School",
             rspo: 123456,
+            tier: "TIER_1",
             addres: "Testowa 12A",
         });
     });

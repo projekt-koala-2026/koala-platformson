@@ -13,6 +13,7 @@ import { useFeedbackNotifier, useFeedbackState } from "../../hooks/useFeedbackSt
 import type { ApiEdition, ApiSubedition, ApiTaskItem, ApiTaskPart } from "../../types/models";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult } from "../../utils/apiFetcher";
+import { isAdmin } from "../../utils/authService";
 import { sortTaskParts } from "../../utils/taskPartOrder";
 import {
     containsEmoji,
@@ -85,6 +86,7 @@ const answersOf = (value: string) => [
 
 export default function CompetitionTasksScreen() {
     const navigate = useNavigate();
+    const canEditExisting = isAdmin();
     const taskFormId = useId();
     const [params] = useSearchParams();
     const [editions, setEditions] = useState<ApiEdition[]>([]);
@@ -389,6 +391,7 @@ export default function CompetitionTasksScreen() {
                     <EditionTaskFilePanel
                         key={edition.id}
                         edition={edition}
+                        canManageAvailability={canEditExisting}
                         onSaved={() => setEditionRevision((value) => value + 1)}
                         onBusyChange={setFileBusy}
                         disabled={mode !== null || answerPart !== null}
@@ -504,19 +507,25 @@ export default function CompetitionTasksScreen() {
                                                 <div
                                                     className={`flex flex-wrap items-center gap-3 ${single ? "mt-4" : "border-t border-line px-5 py-3"}`}
                                                 >
-                                                    <button
-                                                        type="button"
-                                                        className={actionClass}
-                                                        disabled={locked}
-                                                        onClick={() =>
-                                                            open({ type: "edit-part", task, part })
-                                                        }
-                                                    >
-                                                        <FaEdit aria-hidden="true" />
-                                                        {single
-                                                            ? "Ustawienia odpowiedzi"
-                                                            : "Edytuj podpunkt"}
-                                                    </button>
+                                                    {canEditExisting && (
+                                                        <button
+                                                            type="button"
+                                                            className={actionClass}
+                                                            disabled={locked}
+                                                            onClick={() =>
+                                                                open({
+                                                                    type: "edit-part",
+                                                                    task,
+                                                                    part,
+                                                                })
+                                                            }
+                                                        >
+                                                            <FaEdit aria-hidden="true" />
+                                                            {single
+                                                                ? "Ustawienia odpowiedzi"
+                                                                : "Edytuj podpunkt"}
+                                                        </button>
+                                                    )}
                                                     <button
                                                         type="button"
                                                         className={actionClass}
@@ -525,7 +534,7 @@ export default function CompetitionTasksScreen() {
                                                     >
                                                         Wzorce odpowiedzi
                                                     </button>
-                                                    {!single && (
+                                                    {canEditExisting && !single && (
                                                         <button
                                                             type="button"
                                                             className={`${deleteClass} sm:ml-auto`}
@@ -554,15 +563,17 @@ export default function CompetitionTasksScreen() {
                                         ))}
                                     </ul>
                                     <footer className="flex flex-wrap items-center gap-3 border-t border-line bg-surface-muted/50 px-5 py-4 sm:px-6">
-                                        <button
-                                            type="button"
-                                            className={actionClass}
-                                            disabled={locked}
-                                            onClick={() => open({ type: "edit-task", task })}
-                                        >
-                                            <FaEdit aria-hidden="true" />
-                                            Edytuj zadanie
-                                        </button>
+                                        {canEditExisting && (
+                                            <button
+                                                type="button"
+                                                className={actionClass}
+                                                disabled={locked}
+                                                onClick={() => open({ type: "edit-task", task })}
+                                            >
+                                                <FaEdit aria-hidden="true" />
+                                                Edytuj zadanie
+                                            </button>
+                                        )}
                                         <button
                                             type="button"
                                             className={actionClass}
@@ -572,15 +583,17 @@ export default function CompetitionTasksScreen() {
                                             <FaPlus aria-hidden="true" />
                                             Dodaj podpunkt
                                         </button>
-                                        <button
-                                            type="button"
-                                            className={`${deleteClass} sm:ml-auto`}
-                                            disabled={locked}
-                                            onClick={() => open({ type: "delete-task", task })}
-                                        >
-                                            <FaTrash aria-hidden="true" />
-                                            Usuń zadanie
-                                        </button>
+                                        {canEditExisting && (
+                                            <button
+                                                type="button"
+                                                className={`${deleteClass} sm:ml-auto`}
+                                                disabled={locked}
+                                                onClick={() => open({ type: "delete-task", task })}
+                                            >
+                                                <FaTrash aria-hidden="true" />
+                                                Usuń zadanie
+                                            </button>
+                                        )}
                                     </footer>
                                 </section>
                             );
@@ -902,6 +915,7 @@ export default function CompetitionTasksScreen() {
                 <TaskPartAnswersModal
                     key={answerPart.id}
                     part={answerPart}
+                    canEditExisting={canEditExisting}
                     onClose={() => setAnswerPart(null)}
                     onSaved={() => setRevision((value) => value + 1)}
                 />

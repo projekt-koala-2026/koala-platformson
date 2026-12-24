@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { FaCheck, FaChevronDown } from "react-icons/fa";
 import { refreshFieldError } from "../utils/formValidation";
 
@@ -17,6 +17,17 @@ interface SelectListboxProps<T extends string> {
     required?: boolean;
     fieldName?: string;
     placement?: "top" | "bottom";
+}
+
+function focusOptionInListbox(option: HTMLButtonElement | null | undefined) {
+    const listbox = option?.parentElement;
+    if (!option || !listbox) return;
+    option.focus({ preventScroll: true });
+    const optionBounds = option.getBoundingClientRect();
+    const listBounds = listbox.getBoundingClientRect();
+    if (optionBounds.top < listBounds.top) listbox.scrollTop -= listBounds.top - optionBounds.top;
+    if (optionBounds.bottom > listBounds.bottom)
+        listbox.scrollTop += optionBounds.bottom - listBounds.bottom;
 }
 
 function SelectListbox<T extends string>({
@@ -38,9 +49,13 @@ function SelectListbox<T extends string>({
     const [activeIndex, setActiveIndex] = useState(selectedIndex);
     const rootRef = useRef<HTMLDivElement>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
+    const listboxRef = useRef<HTMLDivElement>(null);
     const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
     const listboxId = useId();
     const selectedOption = options[selectedIndex];
+    const listboxPosition = inline
+        ? "relative mt-2 w-full"
+        : `absolute left-0 z-30 w-max min-w-full max-w-[max(100%,24rem)] ${placement === "top" ? "bottom-full mb-2" : "top-full mt-2"}`;
     useEffect(() => {
         if (triggerRef.current) refreshFieldError(triggerRef.current);
     }, [value]);
@@ -56,17 +71,56 @@ function SelectListbox<T extends string>({
         return () => document.removeEventListener("pointerdown", closeOnOutsideClick);
     }, [isOpen]);
 
+    useLayoutEffect(() => {
+        const root = rootRef.current;
+        const listbox = listboxRef.current;
+        if (!isOpen || inline || !root || !listbox) return;
+
+        const positionListbox = () => {
+            const trigger = root.getBoundingClientRect();
+            let left = 8;
+            let right = document.documentElement.clientWidth - 8;
+            for (let element = root.parentElement; element; element = element.parentElement) {
+                if (!/^(auto|scroll|hidden|clip)$/.test(getComputedStyle(element).overflowX))
+                    continue;
+                const bounds = element.getBoundingClientRect();
+                const contentLeft = bounds.left + element.clientLeft;
+                left = Math.max(left, contentLeft);
+                right = Math.min(right, contentLeft + element.clientWidth);
+            }
+            const availableWidth = right - left;
+            if (availableWidth <= 0) return;
+
+            const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+            listbox.style.minWidth = `${Math.min(trigger.width, availableWidth)}px`;
+            listbox.style.maxWidth = `${Math.min(availableWidth, Math.max(trigger.width, 24 * rem))}px`;
+            const menuWidth = listbox.getBoundingClientRect().width;
+            const menuLeft = Math.max(left, Math.min(trigger.left, right - menuWidth));
+            listbox.style.left = `${menuLeft - trigger.left}px`;
+        };
+
+        positionListbox();
+        const observer = new ResizeObserver(positionListbox);
+        observer.observe(root);
+        observer.observe(listbox);
+        window.addEventListener("resize", positionListbox);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener("resize", positionListbox);
+        };
+    }, [inline, isOpen]);
+
     const focusOption = (index: number) => {
         const nextIndex = (index + options.length) % options.length;
         setActiveIndex(nextIndex);
-        optionRefs.current[nextIndex]?.focus();
+        focusOptionInListbox(optionRefs.current[nextIndex]);
     };
 
     const openListbox = (index = selectedIndex) => {
         if (!options.length) return;
         setActiveIndex(index);
         setIsOpen(true);
-        requestAnimationFrame(() => optionRefs.current[index]?.focus());
+        requestAnimationFrame(() => focusOptionInListbox(optionRefs.current[index]));
     };
 
     const closeListbox = () => {
@@ -119,9 +173,10 @@ function SelectListbox<T extends string>({
             {isOpen && (
                 <div
                     id={listboxId}
+                    ref={listboxRef}
                     role="listbox"
                     aria-labelledby={ariaLabelledBy}
-                    className={`${inline ? "relative mt-2" : placement === "top" ? "absolute bottom-full z-30 mb-2" : "absolute top-full z-30 mt-2"} max-h-52 w-full overflow-auto rounded-xl border border-line bg-surface p-1.5 shadow-panel`}
+                    className={`${listboxPosition} max-h-52 overflow-auto rounded-xl border border-line bg-surface p-1.5 shadow-panel`}
                 >
                     {options.map((option, index) => {
                         const isSelected = option.value === value;

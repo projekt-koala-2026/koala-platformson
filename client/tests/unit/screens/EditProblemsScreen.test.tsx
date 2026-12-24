@@ -81,20 +81,98 @@ it("edytuje nazwę i usuwa opis w archiwum, zachowując istniejący PDF", async 
     const { user, getData } = setup();
     await user.click(await screen.findByRole("button", { name: `Edytuj ${original.title}` }));
     const dialog = within(screen.getByRole("dialog", { name: "Edytuj dokument" }));
-    fireEvent.change(dialog.getByRole("textbox", { name: "Nazwa pliku" }), {
+    expect(dialog.getByRole("button", { name: "Grupa dokumentów" })).toHaveTextContent(
+        original.title
+    );
+    fireEvent.change(dialog.getByRole("textbox", { name: "Nazwa dokumentu" }), {
         target: { value: "Poprawiona nazwa" },
     });
-    await user.clear(dialog.getByRole("textbox", { name: "Opis pliku (opcjonalnie)" }));
+    await user.clear(dialog.getByRole("textbox", { name: "Opis dokumentu (opcjonalnie)" }));
     await user.click(dialog.getByRole("button", { name: "Zapisz zmiany" }));
     await screen.findByRole("link", { name: /Poprawiona nazwa/ });
     expect(update).toHaveBeenCalledWith({ name: "Poprawiona nazwa", description: null });
-    expect(getData().edition["Poprawiona nazwa"][0]).toEqual({
+    expect(getData().edition[original.title][0]).toEqual({
         id: "pdf",
         title: "Poprawiona nazwa",
         fileName: "pdf.pdf",
         url: original.url,
     });
 });
+
+it.each(["dodawanie", "edycja"])(
+    "wybiera PDF z biblioteki i zapisuje grupę niezależnie (%s)",
+    async (mode) => {
+        const editing = mode === "edycja";
+        const file = (id: string, name: string, type: string) => ({
+            id,
+            name,
+            type,
+            path: `${id}${type}`,
+        });
+        const mutateFile = vi.fn();
+        server.use(
+            http.get(`${apiUrl}${apiEndpoints.publicFiles}`, () =>
+                HttpResponse.json({
+                    data: [file("shared", "Zestaw PDF", ".pdf"), file("photo", "Zdjęcie", ".png")],
+                })
+            ),
+            http.all(`${apiUrl}${apiEndpoints.publicFiles}/*`, () => {
+                mutateFile();
+                return new HttpResponse(null, { status: 500 });
+            }),
+            http.post(`${apiUrl}${apiEndpoints.publicFiles}`, () => {
+                mutateFile();
+                return new HttpResponse(null, { status: 500 });
+            })
+        );
+        const { user, getData } = setup();
+        await user.click(
+            await screen.findByRole("button", {
+                name: editing ? `Edytuj ${original.title}` : "Dodaj dokument",
+            })
+        );
+        const modalName = editing ? "Edytuj dokument" : "Dodaj dokument";
+        const form = within(screen.getByRole("dialog", { name: modalName }));
+        await user.click(form.getByRole("button", { name: "Grupa dokumentów" }));
+        expect(form.getByRole("option", { name: original.title })).toBeVisible();
+        await user.click(form.getByRole("option", { name: "Utwórz nową grupę" }));
+        fireEvent.change(form.getByRole("textbox", { name: "Nazwa nowej grupy" }), {
+            target: { value: "Etap 1" },
+        });
+        fireEvent.change(form.getByRole("textbox", { name: "Nazwa dokumentu" }), {
+            target: { value: "Zadania dla szkół" },
+        });
+        await user.click(form.getByRole("button", { name: "Wybierz PDF z biblioteki" }));
+        const pdfOption = await screen.findByRole("button", { name: "Wybierz plik Zestaw PDF" });
+        expect(
+            screen.queryByRole("button", { name: "Wybierz obraz Zdjęcie" })
+        ).not.toBeInTheDocument();
+        await user.click(pdfOption);
+        const restored = within(screen.getByRole("dialog", { name: modalName }));
+        expect(restored.getByRole("textbox", { name: "Nazwa nowej grupy" })).toHaveValue("Etap 1");
+        await user.click(
+            restored.getByRole("button", { name: editing ? "Zapisz zmiany" : "Dodaj dokument" })
+        );
+        await screen.findByRole("link", { name: /Zadania dla szkół/ });
+        expect(getData().edition["Etap 1"]).toEqual([
+            expect.objectContaining({
+                title: "Zadania dla szkół",
+                libraryFileId: "shared",
+                url: "/api/koala/content/shared.pdf",
+            }),
+        ]);
+        expect(Boolean(getData().edition[original.title])).toBe(!editing);
+        expect(mutateFile).not.toHaveBeenCalled();
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+        try {
+            await user.click(screen.getByRole("button", { name: "Usuń Zadania dla szkół" }));
+            await waitFor(() => expect(getData().edition["Etap 1"]).toBeUndefined());
+            expect(mutateFile).not.toHaveBeenCalled();
+        } finally {
+            confirm.mockRestore();
+        }
+    }
+);
 
 it("podmienia PDF raz i ponawia zapis archiwum na aktualnej wersji po 409", async () => {
     const upload = vi.fn();

@@ -9,6 +9,7 @@ import { server } from "../mocks/server";
 
 it("routes the root URL to the public home screen with mocked announcements", async () => {
     server.use(
+        http.get(`${apiUrl}${apiEndpoints.staticPages}`, () => HttpResponse.json({ data: [] })),
         http.get(`${apiUrl}${apiEndpoints.posts}`, () =>
             HttpResponse.json({
                 data: [

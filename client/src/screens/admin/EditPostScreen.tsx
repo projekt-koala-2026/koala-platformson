@@ -1,8 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FaCopy, FaEdit, FaEye, FaEyeSlash, FaPlus, FaThumbtack, FaTrash } from "react-icons/fa";
+import {
+    FaCopy,
+    FaEdit,
+    FaEye,
+    FaEyeSlash,
+    FaImage,
+    FaPlus,
+    FaThumbtack,
+    FaTrash,
+} from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
+import HomeKoalaEditor from "../../components/HomeKoalaEditor";
 import MarkdownEditor from "../../components/MarkdownEditor";
 import MarkdownRenderer from "../../components/MarkdownRenderer";
 import Modal from "../../components/Modal";
@@ -43,6 +53,7 @@ const EditPostScreen = () => {
     const fieldsRef = useRef<HTMLFieldSetElement>(null);
     const navigate = useNavigate();
     const isAdminUser = useMemo(() => isAdmin(), []);
+    const [isKoalaEditorOpen, setIsKoalaEditorOpen] = useState(false);
     const [posts, setPosts] = useState<Post[]>([]);
     const [postsPage, setPostsPage] = useState(0);
     const [postsPageSize, setPostsPageSize] = useState(10);
@@ -408,11 +419,16 @@ const EditPostScreen = () => {
                 setRawPosts((current) => ({ ...current, [updated.id]: updated }));
                 setPostVersions((current) => ({ ...current, [updated.id]: updated.version }));
             }
+            const isArchived = editions.some(
+                (edition) => edition.id === post.editionId && edition.state === "CLOSED"
+            );
             notifyFeedback({
                 tone: "success",
                 message: post.isPinned
                     ? "Wpis został odpięty."
-                    : "Wpis będzie wyświetlany na początku aktualności swojej edycji.",
+                    : isArchived
+                      ? "Wpis będzie wyświetlany na początku listy swojej edycji w Historii."
+                      : "Wpis będzie wyświetlany na początku aktualności swojej edycji.",
             });
         } else {
             notifyFeedback({
@@ -564,6 +580,7 @@ const EditPostScreen = () => {
             page={postsPage}
             pageSize={postsPageSize}
             total={postsTotal}
+            visibleCount={posts.length}
             onPage={refreshPosts}
             disabled={loading || postsLoading || busy || postsError}
             className={position === "top" ? "mb-4" : "mt-4"}
@@ -583,6 +600,26 @@ const EditPostScreen = () => {
                         przed publikacją.
                     </p>
                 </div>
+                <section
+                    aria-labelledby="home-illustration-title"
+                    className="mb-6 rounded-2xl border border-line bg-surface p-5"
+                >
+                    <h2 id="home-illustration-title" className="text-xl font-semibold">
+                        Ilustracja strony głównej
+                    </h2>
+                    <p className="mb-4 mt-2 text-sm text-ink-secondary">
+                        Wybierz z biblioteki obraz wyświetlany obok nagłówka „Aktualności”.
+                    </p>
+                    <Button
+                        variant="secondary"
+                        text="Zmień ilustrację"
+                        icon={<FaImage />}
+                        onClick={() => setIsKoalaEditorOpen(true)}
+                    />
+                </section>
+                {isKoalaEditorOpen && (
+                    <HomeKoalaEditor onClose={() => setIsKoalaEditorOpen(false)} />
+                )}
 
                 {feedback && !editingPostId && (
                     <div
@@ -673,9 +710,9 @@ const EditPostScreen = () => {
                         {postsNewestFirst.map((post) => (
                             <article
                                 key={post.id}
-                                className="rounded-2xl border border-line bg-surface p-5 shadow-sm"
+                                className="admin-record-card rounded-2xl border border-line bg-surface p-5 shadow-sm"
                             >
-                                <div className="flex flex-col items-start justify-between gap-4 sm:flex-row">
+                                <div className="admin-record-card-header grid items-start gap-3">
                                     <div className="min-w-0">
                                         <p className="text-xs font-semibold uppercase tracking-wide text-brand-text">
                                             {editionTitle(post.editionId)}
@@ -692,36 +729,46 @@ const EditPostScreen = () => {
                                         <p className="mt-1 break-words text-xs text-ink-muted">
                                             Nazwa robocza: {postNames[post.id]}
                                         </p>
+                                    </div>
+                                    <div className="admin-record-card-meta flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                                         <span
-                                            className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${post.isVisible ? "bg-brand-soft text-brand-text" : "bg-surface-muted text-ink-secondary"}`}
+                                            className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${post.isVisible ? "bg-brand-soft text-brand-text" : "bg-surface-muted text-ink-secondary"}`}
                                         >
                                             {post.isVisible ? "Widoczny" : "Ukryty"}
                                         </span>
                                         <RecordDates
                                             createdAt={post.createdAt}
                                             updatedAt={post.updatedAt}
-                                            className="mt-1"
                                         />
                                     </div>
-                                    <div className="flex shrink-0 flex-wrap gap-2">
-                                        <Button
-                                            text="Edytuj"
-                                            icon={<FaEdit />}
-                                            disabled={busy}
-                                            onClick={() => startEditing(post)}
-                                            className="px-3"
-                                        />
-                                        {isAdminUser && (
-                                            <Button
-                                                variant="danger"
-                                                text="Usuń"
-                                                icon={<FaTrash />}
-                                                disabled={busy}
-                                                onClick={() => void deletePost(post)}
-                                                className="px-3"
-                                            />
-                                        )}
+                                </div>
+                                <div className="mt-4 border-t border-line-subtle pt-4 text-sm">
+                                    <div
+                                        id={`post-content-${post.id}`}
+                                        className={
+                                            expandedPosts.has(post.id)
+                                                ? ""
+                                                : "max-h-40 overflow-hidden"
+                                        }
+                                    >
+                                        <MarkdownRenderer content={post.markdownBody} />
                                     </div>
+                                    <button
+                                        type="button"
+                                        aria-expanded={expandedPosts.has(post.id)}
+                                        aria-controls={`post-content-${post.id}`}
+                                        onClick={() =>
+                                            setExpandedPosts((current) => {
+                                                const next = new Set(current);
+                                                if (next.has(post.id)) next.delete(post.id);
+                                                else next.add(post.id);
+                                                return next;
+                                            })
+                                        }
+                                        className="mt-3 rounded-lg px-2 py-1.5 text-sm font-medium text-brand-text hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus"
+                                    >
+                                        {expandedPosts.has(post.id) ? "Zwiń treść" : "Rozwiń treść"}
+                                    </button>
                                 </div>
                                 <div className="mt-3 flex flex-wrap gap-2">
                                     <Button
@@ -778,34 +825,23 @@ const EditPostScreen = () => {
                                                 : undefined
                                         }
                                     />
-                                </div>
-                                <div className="mt-4 border-t border-line-subtle pt-4 text-sm">
-                                    <div
-                                        id={`post-content-${post.id}`}
-                                        className={
-                                            expandedPosts.has(post.id)
-                                                ? ""
-                                                : "max-h-40 overflow-hidden"
-                                        }
-                                    >
-                                        <MarkdownRenderer content={post.markdownBody} />
-                                    </div>
-                                    <button
-                                        type="button"
-                                        aria-expanded={expandedPosts.has(post.id)}
-                                        aria-controls={`post-content-${post.id}`}
-                                        onClick={() =>
-                                            setExpandedPosts((current) => {
-                                                const next = new Set(current);
-                                                if (next.has(post.id)) next.delete(post.id);
-                                                else next.add(post.id);
-                                                return next;
-                                            })
-                                        }
-                                        className="mt-3 rounded-lg px-2 py-1.5 text-sm font-medium text-brand-text hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus"
-                                    >
-                                        {expandedPosts.has(post.id) ? "Zwiń treść" : "Rozwiń treść"}
-                                    </button>
+                                    <Button
+                                        text="Edytuj"
+                                        icon={<FaEdit />}
+                                        disabled={busy}
+                                        onClick={() => startEditing(post)}
+                                        className="px-3"
+                                    />
+                                    {isAdminUser && (
+                                        <Button
+                                            variant="danger"
+                                            text="Usuń"
+                                            icon={<FaTrash />}
+                                            disabled={busy}
+                                            onClick={() => void deletePost(post)}
+                                            className="px-3"
+                                        />
+                                    )}
                                 </div>
                             </article>
                         ))}

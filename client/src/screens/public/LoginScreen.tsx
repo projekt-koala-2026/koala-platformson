@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import Button from "../../components/Button";
-import PublicHeader from "../../components/PublicHeader";
 import { useLoading } from "../../contexts/LoadingContext";
 import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
 import type { SessionUser } from "../../types/models";
@@ -61,7 +60,7 @@ const LoginScreen = () => {
                 LOGIN_ENDPOINT,
                 { email: email.trim(), password },
                 "POST",
-                navigate,
+                undefined,
                 validationScope
             );
             if (!data) {
@@ -69,22 +68,16 @@ const LoginScreen = () => {
                 return;
             }
 
-            const roles = rolesToFlags(data.roles);
-            if (!roles.isCaptain && !roles.isGuardian) {
-                await apiRequestResult<boolean>(
-                    LOGIN_ENDPOINT,
-                    null,
-                    "DELETE",
-                    navigate,
-                    validationScope
-                );
+            const destination = getAuthenticatedHomePath(rolesToFlags(data.roles));
+            if (!destination) {
+                await apiRequestResult<boolean>(LOGIN_ENDPOINT, null, "DELETE");
                 clearStoredSession();
-                notifyError("To konto nie ma dostępu do części przeznaczonej dla uczestników.");
+                notifyError("To konto nie ma uprawnień do zalogowania się w serwisie.");
                 return;
             }
 
             storeSession(data);
-            navigate("/captain");
+            navigate(destination, { replace: true });
         } finally {
             setSubmitting(false);
             stopLoading();
@@ -139,12 +132,8 @@ const LoginScreen = () => {
 
     return (
         <div className="flex min-h-screen flex-col bg-canvas">
-            <PublicHeader navigate={navigate} />
             <main className="grid flex-1 place-items-center px-4 py-10 sm:px-6">
                 <section className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8">
-                    <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
-                        Konto uczestnika
-                    </p>
                     <h1
                         ref={headingRef}
                         tabIndex={-1}

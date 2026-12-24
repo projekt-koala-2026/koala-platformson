@@ -38,6 +38,17 @@ const post = (i: number) => ({
 const bottomPagination = () =>
     within(screen.getByRole("navigation", { name: "Strony wpisów — pod wynikami" }));
 
+it("ukrywa oba paski paginacji przy pustej liście wpisów", async () => {
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.editions}`, () => HttpResponse.json({ data: [edition] })),
+        http.get(`${apiUrl}${apiEndpoints.posts}`, () => HttpResponse.json({ data: [] }))
+    );
+
+    renderWithRouter(<EditPostScreen />);
+    expect(await screen.findByText("Brak wpisów.")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: /Strony wpisów/ })).not.toBeInTheDocument();
+});
+
 it("przypina i odpina wpis również przy pustej odpowiedzi endpointu", async () => {
     let current = { ...post(1), isPinned: false };
     server.use(

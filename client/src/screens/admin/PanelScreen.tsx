@@ -297,26 +297,33 @@ const PanelScreen = () => {
                                             <div
                                                 className="mt-3 flex h-4 overflow-hidden rounded-full bg-surface-muted"
                                                 role="img"
-                                                aria-label={`Podstawowa: ${editionOverview.tier1Teams}, Ponadpodstawowa: ${editionOverview.tier2Teams}`}
+                                                aria-label={`Podstawowa: ${editionOverview.tier1Teams}, Średnia: ${editionOverview.tier2Teams}`}
                                             >
                                                 <div
                                                     className="bg-brand"
                                                     style={{ width: `${tier1Width}%` }}
                                                 />
                                                 <div
-                                                    className="bg-brand-muted"
+                                                    className="bg-violet-500"
                                                     style={{
                                                         width: `${total ? 100 - tier1Width : 0}%`,
                                                     }}
                                                 />
                                             </div>
                                             <div className="mt-2 flex justify-between text-sm text-ink-secondary">
-                                                <span>
+                                                <span className="inline-flex items-center gap-1.5">
+                                                    <span
+                                                        aria-hidden="true"
+                                                        className="h-2.5 w-2.5 rounded-full bg-brand"
+                                                    />
                                                     Podstawowa: <b>{editionOverview.tier1Teams}</b>
                                                 </span>
-                                                <span>
-                                                    Ponadpodstawowa:{" "}
-                                                    <b>{editionOverview.tier2Teams}</b>
+                                                <span className="inline-flex items-center gap-1.5">
+                                                    <span
+                                                        aria-hidden="true"
+                                                        className="h-2.5 w-2.5 rounded-full bg-violet-500"
+                                                    />
+                                                    Średnia: <b>{editionOverview.tier2Teams}</b>
                                                 </span>
                                             </div>
                                         </>

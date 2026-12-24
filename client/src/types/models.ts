@@ -349,6 +349,7 @@ export interface School {
     state: string;
     city: string;
     type: string;
+    tier: string;
     addres: string;
     createdAt: string;
     updatedAt: string;
@@ -416,6 +417,7 @@ export interface ApiPublicFile {
 }
 export interface ProblemFile {
     id: string;
+    libraryFileId?: string;
     title: string;
     fileName: string;
     url: string;

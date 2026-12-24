@@ -15,7 +15,6 @@ type PairProgress = {
     total: number;
     reviewer1Reviewed: number;
     reviewer2Reviewed: number;
-    pendingSubmissions: number;
 };
 type TaskProgress = {
     totalSubmissions: number;
@@ -23,7 +22,6 @@ type TaskProgress = {
     incomplete: number;
     pairs: PairProgress[];
 };
-type PendingReviewer = { reviewerId: string; pending: number; unavailableReplacements: string[] };
 
 export default function TaskAssignmentStatus({
     taskId,
@@ -37,7 +35,6 @@ export default function TaskAssignmentStatus({
     const fieldsRef = useRef<HTMLDivElement>(null);
     const navigate = useNavigate();
     const [progress, setProgress] = useState<TaskProgress | null>(null);
-    const [pendingReviewers, setPendingReviewers] = useState<PendingReviewer[]>([]);
     const [error, setError, notifyError] = useFeedbackState<string>("", "error");
     const notifyNotice = useFeedbackNotifier<string>("success");
     const [modal, setModal] = useState<"assign" | "replace" | null>(null);
@@ -47,24 +44,15 @@ export default function TaskAssignmentStatus({
     const [revision, setRevision] = useState(0);
     useEffect(() => {
         let active = true;
-        void Promise.all([
-            apiRequestResult<TaskProgress>(
-                apiEndpoints.taskReviewProgress(taskId),
-                null,
-                "GET",
-                navigate
-            ),
-            apiRequestResult<PendingReviewer[]>(
-                apiEndpoints.taskPendingReviewers(taskId),
-                null,
-                "GET",
-                navigate
-            ),
-        ]).then(([summary, pending]) => {
+        void apiRequestResult<TaskProgress>(
+            apiEndpoints.taskReviewProgress(taskId),
+            null,
+            "GET",
+            navigate
+        ).then((summary) => {
             if (!active) return;
-            if (summary.data && pending.data) {
+            if (summary.data) {
                 setProgress(summary.data);
-                setPendingReviewers(pending.data);
             } else setError("Nie udało się pobrać przydziałów. Odśwież stronę i spróbuj ponownie.");
         });
         return () => {
@@ -89,46 +77,32 @@ export default function TaskAssignmentStatus({
             label: label(u.id) === u.email ? u.email : `${label(u.id)} (${u.email})`,
         })),
     ];
-    const pendingOptions = [
-        ...options.filter(
-            (option) =>
-                !option.value ||
-                pendingReviewers.some((reviewer) => reviewer.reviewerId === option.value)
-        ),
-        ...pendingReviewers
-            .filter((reviewer) => !reviewers.some((user) => user.id === reviewer.reviewerId))
-            .map((reviewer) => ({ value: reviewer.reviewerId, label: label(reviewer.reviewerId) })),
-    ];
     const unassigned = progress?.unassigned ?? 0;
     const incomplete = progress?.incomplete ?? 0;
     const pairs = new Map<
         string,
-        { ids: string[]; count: number; scores: Record<string, number>; pending: number }
+        { ids: string[]; count: number; scores: Record<string, number> }
     >();
-    const pending = new Map(
-        pendingReviewers.map((reviewer) => [reviewer.reviewerId, reviewer.pending])
-    );
     for (const s of progress?.pairs ?? []) {
         const ids = [s.reviewer1Id, s.reviewer2Id].sort();
         const key = ids.join(":");
-        const pair = pairs.get(key) ?? { ids, count: 0, scores: {}, pending: 0 };
+        const pair = pairs.get(key) ?? { ids, count: 0, scores: {} };
         pair.count += s.total;
         pair.scores[s.reviewer1Id] = (pair.scores[s.reviewer1Id] ?? 0) + s.reviewer1Reviewed;
         pair.scores[s.reviewer2Id] = (pair.scores[s.reviewer2Id] ?? 0) + s.reviewer2Reviewed;
-        pair.pending += s.pendingSubmissions;
         pairs.set(key, pair);
     }
-    // A replacement must not already be the other reviewer on any affected submission.
-    const forbidden = new Set<string>([
-        first,
-        ...(pendingReviewers.find((reviewer) => reviewer.reviewerId === first)
-            ?.unavailableReplacements ?? []),
-    ]);
+    const assignedIds = new Set([...pairs.values()].flatMap((pair) => pair.ids));
+    const assignedOptions = [
+        ...options.filter((option) => !option.value || assignedIds.has(option.value)),
+        ...[...assignedIds]
+            .filter((id) => !names.has(id))
+            .map((id) => ({ value: id, label: label(id) })),
+    ];
+    const affectedPairs = [...pairs.values()].filter((pair) => pair.ids.includes(first));
+    const forbidden = new Set(affectedPairs.flatMap((pair) => pair.ids));
     const existingPair = pairs.size === 1 ? [...pairs.values()][0].ids : null;
     const canAssign = unassigned > 0 && incomplete === 0 && pairs.size <= 1;
-    const currentPairs = [...pairs.values()].filter((pair) => pair.pending > 0);
-    const currentPair = currentPairs.length === 1 ? currentPairs[0] : null;
-    const historicalPairs = [...pairs.values()].filter((pair) => pair.pending === 0);
     const save = async () => {
         if (
             !first ||
@@ -159,7 +133,7 @@ export default function TaskAssignmentStatus({
             notifyNotice(
                 modal === "assign"
                     ? "Przydzielono parę recenzentów."
-                    : "Przeniesiono nieocenione odpowiedzi do nowego recenzenta."
+                    : "Nowy recenzent przejął wszystkie odpowiedzi poprzednika w tym zadaniu."
             );
             setProgress(null);
             setRevision((current) => current + 1);
@@ -194,77 +168,40 @@ export default function TaskAssignmentStatus({
                             Brak odpowiedzi dla tego zadania — nie ma jeszcze czego przydzielać.
                         </p>
                     )}
-                    {currentPair && (
-                        <div className="rounded-xl border border-brand-border bg-brand-muted p-4">
-                            <p className="font-semibold text-ink-heading">
-                                Para przy nieocenionych odpowiedziach
-                            </p>
+                    {[...pairs.entries()].map(([key, pair]) => (
+                        <div
+                            key={key}
+                            className="rounded-xl border border-brand-border bg-brand-muted p-4"
+                        >
+                            <p className="font-semibold text-ink-heading">Para recenzentów</p>
                             <p className="mt-1 text-sm text-ink-secondary">
-                                Odpowiedzi w tym zestawie: {currentPair.count}
+                                Odpowiedzi w tym zestawie: {pair.count}
                             </p>
                             <div className="mt-3 space-y-3">
-                                {currentPair.ids.map((id) => (
+                                {[...new Set(pair.ids)].map((id) => (
                                     <div
                                         key={id}
                                         className="flex flex-wrap items-center justify-between gap-2"
                                     >
                                         <span className="text-sm text-ink">
                                             <strong>{label(id)}</strong> · oceniono:{" "}
-                                            {currentPair.scores[id] ?? 0} / {currentPair.count}
+                                            {pair.scores[id] ?? 0} / {pair.count}
                                         </span>
-                                        {(pending.get(id) ?? 0) > 0 && (
-                                            <Button
-                                                text={`Zmień: ${label(id)}`}
-                                                icon={<FaEdit />}
-                                                onClick={() => {
-                                                    setFirst(id);
-                                                    setSecond("");
-                                                    notifyError("");
-                                                    setModal("replace");
-                                                }}
-                                            />
-                                        )}
+                                        <Button
+                                            text={`Zmień: ${label(id)}`}
+                                            icon={<FaEdit />}
+                                            onClick={() => {
+                                                setFirst(id);
+                                                setSecond("");
+                                                notifyError("");
+                                                setModal("replace");
+                                            }}
+                                        />
                                     </div>
                                 ))}
                             </div>
                         </div>
-                    )}
-                    {currentPairs.length > 1 && (
-                        <p role="alert" className="app-status-danger rounded-xl border p-3 text-sm">
-                            Nie można jednoznacznie ustalić aktualnej pary: nieocenione odpowiedzi
-                            mają różne przydziały. Sprawdź dane na serwerze.
-                        </p>
-                    )}
-                    {historicalPairs.length > 0 && (
-                        <div>
-                            <p className="text-sm text-ink-secondary">
-                                Zakończone zestawy odpowiedzi:
-                            </p>
-                            <ul className="mt-2 space-y-2">
-                                {historicalPairs.map((pair) => (
-                                    <li
-                                        key={pair.ids.join(":")}
-                                        className="rounded-xl border border-line bg-surface-muted px-4 py-3 text-sm text-ink-secondary"
-                                    >
-                                        <span>
-                                            {pair.ids
-                                                .map(
-                                                    (id) =>
-                                                        `${label(id)}: ${pair.scores[id] ?? 0} / ${pair.count}`
-                                                )
-                                                .join(" · ")}
-                                        </span>
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-                    )}
-                    {pairs.size > 0 && currentPairs.length === 0 && (
-                        <p className="text-sm text-ink-secondary">
-                            Wszystkie przydzielone odpowiedzi zostały ocenione. Backend nie
-                            przechowuje osobnej informacji o aktualnej parze.
-                        </p>
-                    )}
+                    ))}
                     {incomplete > 0 && (
                         <p role="alert" className="app-status-danger rounded-xl border p-3 text-sm">
                             Niepełny przydział przy {incomplete} odpowiedziach — sprawdź dane na
@@ -278,8 +215,8 @@ export default function TaskAssignmentStatus({
                         </p>
                     )}
                     <p className="text-sm text-ink-secondary">
-                        Przy zmianie recenzenta jego dotychczasowe oceny pozostają bez zmian.
-                        Przenoszone są tylko odpowiedzi, których jeszcze nie ocenił.
+                        Zastępca przejmuje wszystkie odpowiedzi poprzednika w tym zadaniu wraz z
+                        wystawionymi ocenami.
                     </p>
                     <div className="flex flex-wrap gap-3">
                         {canAssign && (
@@ -322,7 +259,7 @@ export default function TaskAssignmentStatus({
                 <p className="text-sm text-ink-secondary">
                     {modal === "assign"
                         ? `Para zostanie przydzielona do ${unassigned} nieprzydzielonych odpowiedzi.`
-                        : "Wybierz osobę do zastąpienia oraz nowego recenzenta. Ocenione przez poprzednią osobę odpowiedzi pozostaną przy niej."}
+                        : "Zmiana obejmuje również ocenione odpowiedzi i konflikty ocen. Zapisane oceny zachowają dotychczasowe wartości."}
                 </p>
                 {existingPair && modal === "assign" && (
                     <p className="mt-2 text-sm text-ink-secondary">
@@ -351,7 +288,7 @@ export default function TaskAssignmentStatus({
                                 value={first}
                                 options={
                                     modal === "replace"
-                                        ? pendingOptions
+                                        ? assignedOptions
                                         : options.filter((o) => !o.value || o.value !== second)
                                 }
                                 onChange={(id) => {
@@ -388,7 +325,8 @@ export default function TaskAssignmentStatus({
                 </div>
                 {modal === "replace" && first && (
                     <p className="mt-4 text-sm text-ink-secondary">
-                        Oczekujące odpowiedzi do przeniesienia: {pending.get(first) ?? 0}.
+                        Odpowiedzi do przejęcia:{" "}
+                        {affectedPairs.reduce((total, pair) => total + pair.count, 0)}.
                     </p>
                 )}
             </Modal>

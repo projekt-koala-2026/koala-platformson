@@ -2,7 +2,6 @@ import { useState, type FormEvent } from "react";
 import { FaPlus } from "react-icons/fa";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Button from "../../components/Button";
-import PublicHeader from "../../components/PublicHeader";
 import { useLoading } from "../../contexts/LoadingContext";
 import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
 import { apiEndpoints } from "../../utils/apiEndpoints";
@@ -35,6 +34,7 @@ const CompleteRegistrationScreen = () => {
     const [nameFirst, setNameFirst] = useState("");
     const [nameLast, setNameLast] = useState("");
     const [password, setPassword] = useState("");
+    const [passwordConfirmation, setPasswordConfirmation] = useState("");
     const [ageDeclaration, setAgeDeclaration] = useState<AgeDeclaration>(null);
     const [acceptedRodo, setAcceptedRodo] = useState(false);
     const [acceptedRules, setAcceptedRules] = useState(false);
@@ -63,6 +63,10 @@ const CompleteRegistrationScreen = () => {
             notifyError(
                 "Hasło musi mieć co najmniej 8 znaków oraz zawierać małą i wielką literę, cyfrę i znak specjalny."
             );
+            return;
+        }
+        if (password !== passwordConfirmation) {
+            notifyError("Podane hasła muszą być identyczne.");
             return;
         }
         if (!acceptedRodo || !acceptedRules) {
@@ -108,7 +112,6 @@ const CompleteRegistrationScreen = () => {
 
     return (
         <div className="flex min-h-screen flex-col bg-canvas">
-            <PublicHeader navigate={navigate} />
             <main className="grid flex-1 place-items-center px-4 py-10 sm:px-6">
                 <section className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8">
                     <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
@@ -341,10 +344,33 @@ const CompleteRegistrationScreen = () => {
                                     specjalny.
                                 </span>
                             </label>
-                            <fieldset>
+                            <label className="block text-sm font-medium text-ink">
+                                Powtórz hasło
+                                <input
+                                    data-field="PasswordConfirmation"
+                                    data-match-field="Password"
+                                    maxLength={50}
+                                    className={inputClass}
+                                    type="password"
+                                    autoComplete="new-password"
+                                    value={passwordConfirmation}
+                                    onChange={(event) =>
+                                        setPasswordConfirmation(event.target.value)
+                                    }
+                                    disabled={submitting}
+                                    required
+                                />
+                            </label>
+                            <fieldset aria-describedby="registration-age-help">
                                 <legend className="text-sm font-medium text-ink">
                                     Potwierdzenie wieku
                                 </legend>
+                                <p
+                                    id="registration-age-help"
+                                    className="mt-1 text-sm text-ink-secondary"
+                                >
+                                    Wybierz jeden przedział wiekowy.
+                                </p>
                                 <div className="mt-2 grid gap-2">
                                     <label className="flex items-start gap-3 rounded-xl border border-line px-3 py-3 text-sm text-ink">
                                         <input
@@ -356,7 +382,7 @@ const CompleteRegistrationScreen = () => {
                                             disabled={submitting}
                                             required
                                         />
-                                        Mam co najmniej 13 lat, ale nie ukończyłem/-am 18 lat.
+                                        Mam od 13 do 17 lat.
                                     </label>
                                     <label className="flex items-start gap-3 rounded-xl border border-line px-3 py-3 text-sm text-ink">
                                         <input

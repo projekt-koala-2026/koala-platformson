@@ -283,6 +283,7 @@ namespace koala.src.Modules.Account.Services
 
             var query = _db.Users
                 .AsNoTracking()
+                .Where(user => user.Verified)
                 .Include(user => user.UserRoles)
                 .ThenInclude(userRole => userRole.Role)
                 .AsQueryable();

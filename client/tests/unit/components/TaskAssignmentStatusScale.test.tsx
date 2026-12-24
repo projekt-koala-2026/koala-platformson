@@ -20,7 +20,6 @@ const reviewers: User[] = ["r1", "r2", "r3"].map((id, index) => ({
 }));
 
 const progressUrl = `${apiUrl}${apiEndpoints.taskReviewProgress("task-1")}`;
-const pendingUrl = `${apiUrl}${apiEndpoints.taskPendingReviewers("task-1")}`;
 const baseProgress = {
     totalSubmissions: 12,
     unassigned: 0,
@@ -28,41 +27,32 @@ const baseProgress = {
     pairs: [],
 };
 
-const mockProgress = (progress: unknown, pending: unknown[] = []) => {
-    server.use(
-        http.get(progressUrl, () => HttpResponse.json({ data: progress })),
-        http.get(pendingUrl, () => HttpResponse.json({ data: pending }))
-    );
+const mockProgress = (progress: unknown) => {
+    server.use(http.get(progressUrl, () => HttpResponse.json({ data: progress })));
 };
 
 it("merges reversed mock review pairs and keeps reviewer actions wrapped", async () => {
-    mockProgress(
-        {
-            ...baseProgress,
-            pairs: [
-                {
-                    reviewer1Id: "r1",
-                    reviewer2Id: "r2",
-                    total: 7,
-                    reviewer1Reviewed: 5,
-                    reviewer2Reviewed: 4,
-                    pendingSubmissions: 3,
-                },
-                {
-                    reviewer1Id: "r2",
-                    reviewer2Id: "r1",
-                    total: 5,
-                    reviewer1Reviewed: 3,
-                    reviewer2Reviewed: 2,
-                    pendingSubmissions: 2,
-                },
-            ],
-        },
-        [
-            { reviewerId: "r1", pending: 4, unavailableReplacements: [] },
-            { reviewerId: "r2", pending: 5, unavailableReplacements: [] },
-        ]
-    );
+    mockProgress({
+        ...baseProgress,
+        pairs: [
+            {
+                reviewer1Id: "r1",
+                reviewer2Id: "r2",
+                total: 7,
+                reviewer1Reviewed: 5,
+                reviewer2Reviewed: 4,
+                pendingSubmissions: 3,
+            },
+            {
+                reviewer1Id: "r2",
+                reviewer2Id: "r1",
+                total: 5,
+                reviewer1Reviewed: 3,
+                reviewer2Reviewed: 2,
+                pendingSubmissions: 2,
+            },
+        ],
+    });
     const { container } = renderWithRouter(
         <TaskAssignmentStatus taskId="task-1" subeditionId="series-1" reviewers={reviewers} />
     );
@@ -74,7 +64,7 @@ it("merges reversed mock review pairs and keeps reviewer actions wrapped", async
     expect(container.querySelector(".flex.flex-wrap.gap-3")).toBeInTheDocument();
 });
 
-it("warns when a large mocked task has submissions assigned to different active pairs", async () => {
+it("keeps all reviewer pairs visible and allows replacement in a large task", async () => {
     const pairs = Array.from({ length: 18 }, (_, index) => ({
         reviewer1Id: `reviewer-${index * 2}`,
         reviewer2Id: `reviewer-${index * 2 + 1}`,
@@ -88,7 +78,8 @@ it("warns when a large mocked task has submissions assigned to different active 
         <TaskAssignmentStatus taskId="task-1" subeditionId="series-1" reviewers={[]} />
     );
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/różne przydzia/);
+    expect(await screen.findAllByText("Para recenzentów")).toHaveLength(pairs.length);
+    expect(screen.getAllByRole("button", { name: /Zmień:/ })).toHaveLength(pairs.length * 2);
     expect(screen.getByText(/Odpowiedzi: 180/)).toBeInTheDocument();
 });
 
@@ -149,7 +140,8 @@ it("explains when a task has no submissions to assign", async () => {
     expect(screen.queryByRole("button", { name: "Przydziel parę" })).not.toBeInTheDocument();
 });
 
-it("shows a historical summary when a mock reviewer pair has finished all submissions", async () => {
+it("replaces a reviewer after all submissions have been graded", async () => {
+    let payload: unknown;
     mockProgress({
         ...baseProgress,
         pairs: [
@@ -163,17 +155,29 @@ it("shows a historical summary when a mock reviewer pair has finished all submis
             },
         ],
     });
-    renderWithRouter(
+    server.use(
+        http.put(
+            `${apiUrl}${apiEndpoints.updateAssignedReviewer("series-1", "task-1")}`,
+            async ({ request }) => {
+                payload = await request.json();
+                return HttpResponse.json({ data: null });
+            }
+        )
+    );
+    const { user } = renderWithRouter(
         <TaskAssignmentStatus taskId="task-1" subeditionId="series-1" reviewers={reviewers} />
     );
 
-    expect(await screen.findByText(/Zakończone zestawy odpowiedzi/)).toBeInTheDocument();
-    expect(screen.getByText(/Reviewer1 Mock: 14 \/ 14/)).toBeInTheDocument();
-    expect(screen.getByText(/Wszystkie przydzielone odpowiedzi zosta/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Zmie/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Zmień: Reviewer1 Mock" }));
+    expect(screen.getByText("Odpowiedzi do przejęcia: 14.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Nowy recenzent" }));
+    expect(screen.queryByRole("option", { name: /Reviewer2 Mock/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: /Reviewer3 Mock/ }));
+    await user.click(screen.getByRole("button", { name: "Zapisz" }));
+    await waitFor(() => expect(payload).toEqual({ oldReviewer: "r1", newReviewer: "r3" }));
 });
 
-it("labels unavailable reviewers in historical mock pairs instead of hiding them", async () => {
+it("keeps unavailable reviewers visible and replaceable", async () => {
     mockProgress({
         ...baseProgress,
         pairs: [
@@ -192,7 +196,9 @@ it("labels unavailable reviewers in historical mock pairs instead of hiding them
     );
 
     expect(
-        await screen.findByText(/Niedostępny recenzent \(removed-reviewer\)/)
+        await screen.findByRole("button", {
+            name: "Zmień: Niedostępny recenzent (removed-reviewer)",
+        })
     ).toBeInTheDocument();
 });
 
@@ -205,10 +211,7 @@ it("aggregates many mocked progress chunks into one responsive reviewer pair", a
         reviewer2Reviewed: 0,
         pendingSubmissions: 1,
     }));
-    mockProgress({ ...baseProgress, totalSubmissions: 120, pairs }, [
-        { reviewerId: "r1", pending: 120, unavailableReplacements: [] },
-        { reviewerId: "r2", pending: 120, unavailableReplacements: [] },
-    ]);
+    mockProgress({ ...baseProgress, totalSubmissions: 120, pairs });
     renderWithRouter(
         <TaskAssignmentStatus taskId="task-1" subeditionId="series-1" reviewers={reviewers} />
     );

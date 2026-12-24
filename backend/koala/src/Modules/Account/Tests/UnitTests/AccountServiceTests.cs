@@ -219,12 +219,21 @@ public class AccountServiceTests
         var edition = Guid.NewGuid();
         var otherEdition = Guid.NewGuid();
         var captain = AddUser(db, "departing", true, edition, NAME_TEAM_CAPTAIN);
+        var guardian = AddUser(db, "guardian", true, edition, NAME_TEAM_GUARDIAN);
+        AddUser(db, "pending-captain", false, edition, NAME_TEAM_CAPTAIN);
+        var pendingGuardian = AddUser(db, "pending-guardian", false, edition, NAME_TEAM_GUARDIAN);
         var remaining = AddUser(db, "remaining", true, otherEdition, NAME_TEAM_CAPTAIN);
-        var organization = AddUser(db, "organization", true, roles: [NAME_ORGANIZATION_ADMIN]);
-        var team = AddTeam(db, captain, edition);
+        var organization = AddUser(db, "organization", true, null, NAME_ORGANIZATION_ADMIN);
+        var pendingModerator = AddUser(db, "moderator", false, null, NAME_ORGANIZATION_RODO_MODERATOR);
+        var team = AddTeam(db, captain, edition, guardian);
         var otherTeam = AddTeam(db, remaining, otherEdition);
         var departingRodo = AddTeamDependents(db, team, captain);
         var remainingRodo = AddTeamDependents(db, otherTeam, remaining);
+        db.Links.Add(new Link
+        {
+            Id = Guid.NewGuid(), UserId = pendingGuardian.Id, Token = Guid.NewGuid(),
+            Type = LinkTypes.TYPE_REGISTRATION, State = LifecycleStates.STATE_ACTIVE
+        });
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         var files = new Mock<IRodoFileOperations>(MockBehavior.Strict);
@@ -240,14 +249,15 @@ public class AccountServiceTests
 
         await Service(db, new(MockBehavior.Strict), files.Object).Internal_DeleteUserAndTeamDataAfterEditionCloses(edition);
 
-        Assert.Equal(new[] { remaining.Id, organization.Id }.Order(), (await db.Users.Select(u => u.Id).ToListAsync()).Order());
+        var preservedUserIds = new[] { remaining.Id, organization.Id, pendingModerator.Id }.Order();
+        Assert.Equal(preservedUserIds, (await db.Users.Select(u => u.Id).ToListAsync()).Order());
         Assert.Equal(otherTeam.Id, (await db.Teams.SingleAsync()).Id);
         Assert.Equal(otherTeam.Id, (await db.TeamJoinCodes.SingleAsync()).TeamId);
         Assert.Equal(otherTeam.Id, (await db.TeamMembers.SingleAsync()).TeamId);
         Assert.Equal(remainingRodo.Id, (await db.Rodos.SingleAsync()).Id);
         Assert.Equal(remaining.Id, (await db.Links.SingleAsync()).UserId);
         Assert.Equal(remaining.Id, (await db.Sessions.SingleAsync()).UserId);
-        Assert.Equal(new[] { remaining.Id, organization.Id }.Order(), (await db.UserRoles.Select(r => r.UserId).ToListAsync()).Order());
+        Assert.Equal(preservedUserIds, (await db.UserRoles.Select(r => r.UserId).ToListAsync()).Order());
         files.Verify(f => f.Exists(path), Times.Once);
         files.Verify(f => f.Delete(path), document is "present" or "delete-failure" ? Times.Once() : Times.Never());
         files.VerifyNoOtherCalls();

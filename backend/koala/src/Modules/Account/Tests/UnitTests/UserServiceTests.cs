@@ -111,6 +111,36 @@ namespace koala.src.Modules.Account.Tests.UnitTests
         }
 
         [Theory]
+        [InlineData(RoleNames.NAME_ORGANIZATION_EDITOR, false, false)]
+        [InlineData(RoleNames.NAME_ORGANIZATION_ADMIN, false, true)]
+        [InlineData(RoleNames.NAME_TEAM_CAPTAIN, true, false)]
+        [InlineData(RoleNames.NAME_TEAM_CAPTAIN, true, true)]
+        [InlineData(RoleNames.NAME_TEAM_GUARDIAN, true, false)]
+        [InlineData(RoleNames.NAME_TEAM_GUARDIAN, true, true)]
+        public async Task EditionCleanup_UsesTheEditionPersistedAtRegistration(string role, bool belongsToEdition, bool verified)
+        {
+            var (registration, db, _) = await Setup();
+            await using var database = db;
+            var caller = belongsToEdition ? null : Principal(TestDataSeeder.ID_USER_1, RoleNames.NAME_ORGANIZATION_ADMIN);
+            var request = new UserRegisterRequestDto("registered-account@example.test", [role]);
+            await registration.RegisterUserAsync(caller, request);
+
+            var user = await db.Users.SingleAsync(u => u.Email == request.Email);
+            var editionId = TestDataSeeder.MOCK_ID_EDITION_1;
+            Assert.Equal(belongsToEdition ? (Guid?)editionId : null, user.EditionId);
+            Assert.False(user.Verified);
+            user.Verified = verified;
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+
+            var account = new AccountService(db, Mock.Of<ICacheService>(), "test-files", Mock.Of<IRodoFileOperations>());
+            await account.Internal_DeleteUserAndTeamDataAfterEditionCloses(editionId);
+
+            Assert.Equal(!belongsToEdition, await db.Users.AnyAsync(u => u.Id == user.Id));
+            Assert.Equal(!belongsToEdition, await db.Links.AnyAsync(link => link.UserId == user.Id));
+        }
+
+        [Theory]
         [InlineData(3, RoleNames.NAME_ORGANIZATION_EDITOR)]
         [InlineData(6, RoleNames.NAME_ORGANIZATION_REVIEWER)]
         [InlineData(8, RoleNames.NAME_TEAM_GUARDIAN)]
@@ -464,9 +494,9 @@ namespace koala.src.Modules.Account.Tests.UnitTests
         }
 
         [Fact]
-        public async Task GetUsers_AdminFiltersAcrossFieldsAndPaginates()
+        public async Task GetUsers_AdminFiltersAndPaginatesOnlyVerifiedAccounts()
         {
-            var (service, _, _) = await Setup();
+            var (service, db, _) = await Setup();
             var principal = Principal(TestDataSeeder.ID_USER_1, RoleNames.NAME_ORGANIZATION_ADMIN);
             var page = new PageQueryDto { PageNumber = 0, PageSize = 100 };
             var (all, allPagination) = await service.GetUsersAsync(principal, page, new UserQueryDto(ShowCensored: null));
@@ -476,11 +506,14 @@ namespace koala.src.Modules.Account.Tests.UnitTests
             var (editors, _) = await service.GetUsersAsync(principal, page, new UserQueryDto(UserRoles: new() { RoleNames.NAME_ORGANIZATION_EDITOR }, ShowCensored: null));
             var (uncensored, _) = await service.GetUsersAsync(principal, page, new UserQueryDto(ShowCensored: false));
             var (censored, _) = await service.GetUsersAsync(principal, page, new UserQueryDto(ShowCensored: true));
+            var (unverifiedByEmail, unverifiedPage) = await service.GetUsersAsync(principal, page,
+                new UserQueryDto(Email: TestDataSeeder.EMAIL_USER_13, ShowCensored: null));
             var (secondPage, secondPageInfo) = await service.GetUsersAsync(principal,
                 new PageQueryDto { PageNumber = 1, PageSize = 5 }, new UserQueryDto(ShowCensored: null));
 
-            Assert.Equal(15, all.Count);
-            Assert.Equal(15, allPagination.TotalNumber);
+            var verifiedIds = await db.Users.Where(user => user.Verified).Select(user => user.Id).ToListAsync();
+            Assert.Equal(verifiedIds.Order(), all.Select(user => user.Id).Order());
+            Assert.Equal(verifiedIds.Count, allPagination.TotalNumber);
             Assert.Single(emailResult);
             Assert.Equal(1, emailPage.TotalNumber);
             Assert.Contains(emailResult, user => user.Id == TestDataSeeder.ID_USER_4);
@@ -489,8 +522,32 @@ namespace koala.src.Modules.Account.Tests.UnitTests
             Assert.Contains(editors, user => user.Id == TestDataSeeder.ID_USER_4);
             Assert.All(uncensored, user => Assert.False(user.Censored));
             Assert.All(censored, user => Assert.True(user.Censored));
+            Assert.Empty(unverifiedByEmail);
+            Assert.Equal(0, unverifiedPage.TotalNumber);
             Assert.Equal(5, secondPage.Count);
-            Assert.Equal(15, secondPageInfo.TotalNumber);
+            Assert.Equal(verifiedIds.Count, secondPageInfo.TotalNumber);
+        }
+
+        [Fact]
+        public async Task GetUsers_AdminCanFindAnAccountByEmailOnceItIsVerified()
+        {
+            var (service, db, _) = await Setup();
+            await using var database = db;
+            var user = await db.Users.SingleAsync(u => u.Id == TestDataSeeder.ID_USER_13);
+            var principal = Principal(TestDataSeeder.ID_USER_1, RoleNames.NAME_ORGANIZATION_ADMIN);
+            var query = new UserQueryDto(Email: user.Email, ShowCensored: null);
+            var page = new PageQueryDto(PageNumber: 0, PageSize: 1);
+
+            var (before, beforePagination) = await service.GetUsersAsync(principal, page, query);
+            Assert.Empty(before);
+            Assert.Equal(new ApiPagination(0, 1, 0), beforePagination);
+
+            user.Verified = true;
+            await db.SaveChangesAsync();
+
+            var (after, afterPagination) = await service.GetUsersAsync(principal, page, query);
+            Assert.Equal(user.Id, Assert.Single(after).Id);
+            Assert.Equal(new ApiPagination(0, 1, 1), afterPagination);
         }
 
         [Theory]

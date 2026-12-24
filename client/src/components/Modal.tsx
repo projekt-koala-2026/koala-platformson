@@ -2,12 +2,11 @@ import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { FaTimes } from "react-icons/fa";
 import type { ModalProps } from "../types/ui";
+import { lockBodyScroll } from "../utils/lockBodyScroll";
 
 const widths = { md: "max-w-md", lg: "max-w-2xl", xl: "max-w-5xl" };
 const focusableSelector =
     'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-let scrollLocks = 0;
-let originalOverflow = "";
 
 const Modal = ({
     children,
@@ -30,11 +29,7 @@ const Modal = ({
         if (!isOpen) return;
         const previouslyFocused = document.activeElement as HTMLElement | null;
         const dialog = dialogRef.current;
-        if (scrollLocks === 0) {
-            originalOverflow = document.body.style.overflow;
-            document.body.style.overflow = "hidden";
-        }
-        scrollLocks += 1;
+        const unlockScroll = lockBodyScroll();
         const isTopDialog = () => {
             const dialogs = document.querySelectorAll("[data-app-dialog]");
             return dialogs[dialogs.length - 1] === dialog;
@@ -77,8 +72,7 @@ const Modal = ({
         return () => {
             window.cancelAnimationFrame(focusFrame);
             document.removeEventListener("keydown", onKeyDown);
-            scrollLocks -= 1;
-            if (scrollLocks === 0) document.body.style.overflow = originalOverflow;
+            unlockScroll();
             if (previouslyFocused?.isConnected) previouslyFocused.focus({ preventScroll: true });
         };
     }, [isOpen]);

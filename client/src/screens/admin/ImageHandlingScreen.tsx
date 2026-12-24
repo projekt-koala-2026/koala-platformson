@@ -1,14 +1,15 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import AdminHeader from "../../components/AdminHeader";
 import Button from "../../components/Button";
 import FileUploader from "../../components/FileUploader";
 import ImagePicker, { type ImagePickerHandle } from "../../components/ImagePicker";
+import Modal from "../../components/Modal";
 import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
 import type { ApiPublicFile, ManagedFile } from "../../types/models";
 import { apiEndpoints } from "../../utils/apiEndpoints";
 import { apiRequestResult } from "../../utils/apiFetcher";
-import { isValidEntityName, NAME_RULE_HINT } from "../../utils/textValidation";
+import { isValidEntityName, NAME_MAX_LENGTH, NAME_RULE_HINT } from "../../utils/textValidation";
 
 const maxFileSize = 10 * 1024 * 1024;
 const types: Record<string, string> = {
@@ -31,13 +32,57 @@ type Feedback = { tone: "success" | "error"; message: string } | null;
 
 const ImageHandlingScreen = () => {
     const navigate = useNavigate();
+    const editFormId = useId();
     const pickerRef = useRef<ImagePickerHandle>(null);
     const notifyFeedback = useFeedbackNotifier<Feedback>("error");
     const [uploading, setUploading] = useState(false);
     const [deletingId, setDeletingId] = useState<string | null>(null);
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [name, setName] = useState("");
-    const busy = uploading || deletingId !== null;
+    const [editing, setEditing] = useState<{
+        id: string;
+        name: string;
+        description: string;
+    } | null>(null);
+    const [saving, setSaving] = useState(false);
+    const busy = uploading || deletingId !== null || saving;
+
+    const editFile = (file: ManagedFile) => {
+        setEditing({ id: file.id, name: file.title, description: file.description ?? "" });
+    };
+
+    const closeEdit = () => {
+        if (!saving) setEditing(null);
+    };
+
+    const saveMetadata = async (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (!editing || busy) return;
+        const name = editing.name.trim();
+        if (!isValidEntityName(name)) {
+            notifyFeedback({ tone: "error", message: `Nazwa pliku: ${NAME_RULE_HINT}` });
+            return;
+        }
+        setSaving(true);
+        const result = await apiRequestResult<ApiPublicFile>(
+            `${apiEndpoints.publicFiles}/${editing.id}`,
+            { name, description: editing.description.trim() || null },
+            "PUT",
+            navigate,
+            event.currentTarget
+        );
+        if (!result.data) {
+            notifyFeedback({
+                tone: "error",
+                message: result.error?.message ?? "Nie udało się zapisać danych pliku.",
+            });
+        } else {
+            notifyFeedback({ tone: "success", message: "Zapisano dane pliku." });
+            setEditing(null);
+            pickerRef.current?.refresh();
+        }
+        setSaving(false);
+    };
 
     const addFile = async (event: FormEvent<HTMLFormElement>) => {
         const validationScope = event.currentTarget;
@@ -195,12 +240,67 @@ const ImageHandlingScreen = () => {
                         ref={pickerRef}
                         navigate={navigate}
                         mode="manage"
-                        disabled={uploading}
+                        disabled={uploading || saving}
                         busyId={deletingId}
                         onSelect={deleteFile}
+                        onEdit={editFile}
                     />
                 </section>
             </main>
+            <Modal
+                isOpen={editing !== null}
+                onClose={closeEdit}
+                title="Edytuj plik"
+                footer={
+                    <div className="flex flex-wrap justify-end gap-3">
+                        <Button
+                            variant="secondary"
+                            text="Anuluj"
+                            onClick={closeEdit}
+                            disabled={saving}
+                        />
+                        <Button
+                            type="submit"
+                            form={editFormId}
+                            text={saving ? "Zapisywanie…" : "Zapisz"}
+                            disabled={saving}
+                        />
+                    </div>
+                }
+            >
+                {editing && (
+                    <form id={editFormId} onSubmit={(event) => void saveMetadata(event)}>
+                        <fieldset disabled={saving} className="space-y-4">
+                            <label className="block text-sm font-medium text-ink">
+                                Nazwa w bibliotece <span className="text-danger">*</span>
+                                <input
+                                    data-field="Name"
+                                    data-validation="entity-name"
+                                    value={editing.name}
+                                    onChange={(event) =>
+                                        setEditing({ ...editing, name: event.target.value })
+                                    }
+                                    maxLength={NAME_MAX_LENGTH}
+                                    required
+                                    className="mt-1.5 w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-ink outline-none focus:ring-2 focus:ring-brand-focus"
+                                />
+                            </label>
+                            <label className="block text-sm font-medium text-ink">
+                                Opis (opcjonalnie)
+                                <textarea
+                                    data-field="Description"
+                                    value={editing.description}
+                                    onChange={(event) =>
+                                        setEditing({ ...editing, description: event.target.value })
+                                    }
+                                    rows={4}
+                                    className="mt-1.5 w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-ink outline-none focus:ring-2 focus:ring-brand-focus"
+                                />
+                            </label>
+                        </fieldset>
+                    </form>
+                )}
+            </Modal>
         </div>
     );
 };

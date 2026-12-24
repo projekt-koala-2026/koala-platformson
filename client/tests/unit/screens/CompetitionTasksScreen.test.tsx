@@ -1,9 +1,11 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import CompetitionTasksScreen from "../../../src/screens/admin/CompetitionTasksScreen";
+import type { Role } from "../../../src/types/models";
 import { apiEndpoints } from "../../../src/utils/apiEndpoints";
 import { apiUrl } from "../../../src/utils/apiFetcher";
+import { storeSession } from "../../../src/utils/authService";
 import { renderWithRouter } from "../../helpers/renderWithRouter";
 import { server } from "../../mocks/server";
 
@@ -43,7 +45,92 @@ const common = () => [
     ),
     http.get(root, () => HttpResponse.json({ data: [task] })),
 ];
+const signIn = (role: Role) =>
+    storeSession({ id: "current", roles: [role], version: 1, createdAt: "", updatedAt: "" });
+
 describe("zadania konkursowe z podpunktami", () => {
+    beforeEach(() => signIn("ORGANIZATION_ADMIN"));
+
+    it("edytor może dodawać zadania, podpunkty i wzorce, a zmiany istniejących danych są dostępne administratorowi", async () => {
+        signIn("ORGANIZATION_EDITOR");
+        let body: unknown;
+        const answersUrl = apiUrl + apiEndpoints.taskAnswers(part.id);
+        server.use(
+            ...common(),
+            http.get(answersUrl, () => HttpResponse.json({ data: [{ id: "key", answer: "5" }] })),
+            http.post(answersUrl, async ({ request }) => {
+                body = await request.json();
+                return HttpResponse.json({ data: {} }, { status: 201 });
+            })
+        );
+        const { user } = renderWithRouter(<CompetitionTasksScreen />);
+        await screen.findByText(task.name);
+        expect(screen.getByRole("button", { name: "Dodaj zadanie" })).toBeEnabled();
+        expect(screen.getByRole("button", { name: "Dodaj podpunkt" })).toBeEnabled();
+        expect(
+            screen.queryByRole("button", { name: /Edytuj|Usuń|Wgraj PDF/ })
+        ).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: "Wzorce odpowiedzi" }));
+        const modal = within(screen.getByRole("dialog"));
+        await modal.findByText("5");
+        expect(modal.queryByRole("button", { name: /Edytuj|Usuń/ })).not.toBeInTheDocument();
+        await user.type(modal.getByLabelText("Poprawna odpowiedź"), "6");
+        await user.click(modal.getByRole("button", { name: "Dodaj wzorzec" }));
+        await waitFor(() => expect(body).toEqual({ answer: "6" }));
+    });
+
+    it("edytor podmienia istniejący PDF bez edycji terminów", async () => {
+        signIn("ORGANIZATION_EDITOR");
+        const windowOpen = "2026-01-01T10:00:00Z";
+        const windowClose = "2026-01-02T10:00:00Z";
+        server.use(
+            http.get(`${apiUrl}${apiEndpoints.editions}`, () =>
+                HttpResponse.json({
+                    data: [
+                        {
+                            ...edition,
+                            hasTaskFile: true,
+                            taskFileTimeWindowOpen: windowOpen,
+                            taskFileTimeWindowClose: windowClose,
+                        },
+                    ],
+                })
+            ),
+            ...common()
+        );
+        const { user } = renderWithRouter(<CompetitionTasksScreen />);
+        await user.click(await screen.findByRole("button", { name: "Zmień PDF" }));
+        const modal = within(screen.getByRole("dialog", { name: "Zmień PDF z zadaniami" }));
+        expect(modal.queryByLabelText(/Dostępny od|Dostępny do/)).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole("button", { name: /Dostępność|Usuń PDF/ })
+        ).not.toBeInTheDocument();
+        await user.upload(
+            modal.getByLabelText(/Wybierz lub przeciągnij PDF/),
+            new File(["PDF"], "zadania.pdf", { type: "application/pdf" })
+        );
+        const upload = vi
+            .spyOn(globalThis, "fetch")
+            .mockResolvedValueOnce(
+                new Response("PDF", { headers: { "Content-Type": "application/pdf" } })
+            );
+        try {
+            await user.click(modal.getByRole("button", { name: "Zapisz" }));
+            await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+            const [url, options] = upload.mock.calls[0];
+            expect(url).toBe(apiUrl + apiEndpoints.editionTaskFile(edition.id));
+            expect(options?.method).toBe("PUT");
+            const uploaded = options?.body as FormData;
+            expect(uploaded.get("Version")).toBe("1");
+            expect(uploaded.get("WindowOpen")).toBe(windowOpen);
+            expect(uploaded.get("WindowClose")).toBe(windowClose);
+            expect((uploaded.get("File") as File).name).toBe("zadania.pdf");
+        } finally {
+            upload.mockRestore();
+        }
+    });
+
     it("tworzy zadanie z osobnymi polami odpowiedzi i równoważnymi wzorcami", async () => {
         const bodies: unknown[] = [];
         server.use(

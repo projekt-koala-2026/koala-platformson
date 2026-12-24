@@ -6,11 +6,10 @@ import { hasAnyRole } from "../utils/authService";
 interface ProtectedRouteProps {
     allowedRoles: Role[];
     children: ReactNode;
-    redirectTo?: string;
 }
 
-function ProtectedRoute({ allowedRoles, children, redirectTo = "/login" }: ProtectedRouteProps) {
-    return hasAnyRole(allowedRoles) ? children : <Navigate to={redirectTo} replace />;
+function ProtectedRoute({ allowedRoles, children }: ProtectedRouteProps) {
+    return hasAnyRole(allowedRoles) ? children : <Navigate to="/login" replace />;
 }
 
 export default ProtectedRoute;

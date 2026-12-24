@@ -3,6 +3,48 @@ import { expect, it, vi } from "vitest";
 import SelectListbox from "../../../src/components/SelectListbox";
 import { renderWithRouter } from "../../helpers/renderWithRouter";
 
+it("poszerza listę i przesuwa ją w lewo przy krawędzi przewijanej sekcji", async () => {
+    const { user } = renderWithRouter(
+        <div data-testid="boundary" style={{ overflowX: "hidden" }}>
+            <span id="category-label">Kategoria szkoły</span>
+            <SelectListbox
+                value=""
+                options={[
+                    { value: "", label: "Wszystkie szkoły" },
+                    { value: "TIER_2", label: "Szkoły ponadpodstawowe" },
+                ]}
+                onChange={vi.fn()}
+                ariaLabelledBy="category-label"
+            />
+        </div>
+    );
+    const trigger = screen.getByRole("button", { name: "Kategoria szkoły" });
+    const boundary = screen.getByTestId("boundary");
+    const viewport = vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(800);
+    const boundaryWidth = vi.spyOn(boundary, "clientWidth", "get").mockReturnValue(240);
+    const bounds = vi
+        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+        .mockImplementation(function (this: HTMLElement) {
+            if (this === boundary) return new DOMRect(100, 0, 240, 300);
+            if (this === trigger.parentElement) return new DOMRect(240, 0, 100, 44);
+            if (this.getAttribute("role") === "listbox") return new DOMRect(240, 50, 200, 80);
+            return new DOMRect();
+        });
+
+    try {
+        await user.click(trigger);
+        expect(screen.getByRole("listbox")).toHaveStyle({
+            minWidth: "100px",
+            maxWidth: "240px",
+            left: "-100px",
+        });
+    } finally {
+        bounds.mockRestore();
+        boundaryWidth.mockRestore();
+        viewport.mockRestore();
+    }
+});
+
 it("keeps a long option list bounded and supports keyboard navigation to its end", async () => {
     const options = Array.from({ length: 240 }, (_, index) => ({
         value: `edition-${index}`,
