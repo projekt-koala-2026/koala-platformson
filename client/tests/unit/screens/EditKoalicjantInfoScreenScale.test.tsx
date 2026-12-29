@@ -100,3 +100,29 @@ it("opens the Markdown editor for a profile without losing its saved description
         await screen.findByRole("dialog", { name: "Wybierz zdjęcie z biblioteki" })
     ).toBeInTheDocument();
 });
+
+it("deletes a profile after confirmation and reflects the empty state", async () => {
+    const existing = person(3);
+    let deleteCalls = 0;
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.koalicjants}`, () =>
+            HttpResponse.json({ data: [existing] })
+        ),
+        http.delete(`${apiUrl}${apiEndpoints.koalicjants}/${existing.id}`, () => {
+            deleteCalls += 1;
+            return new HttpResponse(null, { status: 204 });
+        })
+    );
+    const { user } = renderWithRouter(<EditKoalicjantInfo />);
+    const card = (await screen.findByRole("heading", { name: "Osoba3 Koalicjant3" })).closest(
+        "article"
+    )!;
+    await user.click(within(card).getByRole("button", { name: /Usuń/ }));
+    const dialog = screen.getByRole("dialog", { name: "Usuń koalicjanta" });
+    await user.click(within(dialog).getByRole("button", { name: "Usuń profil" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+        "Profil koalicjanta został usunięty."
+    );
+    expect(deleteCalls).toBe(1);
+    expect(await screen.findByText("Brak koalicjantów")).toBeInTheDocument();
+});

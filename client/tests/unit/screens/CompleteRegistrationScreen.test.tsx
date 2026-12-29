@@ -215,3 +215,69 @@ it("shows a missing-token message without the registration form", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/brakuje tokenu/);
     expect(screen.queryByRole("button", { name: /Utw/ })).not.toBeInTheDocument();
 });
+
+it("dismisses onboarding from its close button", async () => {
+    renderRegistration();
+    await screen.findByRole("dialog");
+    await screen.getByRole("button", { name: "Zamknij wprowadzenie" }).click();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Utw/ })).toBeInTheDocument();
+});
+
+it("dismisses onboarding from the final step button", async () => {
+    const { user } = renderRegistration();
+    await user.click(screen.getByRole("button", { name: "Dalej" }));
+    expect(screen.getByRole("heading", { name: /Twoje dane i prywatność/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Przejdź do formularza" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Utw/ })).toBeInTheDocument();
+});
+
+it("rejects emoji and unsupported characters in personal names before calling the API", async () => {
+    const post = vi.fn();
+    server.use(
+        http.post(`${apiUrl}${apiEndpoints.links}/register/:token`, () => {
+            post();
+            return HttpResponse.json({ data: null });
+        })
+    );
+    const { user } = renderRegistration();
+    await dismissOnboarding(user);
+    await user.type(screen.getByLabelText(/Imi/), "Ada🙂");
+    await user.type(screen.getByLabelText(/Nazwisko/), "Nowak");
+    await fillStrongPassword(user);
+    await acceptRegistration(user);
+    await user.click(screen.getByRole("button", { name: /Utw/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/emoji/i);
+    expect(post).not.toHaveBeenCalled();
+});
+
+it("rejects a name with digits before calling the API", async () => {
+    const post = vi.fn();
+    server.use(
+        http.post(`${apiUrl}${apiEndpoints.links}/register/:token`, () => {
+            post();
+            return HttpResponse.json({ data: null });
+        })
+    );
+    const { user } = renderRegistration();
+    await dismissOnboarding(user);
+    await user.type(screen.getByLabelText(/Imi/), "Ada2");
+    await user.type(screen.getByLabelText(/Nazwisko/), "Nowak");
+    await fillStrongPassword(user);
+    await acceptRegistration(user);
+    await user.click(screen.getByRole("button", { name: /Utw/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/bez cyfr i emoji/);
+    expect(post).not.toHaveBeenCalled();
+});
+
+const fillStrongPassword = async (user: ReturnType<typeof renderRegistration>["user"]) => {
+    await user.type(screen.getByLabelText(/^Hasło/), "StrongPass1!");
+    await user.type(screen.getByLabelText("Powtórz hasło"), "StrongPass1!");
+};
+
+const acceptRegistration = async (user: ReturnType<typeof renderRegistration>["user"]) => {
+    await user.click(screen.getByRole("radio", { name: /co najmniej 18 lat/i }));
+    await user.click(screen.getByLabelText(/regulamin konkursu/i));
+    await user.click(screen.getByLabelText(/przetwarzanie danych osobowych/i));
+};

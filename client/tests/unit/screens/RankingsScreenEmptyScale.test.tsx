@@ -43,3 +43,59 @@ it("shows a stable empty ranking state for a mocked active edition", async () =>
     expect(container.querySelector("main")).toHaveClass("app-admin-page");
     expect(screen.getByRole("button", { name: "Przelicz sumę I etapu" })).toBeDisabled();
 });
+
+it("keeps a large mocked ranking manageable on narrow and wide viewport presets", async () => {
+    const editionId = "edition-scale";
+    const rankingId = "ranking-scale";
+    const rows = Array.from({ length: 137 }, (_, index) => ({
+        id: `row-${index}`,
+        teamName: `Drużyna z bardzo długą nazwą ${index} ${"KOALA ".repeat(4)}`,
+        schoolName: `Szkoła ${index}`,
+        schoolCity: "Poznań",
+        pointsAchived: index % 20,
+        pointsMax: 20,
+        version: 1,
+    }));
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.editions}`, () =>
+            HttpResponse.json({
+                data: [{ id: editionId, name: "Edycja skalowalności", state: "ACTIVE" }],
+            })
+        ),
+        http.get(`${apiUrl}${apiEndpoints.editionRankings(editionId)}`, () =>
+            HttpResponse.json({
+                data: [
+                    {
+                        rankingId,
+                        editionId,
+                        name: "Ranking skali",
+                        isPublic: false,
+                        tier: "TIER_1",
+                    },
+                ],
+            })
+        ),
+        http.get(`${apiUrl}${apiEndpoints.rankingSeries(editionId)}`, () =>
+            HttpResponse.json({ data: [] })
+        ),
+        http.get(`${apiUrl}${apiEndpoints.ranking(editionId, rankingId)}`, ({ request }) => {
+            const page = Number(new URL(request.url).searchParams.get("PageNumber") ?? 0);
+            const size = Number(new URL(request.url).searchParams.get("PageSize") ?? 20);
+            return HttpResponse.json({
+                data: rows.slice(page * size, (page + 1) * size),
+                pagination: { pageNumber: page, pageSize: size, totalNumber: rows.length },
+            });
+        })
+    );
+
+    for (const width of [360, 768, 1440]) {
+        window.innerWidth = width;
+        const { container, unmount } = renderWithRouter(<RankingsScreen />);
+        const table = await screen.findByRole("table");
+        expect(container.querySelector("main")).toHaveClass("app-admin-page");
+        expect(table.parentElement).toHaveClass("overflow-x-auto");
+        expect(await screen.findByText(/Drużyna z bardzo długą nazwą 0/)).toBeInTheDocument();
+        expect(screen.getAllByRole("row").length).toBeLessThanOrEqual(21);
+        unmount();
+    }
+});
