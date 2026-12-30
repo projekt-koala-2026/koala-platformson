@@ -439,7 +439,7 @@ it("ignores a registry row without an id", async () => {
 });
 
 it("does not apply the initial list response after unmount", async () => {
-    let release!: (response: HttpResponse) => void;
+    let release!: (response: Response) => void;
     let started!: () => void;
     let completed!: () => void;
     const requestStarted = new Promise<void>((resolve) => {
@@ -451,7 +451,7 @@ it("does not apply the initial list response after unmount", async () => {
     server.use(
         http.get(`${apiUrl}${apiEndpoints.schools}`, async () => {
             started();
-            const response = await new Promise<HttpResponse>((resolve) => {
+            const response = await new Promise<Response>((resolve) => {
                 release = resolve;
             });
             completed();
