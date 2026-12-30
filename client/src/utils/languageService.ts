@@ -225,6 +225,7 @@ const translations: Record<Exclude<AppLanguage, "pl">, Record<string, string>> =
         Nazwisko: "Last name",
         "Seria I etapu": "Round 1 series",
         Zadanie: "Problem",
+        "Odpowiedź": "Answer",
         "Odpowiedzi można zmieniać do": "Answers can be changed until",
         "Obowiązuje ostatnia zapisana odpowiedź na każdy podpunkt.":
             "The last saved answer for each part is the one that counts.",
@@ -475,6 +476,7 @@ const translations: Record<Exclude<AppLanguage, "pl">, Record<string, string>> =
         Nazwisko: "Прізвище",
         "Seria I etapu": "Серія першого етапу",
         Zadanie: "Завдання",
+        "Odpowiedź": "Відповідь",
         "Odpowiedzi można zmieniać do": "Відповіді можна змінювати до",
         "Obowiązuje ostatnia zapisana odpowiedź na każdy podpunkt.":
             "Для кожного підпункту враховується остання збережена відповідь.",

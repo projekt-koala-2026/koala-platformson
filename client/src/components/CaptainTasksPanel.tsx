@@ -436,7 +436,7 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                                         htmlFor={`part-${part.id}`}
                                         className="font-semibold text-ink-heading"
                                     >
-                                        {part.name}
+                                        {t(part.name)}
                                     </label>
                                     {part.description && (
                                         <p className="mt-2 whitespace-pre-wrap break-words text-sm text-ink-secondary">
