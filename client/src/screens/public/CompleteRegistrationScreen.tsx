@@ -2,10 +2,13 @@ import { useState, type FormEvent } from "react";
 import { FaPlus } from "react-icons/fa";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Button from "../../components/Button";
+import LanguageToggle from "../../components/LanguageToggle";
+import ThemeToggle from "../../components/ThemeToggle";
 import { useLoading } from "../../contexts/LoadingContext";
 import { useFeedbackNotifier } from "../../hooks/useFeedbackState";
 import { apiEndpoints } from "../../utils/apiEndpoints";
 import { apiRequestResult } from "../../utils/apiFetcher";
+import { useLanguage } from "../../utils/languageService";
 import {
     containsEmoji,
     EMOJI_NAME_ERROR,
@@ -27,6 +30,7 @@ const isStrongPassword = (password: string) =>
 type AgeDeclaration = "AT_LEAST_13" | "AT_LEAST_18" | null;
 
 const CompleteRegistrationScreen = () => {
+    const { t } = useLanguage();
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const { startLoading, stopLoading } = useLoading();
@@ -112,13 +116,17 @@ const CompleteRegistrationScreen = () => {
 
     return (
         <div className="flex min-h-screen flex-col bg-canvas">
+            <div className="flex justify-end gap-3 px-4 pt-3 sm:px-6">
+                <ThemeToggle translateLabels />
+                <LanguageToggle />
+            </div>
             <main className="grid flex-1 place-items-center px-4 py-10 sm:px-6">
                 <section className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8">
                     <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
-                        Rejestracja
+                        {t("Rejestracja")}
                     </p>
                     <h1 className="mt-2 text-2xl font-bold text-ink-heading">
-                        Dokończ tworzenie konta
+                        {t("Dokończ tworzenie konta")}
                     </h1>
                     {token && onboardingOpen && (
                         <div
@@ -134,20 +142,20 @@ const CompleteRegistrationScreen = () => {
                             >
                                 <div className="flex items-center justify-between">
                                     <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
-                                        Zanim zaczniesz
+                                        {t("Zanim zaczniesz")}
                                     </p>
 
                                     <button
                                         type="button"
                                         onClick={() => setOnboardingOpen(false)}
                                         className="rounded-lg px-3 py-1 text-xl text-ink-muted hover:bg-surface-muted hover:text-ink-heading"
-                                        aria-label="Zamknij wprowadzenie"
+                                        aria-label={t("Zamknij wprowadzenie")}
                                     >
                                         ×
                                     </button>
                                 </div>
 
-                                <div className="mt-5 flex gap-2" aria-label="Postęp">
+                                <div className="mt-5 flex gap-2" aria-label={t("Postęp")}>
                                     {[0, 1].map((step) => (
                                         <div
                                             key={step}
@@ -166,7 +174,7 @@ const CompleteRegistrationScreen = () => {
                                             id="onboarding-title"
                                             className="mt-4 text-xl font-bold text-ink-heading"
                                         >
-                                            Poznaj zasady konkursu
+                                            {t("Poznaj zasady konkursu")}
                                         </h2>
 
                                         <p
@@ -184,7 +192,7 @@ const CompleteRegistrationScreen = () => {
                                             rel="noopener noreferrer"
                                             className="mt-4 inline-flex font-medium text-brand-text underline underline-offset-4 hover:text-brand-text-strong"
                                         >
-                                            Przeczytaj regulamin konkursu
+                                            {t("Przeczytaj regulamin konkursu")}
                                         </a>
 
                                         <div className="mt-5 rounded-xl bg-surface-muted p-4 text-sm leading-6 text-ink-secondary">
@@ -199,7 +207,7 @@ const CompleteRegistrationScreen = () => {
                                             id="onboarding-title"
                                             className="mt-4 text-xl font-bold text-ink-heading"
                                         >
-                                            Twoje dane i prywatność
+                                            {t("Twoje dane i prywatność")}
                                         </h2>
 
                                         <p
@@ -212,7 +220,7 @@ const CompleteRegistrationScreen = () => {
                                         </p>
                                         <div className="mt-5 rounded-xl border border-brand-border bg-brand-soft p-4 text-sm leading-6 text-ink">
                                             <p className="font-semibold text-ink-heading">
-                                                Co warto wiedzieć?
+                                                {t("Co warto wiedzieć?")}
                                             </p>
                                             <ul className="mt-2 list-disc space-y-1 pl-5">
                                                 <li>

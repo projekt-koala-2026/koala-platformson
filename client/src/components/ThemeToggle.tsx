@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { FaMoon, FaSun } from "react-icons/fa";
+import { translate } from "../utils/languageService";
 import {
     applyTheme,
     getAppliedTheme,
@@ -7,7 +8,7 @@ import {
     type AppTheme,
 } from "../utils/themeService";
 
-const ThemeToggle = () => {
+const ThemeToggle = ({ translateLabels = false }: { translateLabels?: boolean }) => {
     const [theme, setTheme] = useState<AppTheme>(getAppliedTheme);
     const isDark = theme === "dark";
 
@@ -29,7 +30,8 @@ const ThemeToggle = () => {
         setTheme(nextTheme);
     };
 
-    const label = isDark ? "Włącz jasny motyw" : "Włącz ciemny motyw";
+    const rawLabel = isDark ? "Włącz jasny motyw" : "Włącz ciemny motyw";
+    const label = translateLabels ? translate(rawLabel) : rawLabel;
 
     return (
         <button

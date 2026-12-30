@@ -6,6 +6,7 @@ import type { ApiEdition, ApiSubedition, ApiTaskItem, ApiTeam } from "../types/m
 import { apiEndpoints, firstPage } from "../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult, apiUrl } from "../utils/apiFetcher";
 import { formatDateTime } from "../utils/dateFormat";
+import { useLanguage } from "../utils/languageService";
 import { sortTaskParts } from "../utils/taskPartOrder";
 import Button from "./Button";
 import Modal from "./Modal";
@@ -133,6 +134,7 @@ function SavedAnswers({ teamId, seriesId }: { teamId: string; seriesId: string }
     );
 }
 export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
+    const { t } = useLanguage();
     const notify = useNotifications();
     const navigate = useNavigate();
     const [edition, setEdition] = useState<ApiEdition | null>(null);
@@ -281,7 +283,10 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
         )
             return;
         if (!draft.value.trim() || draft.value.length > part.maxSubmissionLength) {
-            notify({ tone: "error", message: "Wpisz odpowiedź mieszczącą się w limicie znaków." });
+            notify({
+                tone: "error",
+                message: t("Wpisz odpowiedź mieszczącą się w limicie znaków."),
+            });
             return;
         }
         setBusy(true);
@@ -303,13 +308,15 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                     error: "",
                 },
             }));
-            notify({ tone: "success", message: "Odpowiedź została zapisana." });
+            notify({ tone: "success", message: t("Odpowiedź została zapisana.") });
         } else
             notify({
                 tone: "error",
                 message:
                     result.status === 409
-                        ? "Odpowiedź zmieniono w innym oknie. Skopiuj swoją treść i odśwież stronę przed ponownym zapisem."
+                        ? t(
+                              "Odpowiedź zmieniono w innym oknie. Skopiuj swoją treść i odśwież stronę przed ponownym zapisem."
+                          )
                         : (result.error?.message ??
                           "Nie udało się zapisać odpowiedzi. Twoja treść pozostała w formularzu."),
             });
@@ -350,10 +357,10 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                 </p>
             )}
             {loading ? (
-                <p className="text-ink-secondary">Ładowanie formularzy…</p>
+                <p className="text-ink-secondary">{t("Ładowanie formularzy…")}</p>
             ) : availableSeries.length === 0 ? (
                 <p className="text-ink-secondary">
-                    Nie ma obecnie serii dostępnych dla tej drużyny.
+                    {t("Nie ma obecnie serii dostępnych dla tej drużyny.")}
                 </p>
             ) : (
                 <>
@@ -363,7 +370,7 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                                 id="captain-series-label"
                                 className="block text-sm font-semibold text-ink"
                             >
-                                Seria I etapu
+                                {t("Seria I etapu")}
                             </label>
                             <SelectListbox
                                 value={seriesId}
@@ -381,7 +388,7 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                                     id="captain-task-label"
                                     className="block text-sm font-semibold text-ink"
                                 >
-                                    Zadanie
+                                    {t("Zadanie")}
                                 </label>
                                 <SelectListbox
                                     value={task?.id ?? ""}
@@ -397,15 +404,15 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                     </fieldset>
                     {selectedSeries && canAnswer && (
                         <p className="text-sm text-ink-secondary">
-                            Odpowiedzi można zmieniać do{" "}
-                            {formatDateTime(selectedSeries.answerClose)}. Obowiązuje ostatnia
-                            zapisana odpowiedź na każdy podpunkt.
+                            {t("Odpowiedzi można zmieniać do")}{" "}
+                            {formatDateTime(selectedSeries.answerClose)}.{" "}
+                            {t("Obowiązuje ostatnia zapisana odpowiedź na każdy podpunkt.")}
                         </p>
                     )}
                     {selectedSeries && !canAnswer ? (
                         <>
                             <p className="text-sm text-ink-secondary">
-                                Termin minął. Możesz przeglądać zapisane odpowiedzi.
+                                {t("Termin minął. Możesz przeglądać zapisane odpowiedzi.")}
                             </p>
                             <SavedAnswers
                                 key={selectedSeries.id}
@@ -459,12 +466,13 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                                     />
                                     <p className="mt-1 text-xs text-ink-secondary">
                                         {draft?.value.length ?? 0} / {part.maxSubmissionLength}{" "}
-                                        znaków
+                                        {t("znaków")}
                                     </p>
                                     <RecordDates
                                         createdAt={part.createdAt}
                                         updatedAt={part.updatedAt}
                                         className="mt-2"
+                                        translateStaticLabels
                                     />
                                     {draft?.error && (
                                         <p
@@ -476,27 +484,28 @@ export default function CaptainTasksPanel({ team }: { team: ApiTeam }) {
                                     )}
                                     {draft?.saved && (
                                         <p role="status" className="mt-3 text-brand">
-                                            Odpowiedź zapisana.
+                                            {t("Odpowiedź zapisana.")}
                                         </p>
                                     )}
                                     {draft?.loaded && draft.value !== draft.savedValue && (
                                         <p role="status" className="mt-3 text-warning-text">
-                                            Niezapisane zmiany. Zapisz odpowiedź przed przejściem
-                                            dalej.
+                                            {t(
+                                                "Niezapisane zmiany. Zapisz odpowiedź przed przejściem dalej."
+                                            )}
                                         </p>
                                     )}
                                     <Button
                                         type="submit"
                                         disabled={busy || !draft?.loaded}
                                         className="mt-3"
-                                        text="Zapisz odpowiedź"
+                                        text={t("Zapisz odpowiedź")}
                                     />
                                 </form>
                             );
                         })
                     ) : (
                         <p className="text-ink-secondary">
-                            Brak zadań dla wybranej serii i poziomu szkoły.
+                            {t("Brak zadań dla wybranej serii i poziomu szkoły.")}
                         </p>
                     )}
                 </>

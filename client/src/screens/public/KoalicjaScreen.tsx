@@ -8,8 +8,10 @@ import type { ApiKoalicjant, Koalicjant } from "../../types/models";
 import { adaptKoalicjant } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequest, resolveApiAssetUrl } from "../../utils/apiFetcher";
+import { useLanguage } from "../../utils/languageService";
 
 const KoalicjaScreen = () => {
+    const { t } = useLanguage();
     const navigate = useNavigate();
     const [koalicjants, setKoalicjants] = useState<Koalicjant[]>([]);
     const [loading, setLoading] = useState(true);
@@ -43,7 +45,7 @@ const KoalicjaScreen = () => {
                 <header className="mb-8 flex items-start justify-between gap-4 sm:gap-8">
                     <div className="min-w-0">
                         <p className="text-sm font-semibold uppercase tracking-wider text-brand-text">
-                            Osoby współtworzące konkurs
+                            {t("Osoby współtworzące konkurs")}
                         </p>
                         <h1 className="mt-2 text-3xl font-bold text-ink-heading">KOALicjA</h1>
                     </div>
@@ -56,18 +58,18 @@ const KoalicjaScreen = () => {
                         role="status"
                         className="mb-5 rounded-xl border px-4 py-3 text-sm app-status-warning"
                     >
-                        Nie udało się pobrać listy koalicjantów. Spróbuj ponownie później.
+                        {t("Nie udało się pobrać listy koalicjantów. Spróbuj ponownie później.")}
                     </p>
                 )}
                 <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
                     {loading && (
                         <p className="col-span-full rounded-2xl border border-line bg-surface p-8 text-center text-sm text-ink-muted shadow-sm">
-                            Ładowanie koalicjantów…
+                            {t("Ładowanie koalicjantów…")}
                         </p>
                     )}
                     {!loading && !hasError && koalicjants.length === 0 && (
                         <p className="col-span-full rounded-2xl border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-ink-muted">
-                            Lista koalicjantów nie została jeszcze opublikowana.
+                            {t("Lista koalicjantów nie została jeszcze opublikowana.")}
                         </p>
                     )}
                     {koalicjants.map((person) => (
@@ -83,7 +85,7 @@ const KoalicjaScreen = () => {
                             />
                             <div className="min-w-0">
                                 <p className="text-xs font-semibold uppercase tracking-wide text-brand-text">
-                                    Organizator KOALA
+                                    {t("Organizator KOALA")}
                                 </p>
                                 <h2 className="mt-1 text-xl font-semibold text-ink-strong [overflow-wrap:anywhere]">
                                     {person.name}

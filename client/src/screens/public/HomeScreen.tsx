@@ -16,10 +16,12 @@ import {
 } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult, resolveApiAssetUrl } from "../../utils/apiFetcher";
+import { useLanguage } from "../../utils/languageService";
 
 const ACTIVE_EDITION_ENDPOINT = apiEndpoints.activeEdition;
 
 const HomeScreen = () => {
+    const { t } = useLanguage();
     const navigate = useNavigate();
     const [posts, setPosts] = useState<Post[]>([]);
     const [editions, setEditions] = useState<Edition[]>([]);
@@ -99,9 +101,11 @@ const HomeScreen = () => {
                 <header className="mb-8 flex items-start justify-between gap-4 sm:gap-8">
                     <div className="min-w-0">
                         <p className="text-sm font-semibold uppercase tracking-wider text-brand-text">
-                            {homePageDescription}
+                            {t(homePageDescription)}
                         </p>
-                        <h1 className="mt-2 text-3xl font-bold text-ink-heading">Aktualności</h1>
+                        <h1 className="mt-2 text-3xl font-bold text-ink-heading">
+                            {t("Aktualności")}
+                        </h1>
                     </div>
                     <KoalaIllustration
                         src={koalaPath ? resolveApiAssetUrl(koalaPath) : defaultHomeKoalaSrc}
@@ -114,24 +118,28 @@ const HomeScreen = () => {
                         role="status"
                         className="mb-5 rounded-xl border px-4 py-3 text-sm app-status-warning"
                     >
-                        Nie udało się pobrać wszystkich danych. Wyświetlana lista może być niepełna.
+                        {t(
+                            "Nie udało się pobrać wszystkich danych. Wyświetlana lista może być niepełna."
+                        )}
                     </p>
                 )}
 
-                <section aria-label="Aktualności konkursu" className="space-y-5">
+                <section aria-label={t("Aktualności konkursu")} className="space-y-5">
                     {loading ? (
                         <div className="rounded-2xl border border-line bg-surface p-10 text-center text-sm text-ink-muted shadow-sm">
-                            Ładowanie aktualności…
+                            {t("Ładowanie aktualności…")}
                         </div>
                     ) : visiblePosts.length === 0 ? (
                         <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center">
                             <h2 className="text-lg font-semibold text-ink-strong">
-                                Brak aktualności
+                                {t("Brak aktualności")}
                             </h2>
                             <p className="mt-2 text-sm text-ink-muted">
                                 {editions.length === 0
-                                    ? "Nie rozpoczęto jeszcze aktywnej edycji konkursu."
-                                    : "Dla trwającej edycji nie opublikowano jeszcze żadnych wiadomości."}
+                                    ? t("Nie rozpoczęto jeszcze aktywnej edycji konkursu.")
+                                    : t(
+                                          "Dla trwającej edycji nie opublikowano jeszcze żadnych wiadomości."
+                                      )}
                             </p>
                         </div>
                     ) : (
@@ -142,11 +150,11 @@ const HomeScreen = () => {
                             >
                                 {post.isPinned && (
                                     <p className="mb-4 inline-flex rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-text">
-                                        Przypięty
+                                        {t("Przypięty")}
                                     </p>
                                 )}
                                 <p className="text-xs font-semibold uppercase tracking-wide text-brand-text">
-                                    {editionNames.get(post.editionId) ?? "Aktualność"}
+                                    {editionNames.get(post.editionId) ?? t("Aktualność")}
                                 </p>
 
                                 <h2 className="mt-2 break-words text-xl font-semibold text-ink-heading">
@@ -157,6 +165,7 @@ const HomeScreen = () => {
                                     updatedAt={post.updatedAt}
                                     className="mt-1"
                                     dateOnly
+                                    translateStaticLabels
                                 />
                                 <div className="mt-5">
                                     <MarkdownRenderer content={post.markdownBody} />

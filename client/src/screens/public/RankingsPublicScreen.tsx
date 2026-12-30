@@ -6,8 +6,10 @@ import PublicHeader from "../../components/PublicHeader";
 import RankingResults from "../../components/RankingResults";
 import SelectListbox from "../../components/SelectListbox";
 import { useRankingBrowser } from "../../hooks/useRankingBrowser";
+import { useLanguage } from "../../utils/languageService";
 
 export default function RankingsPublicScreen() {
+    const { t } = useLanguage();
     const navigate = useNavigate();
     const browser = useRankingBrowser(true);
     return (
@@ -17,9 +19,11 @@ export default function RankingsPublicScreen() {
                 <header className="mb-8 flex items-start justify-between gap-4 sm:gap-8">
                     <div>
                         <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
-                            Sprawdź wyniki poszczególnych serii i sumę I etapu konkursu.
+                            {t("Sprawdź wyniki poszczególnych serii i sumę I etapu konkursu.")}
                         </p>
-                        <h1 className="mt-2 text-3xl font-bold text-ink-heading">Wyniki I etapu</h1>
+                        <h1 className="mt-2 text-3xl font-bold text-ink-heading">
+                            {t("Wyniki I etapu")}
+                        </h1>
                     </div>
                     <KoalaIllustration
                         src={`${import.meta.env.BASE_URL}images/koala/koala_mis2d.png`}
@@ -33,7 +37,7 @@ export default function RankingsPublicScreen() {
                             id="public-ranking-edition"
                             className="mb-2 text-sm font-semibold text-ink-heading"
                         >
-                            Edycja
+                            {t("Edycja")}
                         </p>
                         <SelectListbox
                             value={browser.editionId}
@@ -48,7 +52,7 @@ export default function RankingsPublicScreen() {
                                 id="public-ranking-name"
                                 className="mb-2 text-sm font-semibold text-ink-heading"
                             >
-                                Ranking serii lub suma I etapu
+                                {t("Ranking serii lub suma I etapu")}
                             </p>
                             <SelectListbox
                                 value={browser.rankingId}
@@ -56,7 +60,7 @@ export default function RankingsPublicScreen() {
                                     value: r.rankingId,
                                     label: r.etap1SeriesId
                                         ? r.name
-                                        : `Suma I etapu · ${r.tier === "TIER_1" ? "szkoły podstawowe" : "szkoły ponadpodstawowe"}`,
+                                        : `${t("Suma I etapu")} · ${t(r.tier === "TIER_1" ? "szkoły podstawowe" : "szkoły ponadpodstawowe")}`,
                                 }))}
                                 onChange={browser.chooseRanking}
                                 ariaLabelledBy="public-ranking-name"
@@ -67,15 +71,15 @@ export default function RankingsPublicScreen() {
                 {browser.error ? (
                     <div role="alert" className="app-status-warning mb-6 rounded-xl border p-4">
                         {browser.error}
-                        <Button text="Spróbuj ponownie" onClick={browser.refresh} />
+                        <Button text={t("Spróbuj ponownie")} onClick={browser.refresh} />
                     </div>
                 ) : browser.loading ? (
                     <p role="status" className="py-6 text-ink-secondary">
-                        Ładowanie wyników…
+                        {t("Ładowanie wyników…")}
                     </p>
                 ) : !browser.ranking ? (
                     <p className="rounded-xl border border-dashed border-line-strong bg-surface p-8 text-center text-ink-muted">
-                        Brak opublikowanych rankingów w wybranej edycji.
+                        {t("Brak opublikowanych rankingów w wybranej edycji.")}
                     </p>
                 ) : (
                     <section>
@@ -84,18 +88,20 @@ export default function RankingsPublicScreen() {
                         </h2>
                         <p className="mb-4 mt-2 text-sm text-ink-secondary">
                             {browser.ranking.etap1SeriesId
-                                ? "Wyniki serii I etapu."
-                                : "Łączne wyniki serii I etapu."}{" "}
-                            Kolumna awansu pokazuje kwalifikację oznaczoną przez organizatorów w tym
-                            rankingu.
+                                ? t("Wyniki serii I etapu.")
+                                : t("Łączne wyniki serii I etapu.")}{" "}
+                            {t(
+                                "Kolumna awansu pokazuje kwalifikację oznaczoną przez organizatorów w tym rankingu."
+                            )}
                         </p>
                         {browser.ownPointsCensored && (
                             <p
                                 role="status"
                                 className="app-status-warning my-4 rounded-xl border p-4"
                             >
-                                Punkty Twojej drużyny są ukryte w tym rankingu. Skontaktuj się z
-                                organizatorami, jeśli potrzebujesz wyjaśnienia.
+                                {t(
+                                    "Punkty Twojej drużyny są ukryte w tym rankingu. Skontaktuj się z organizatorami, jeśli potrzebujesz wyjaśnienia."
+                                )}
                             </p>
                         )}
                         <RankingResults

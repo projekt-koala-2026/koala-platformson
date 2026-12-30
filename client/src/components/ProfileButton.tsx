@@ -5,12 +5,15 @@ import type { NavigationOption } from "../types/ui";
 import { apiEndpoints } from "../utils/apiEndpoints";
 import { apiRequestResult } from "../utils/apiFetcher";
 import { getStoredUserId } from "../utils/authService";
+import { translate } from "../utils/languageService";
 
 interface ProfileButtonProps {
     options: NavigationOption[];
+    translateStaticLabels?: boolean;
 }
 
-const ProfileButton = ({ options }: ProfileButtonProps) => {
+const ProfileButton = ({ options, translateStaticLabels = false }: ProfileButtonProps) => {
+    const t = (text: string) => (translateStaticLabels ? translate(text) : text);
     const [isOpen, setIsOpen] = useState(false);
     const [user, setUser] = useState<User | null>(null);
     const [loadingUser, setLoadingUser] = useState(false);
@@ -70,7 +73,7 @@ const ProfileButton = ({ options }: ProfileButtonProps) => {
         <div ref={containerRef} className="relative">
             <button
                 type="button"
-                aria-label={isOpen ? "Zamknij menu użytkownika" : "Otwórz menu użytkownika"}
+                aria-label={t(isOpen ? "Zamknij menu użytkownika" : "Otwórz menu użytkownika")}
                 aria-expanded={isOpen}
                 aria-controls={menuId}
                 aria-haspopup="menu"
@@ -86,9 +89,9 @@ const ProfileButton = ({ options }: ProfileButtonProps) => {
                     className="absolute right-0 top-12 z-50 max-h-[min(70dvh,28rem)] w-64 max-w-[calc(100vw-2rem)] origin-top-right overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-2 shadow-xl"
                 >
                     <div className="mb-1 border-b border-line-subtle px-3 py-3 text-sm" role="none">
-                        <p className="text-xs font-medium text-ink-muted">Zalogowano jako</p>
+                        <p className="text-xs font-medium text-ink-muted">{t("Zalogowano jako")}</p>
                         {loadingUser ? (
-                            <p className="mt-1 text-ink-secondary">Ładowanie danych…</p>
+                            <p className="mt-1 text-ink-secondary">{t("Ładowanie danych…")}</p>
                         ) : user ? (
                             <>
                                 {(user.nameFirst || user.nameLast) && (
@@ -100,7 +103,7 @@ const ProfileButton = ({ options }: ProfileButtonProps) => {
                                 {user.roles?.length > 0 && (
                                     <p className="mt-1 text-xs text-ink-secondary">
                                         {user.roles
-                                            .map((role) => roleLabels[role] ?? role)
+                                            .map((role) => t(roleLabels[role] ?? role))
                                             .join(", ")}
                                     </p>
                                 )}
@@ -108,8 +111,8 @@ const ProfileButton = ({ options }: ProfileButtonProps) => {
                         ) : (
                             <p className="mt-1 text-ink-secondary">
                                 {userError
-                                    ? "Nie udało się pobrać danych konta."
-                                    : "Brak danych konta."}
+                                    ? t("Nie udało się pobrać danych konta.")
+                                    : t("Brak danych konta.")}
                             </p>
                         )}
                     </div>
