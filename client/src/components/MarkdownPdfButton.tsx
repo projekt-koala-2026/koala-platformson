@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { FaFilePdf } from "react-icons/fa";
 import { useFeedbackNotifier } from "../hooks/useFeedbackState";
+import { useLanguage } from "../utils/languageService";
 import Button from "./Button";
 
 interface MarkdownPdfButtonProps {
@@ -8,6 +9,7 @@ interface MarkdownPdfButtonProps {
     updatedAt?: string | null;
     disabled?: boolean;
     draft?: boolean;
+    translateStaticLabels?: boolean;
 }
 
 export default function MarkdownPdfButton({
@@ -15,7 +17,9 @@ export default function MarkdownPdfButton({
     updatedAt,
     disabled = false,
     draft = false,
+    translateStaticLabels = false,
 }: MarkdownPdfButtonProps) {
+    const { t } = useLanguage();
     const [exporting, setExporting] = useState(false);
     const notifyError = useFeedbackNotifier<string>("error");
     const download = async () => {
@@ -37,7 +41,13 @@ export default function MarkdownPdfButton({
 
     return (
         <Button
-            text={exporting ? "Tworzenie PDF…" : "Pobierz PDF"}
+            text={
+                translateStaticLabels
+                    ? t(exporting ? "Tworzenie PDF…" : "Pobierz PDF")
+                    : exporting
+                      ? "Tworzenie PDF…"
+                      : "Pobierz PDF"
+            }
             icon={<FaFilePdf />}
             disabled={disabled || exporting || !markdown.trim()}
             onClick={() => void download()}

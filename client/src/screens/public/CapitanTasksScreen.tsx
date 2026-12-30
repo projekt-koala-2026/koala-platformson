@@ -8,8 +8,10 @@ import type { ApiTeam } from "../../types/models";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult } from "../../utils/apiFetcher";
 import { getStoredUserId } from "../../utils/authService";
+import { useLanguage } from "../../utils/languageService";
 
 export default function CapitanTasksScreen() {
+    const { t } = useLanguage();
     const navigate = useNavigate();
     const [team, setTeam] = useState<ApiTeam | null>(null);
     const [loading, setLoading] = useState(true);
@@ -44,11 +46,13 @@ export default function CapitanTasksScreen() {
                 <header className="mb-8 flex items-start justify-between gap-4 sm:gap-8">
                     <div>
                         <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
-                            Panel kapitana
+                            {t("Panel kapitana")}
                         </p>
-                        <h1 className="mt-2 text-3xl font-bold text-ink-heading">Zadania</h1>
+                        <h1 className="mt-2 text-3xl font-bold text-ink-heading">{t("Zadania")}</h1>
                         <p className="mt-3 max-w-2xl text-ink-secondary">
-                            Wybierz serię I etapu i uzupełnij odpowiedzi w imieniu swojej drużyny.
+                            {t(
+                                "Wybierz serię I etapu i uzupełnij odpowiedzi w imieniu swojej drużyny."
+                            )}
                         </p>
                     </div>
                     <KoalaIllustration
@@ -56,10 +60,10 @@ export default function CapitanTasksScreen() {
                     />
                 </header>
                 {loading ? (
-                    <p className="text-ink-secondary">Ładowanie drużyny…</p>
+                    <p className="text-ink-secondary">{t("Ładowanie drużyny…")}</p>
                 ) : error ? (
                     <p role="alert" className="app-status-danger rounded-xl border p-4">
-                        {error}
+                        {t(error)}
                     </p>
                 ) : team ? (
                     <CaptainTasksPanel key={team.id} team={team} />

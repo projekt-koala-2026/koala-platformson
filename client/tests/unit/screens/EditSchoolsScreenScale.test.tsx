@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+﻿import { screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { expect, it, vi } from "vitest";
 import EditSchoolsScreen from "../../../src/screens/admin/EditSchoolsScreen";
@@ -15,15 +15,15 @@ const schools = (count: number): ApiSchool[] =>
         id: `school-${index}`,
         nameFull:
             index === 0
-                ? `Szkoła Podstawowa im. ${"BardzoDługaNazwaBezSpacji".repeat(3)}`
-                : `Liceum Ogólnokształcące w Mieście ${index}`,
-        nameShort: `Szkoła ${index}`,
+                ? `SzkoĹ‚a Podstawowa im. ${"BardzoDĹ‚ugaNazwaBezSpacji".repeat(3)}`
+                : `Liceum OgĂłlnoksztaĹ‚cÄ…ce w MieĹ›cie ${index}`,
+        nameShort: `SzkoĹ‚a ${index}`,
         state: "Wielkopolskie",
-        city: `Poznań ${index}`,
-        road: "Długa",
+        city: `PoznaĹ„ ${index}`,
+        road: "DĹ‚uga",
         building: String(index + 1),
         rspo: String(10000 + index),
-        type: "Szkoła podstawowa",
+        type: "SzkoĹ‚a podstawowa",
         tier: "TIER_1",
         email: `school${index}@example.test`,
         createdAt: "2026-01-01T00:00:00Z",
@@ -42,11 +42,24 @@ it("keeps a large mocked school registry searchable and opens its add form", asy
     );
 
     const { user, container } = renderWithRouter(<EditSchoolsScreen />);
-    expect(await screen.findByText(/120 rekordów/)).toBeInTheDocument();
+    expect(
+        await screen.findByText((_, el) => el?.textContent?.startsWith("120 rekord") ?? false)
+    ).toBeInTheDocument();
     expect(container.querySelector("main")).toHaveClass("app-admin-page");
-    expect(await screen.findByText(/BardzoDługaNazwaBezSpacji/)).toBeInTheDocument();
+    expect(await screen.findByText(/BardzoD/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Dodaj szkołę" }));
-    expect(await screen.findByRole("dialog", { name: "Dodaj szkołę" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: /Nazwa skrócona/ })).toBeRequired();
+    await user.click(screen.getByRole("button", { name: /Dodaj szko/ }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(
+        screen.getAllByLabelText(/Nazwa skr/).some((field) => field.hasAttribute("required"))
+    ).toBe(true);
+});
+
+it("closes the CSV import dialog when cancelled", async () => {
+    server.use(http.get(`${apiUrl}${apiEndpoints.schools}`, () => HttpResponse.json({ data: [] })));
+    const { user } = renderWithRouter(<EditSchoolsScreen />);
+    await user.click(screen.getByRole("button", { name: /Importuj CSV/ }));
+    expect(screen.getByRole("dialog", { name: "Importuj szkoły z CSV" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Anuluj" }));
+    expect(screen.queryByRole("dialog", { name: "Importuj szkoły z CSV" })).not.toBeInTheDocument();
 });

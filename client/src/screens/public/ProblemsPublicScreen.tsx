@@ -9,8 +9,10 @@ import type { ApiEdition, ApiStaticPage, Edition, ProblemsByEdition } from "../.
 import { adaptEdition, staticPageProblems } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequest, resolveApiAssetUrl } from "../../utils/apiFetcher";
+import { useLanguage } from "../../utils/languageService";
 
 const ProblemsPublicScreen = () => {
+    const { t } = useLanguage();
     const navigate = useNavigate();
     const [editions, setEditions] = useState<Edition[]>([]);
     const [selectedEditionId, setSelectedEditionId] = useState("");
@@ -63,16 +65,17 @@ const ProblemsPublicScreen = () => {
                 <header className="mb-8 flex items-start justify-between gap-4 sm:gap-8">
                     <div className="min-w-0">
                         <p className="text-sm font-semibold uppercase tracking-wider text-brand-text">
-                            Materiały konkursowe
+                            {t("Materiały konkursowe")}
                         </p>
                         <h1 className="mt-2 text-3xl font-bold text-ink-heading">
-                            Poprzednie zadania
+                            {t("Poprzednie zadania")}
                         </h1>
                         <RecordDates
                             updatedAt={problemsUpdatedAt}
                             className="mt-4"
                             dateOnly
                             variant="badge"
+                            translateStaticLabels
                         />
                     </div>
                     <KoalaIllustration
@@ -85,23 +88,23 @@ const ProblemsPublicScreen = () => {
                         role="status"
                         className="mb-5 rounded-xl border px-4 py-3 text-sm app-status-warning"
                     >
-                        Nie udało się pobrać wszystkich danych. Lista może być niepełna.
+                        {t("Nie udało się pobrać wszystkich danych. Lista może być niepełna.")}
                     </p>
                 )}
 
                 {loading ? (
                     <div className="rounded-2xl border border-line bg-surface p-10 text-center text-sm text-ink-muted shadow-sm">
-                        Ładowanie materiałów…
+                        {t("Ładowanie materiałów…")}
                     </div>
                 ) : editions.length === 0 ? (
                     <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center text-sm text-ink-muted">
-                        Brak dostępnych edycji konkursu.
+                        {t("Brak dostępnych edycji konkursu.")}
                     </div>
                 ) : (
                     <>
                         <div className="mb-8 rounded-2xl border border-brand-border bg-brand-soft p-5">
                             <label className="block text-sm font-semibold text-brand-text-deep">
-                                Edycja konkursu
+                                {t("Edycja konkursu")}
                                 <select
                                     value={selectedEditionId}
                                     onChange={(event) => setSelectedEditionId(event.target.value)}
@@ -119,10 +122,12 @@ const ProblemsPublicScreen = () => {
                         {Object.keys(problems).length === 0 ? (
                             <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center">
                                 <h2 className="text-lg font-semibold text-ink-strong">
-                                    Brak materiałów
+                                    {t("Brak materiałów")}
                                 </h2>
                                 <p className="mt-2 text-sm text-ink-muted">
-                                    Dla wybranej edycji nie dodano jeszcze zadań ani dokumentów.
+                                    {t(
+                                        "Dla wybranej edycji nie dodano jeszcze zadań ani dokumentów."
+                                    )}
                                 </p>
                             </div>
                         ) : (
@@ -158,7 +163,7 @@ const ProblemsPublicScreen = () => {
                                                         </span>
                                                     </span>
                                                     <span className="hidden shrink-0 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-ink-inverse sm:block">
-                                                        Otwórz PDF
+                                                        {t("Otwórz PDF")}
                                                     </span>
                                                 </a>
                                             ))}

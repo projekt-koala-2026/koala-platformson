@@ -35,6 +35,7 @@ import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequestResult, apiRequestResult, apiUrl } from "../../utils/apiFetcher";
 import { getStoredUserId, getUserRoles } from "../../utils/authService";
 import { formatDateTime } from "../../utils/dateFormat";
+import { useLanguage } from "../../utils/languageService";
 import { rodoStatus, teamNameStatus } from "../../utils/teamStatus";
 import {
     containsEmoji,
@@ -51,6 +52,7 @@ const inputClass =
 type Feedback = { tone: "success" | "error"; message: string } | null;
 
 const CaptainHomeScreen = () => {
+    const { t } = useLanguage();
     const addMembersFormId = useId();
 
     const navigate = useNavigate();
@@ -699,22 +701,27 @@ const CaptainHomeScreen = () => {
                 <header className="mb-8 flex items-start justify-between gap-4 sm:gap-8">
                     <div className="min-w-0">
                         <p className="text-sm font-semibold uppercase tracking-wide text-brand-text">
-                            Panel drużyn
+                            {t("Panel drużyn")}
                         </p>
                         {roles.isCaptain && (
                             <>
                                 <h1 className="mt-2 text-3xl font-bold text-ink-heading">
-                                    Twoja drużyna
+                                    {t("Twoja drużyna")}
                                 </h1>
                                 <p className="mt-3 max-w-2xl text-ink-secondary">
                                     {team
-                                        ? "Zarządzaj nazwą drużyny, jej członkami oraz kodem dołączenia opiekuna."
-                                        : "Nie masz jeszcze drużyny. Utwórz ją, wybierz szkołę i dodaj uczestników konkursu."}
+                                        ? t(
+                                              "Zarządzaj nazwą drużyny, jej członkami oraz kodem dołączenia opiekuna."
+                                          )
+                                        : t(
+                                              "Nie masz jeszcze drużyny. Utwórz ją, wybierz szkołę i dodaj uczestników konkursu."
+                                          )}
                                 </p>
                                 {team && !team.teamGuardian && (
                                     <p className="mt-3 max-w-2xl text-sm text-ink-secondary">
-                                        Wygeneruj kod i przekaż go wybranemu przez Twoją drużynę
-                                        opiekunowi.
+                                        {t(
+                                            "Wygeneruj kod i przekaż go wybranemu przez Twoją drużynę opiekunowi."
+                                        )}
                                     </p>
                                 )}
                             </>
@@ -722,17 +729,17 @@ const CaptainHomeScreen = () => {
                         {roles.isGuardian && (
                             <>
                                 <h1 className="mt-2 text-3xl font-bold text-ink-heading">
-                                    Twoje drużyny
+                                    {t("Twoje drużyny")}
                                 </h1>
                                 <p className="mt-3 max-w-2xl text-ink-secondary">
-                                    Otrzymaj kod dołączenia od kapitana i użyj go, aby zaopiekować
-                                    się drużyną. Po dołączeniu będziesz mógł zarządzać dokumentami
-                                    RODO jej członków.
+                                    {t(
+                                        "Otrzymaj kod dołączenia od kapitana i użyj go, aby zaopiekować się drużyną. Po dołączeniu będziesz mógł zarządzać dokumentami RODO jej członków."
+                                    )}
                                 </p>
                                 <h4 className="mt-3 max-w-2xl text-sm text-ink-secondary">
-                                    Kod dołączenia ma ograniczony czas ważności, więc jeśli nie
-                                    możesz dołączyć do drużyny, poproś kapitana o wygenerowanie
-                                    nowego kodu.
+                                    {t(
+                                        "Kod dołączenia ma ograniczony czas ważności, więc jeśli nie możesz dołączyć do drużyny, poproś kapitana o wygenerowanie nowego kodu."
+                                    )}
                                 </h4>
                             </>
                         )}
@@ -744,7 +751,7 @@ const CaptainHomeScreen = () => {
                 {teams.length > 1 && (
                     <div className="mb-6 max-w-xl text-sm font-medium text-ink">
                         <p id={teamSelectorLabelId} className="mb-2">
-                            Wyświetlana drużyna
+                            {t("Wyświetlana drużyna")}
                         </p>
                         <SelectListbox
                             ariaLabelledBy={teamSelectorLabelId}
@@ -762,19 +769,21 @@ const CaptainHomeScreen = () => {
                         onSubmit={joinTeam}
                         className="mb-6 rounded-2xl border border-line bg-surface p-5 shadow-sm"
                     >
-                        <h2 className="font-semibold text-ink-heading">Zaopiekuj się drużyną</h2>
+                        <h2 className="font-semibold text-ink-heading">
+                            {t("Zaopiekuj się drużyną")}
+                        </h2>
                         <div className="mt-3 flex flex-col gap-3 sm:flex-row">
                             <input
                                 value={joinCode}
                                 onChange={(event) => setJoinCode(event.target.value)}
                                 className={`${inputClass} mt-0 font-mono uppercase`}
-                                placeholder="Kod dołączenia"
+                                placeholder={t("Kod dołączenia")}
                                 disabled={saving}
                                 required
                             />
                             <Button
                                 type="submit"
-                                text={saving ? "Zaopiekowanie…" : "Zaopiekuj się"}
+                                text={saving ? t("Zaopiekowanie…") : t("Zaopiekuj się")}
                                 disabled={saving}
                             />
                         </div>
@@ -790,7 +799,7 @@ const CaptainHomeScreen = () => {
                 )}
                 {loading ? (
                     <div className="rounded-2xl border border-line bg-surface p-14 text-center text-sm text-ink-muted shadow-sm">
-                        Ładowanie danych drużyny…
+                        {t("Ładowanie danych drużyny…")}
                     </div>
                 ) : team ? (
                     <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
@@ -798,7 +807,7 @@ const CaptainHomeScreen = () => {
                             {editingName ? (
                                 <form onSubmit={submitTeam} className="space-y-4">
                                     <label className="block text-sm font-medium text-ink">
-                                        Nazwa drużyny
+                                        {t("Nazwa drużyny")}
                                         <input
                                             data-field="Name"
                                             data-validation="entity-name"
@@ -813,12 +822,12 @@ const CaptainHomeScreen = () => {
                                     <div className="flex gap-3">
                                         <Button
                                             type="submit"
-                                            text={saving ? "Zapisywanie…" : "Zapisz nazwę"}
+                                            text={saving ? t("Zapisywanie…") : t("Zapisz nazwę")}
                                             disabled={saving || !teamRegistrationOpen}
                                         />
                                         <Button
                                             variant="secondary"
-                                            text="Anuluj"
+                                            text={t("Anuluj")}
                                             onClick={() => {
                                                 setTeamName(team.name);
                                                 setEditingName(false);
@@ -829,7 +838,7 @@ const CaptainHomeScreen = () => {
                             ) : (
                                 <>
                                     <p className="text-xs font-semibold uppercase tracking-wide text-brand-text">
-                                        Zarejestrowana drużyna
+                                        {t("Zarejestrowana drużyna")}
                                     </p>
                                     <h2 className="mt-2 text-2xl font-bold text-ink-heading">
                                         {team.name}
@@ -838,20 +847,25 @@ const CaptainHomeScreen = () => {
                                         {selectedSchool?.name ?? `Szkoła: ${team.schoolId}`}
                                     </p>
                                     <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-muted">
-                                        Status nazwy:{" "}
-                                        <StatusBadge status={teamNameStatus(team.isCensored)} />
+                                        {t("Status nazwy")}:{" "}
+                                        <StatusBadge
+                                            status={{
+                                                ...teamNameStatus(team.isCensored),
+                                                label: t(teamNameStatus(team.isCensored).label),
+                                            }}
+                                        />
                                     </p>
                                     {isCaptain && (
                                         <div className="flex items-center gap-2">
                                             <Button
-                                                text="Edytuj nazwę"
+                                                text={t("Edytuj nazwę")}
                                                 icon={<FaEdit />}
                                                 onClick={() => setEditingName(true)}
                                                 disabled={!teamRegistrationOpen}
                                                 className="mt-5"
                                             />
                                             <Button
-                                                text="Dodaj członka"
+                                                text={t("Dodaj członka")}
                                                 icon={<FaPlus />}
                                                 onClick={() => setAddingMember(true)}
                                                 disabled={
@@ -869,10 +883,10 @@ const CaptainHomeScreen = () => {
                         <section className="rounded-2xl border border-line bg-surface p-6 shadow-sm">
                             <h2 className="text-lg font-semibold text-ink-heading">
                                 {roles.isGuardian
-                                    ? "Kontakt do kapitana"
+                                    ? t("Kontakt do kapitana")
                                     : team.teamGuardian
-                                      ? "Opiekun drużyny"
-                                      : "Kod dołączenia"}
+                                      ? t("Opiekun drużyny")
+                                      : t("Kod dołączenia")}
                             </h2>
                             {roles.isGuardian ? (
                                 <div className="mt-4 rounded-xl bg-brand-soft p-4">
@@ -882,7 +896,8 @@ const CaptainHomeScreen = () => {
                                             .join(" ")}
                                     </p>
                                     <p className="mt-1 break-all text-sm text-brand-text">
-                                        {team.teamCaptain?.email ?? "Brak adresu e-mail kapitana."}
+                                        {team.teamCaptain?.email ??
+                                            t("Brak adresu e-mail kapitana.")}
                                     </p>
                                 </div>
                             ) : team.teamGuardian ? (
@@ -904,20 +919,21 @@ const CaptainHomeScreen = () => {
                                                 {team.joinCode.joinCode}
                                             </p>
                                             <p className="mt-2 text-xs text-brand-text">
-                                                Ważny do {formatDateTime(team.joinCode.expiresAt)}
+                                                {t("Ważny do")}{" "}
+                                                {formatDateTime(team.joinCode.expiresAt)}
                                             </p>
                                         </div>
                                     ) : (
                                         <p className="mt-3 text-sm text-ink-muted">
-                                            Brak aktywnego kodu.
+                                            {t("Brak aktywnego kodu.")}
                                         </p>
                                     )}
                                     {isCaptain && (
                                         <Button
                                             text={
                                                 team.joinCode
-                                                    ? "Wygeneruj nowy kod"
-                                                    : "Wygeneruj kod"
+                                                    ? t("Wygeneruj nowy kod")
+                                                    : t("Wygeneruj kod")
                                             }
                                             icon={<FaSyncAlt />}
                                             onClick={() => void generateJoinCode()}
@@ -930,7 +946,7 @@ const CaptainHomeScreen = () => {
                         </section>
                         <section className="rounded-2xl border border-line bg-surface p-6 shadow-sm lg:col-span-2">
                             <h2 className="text-lg font-semibold text-ink-heading">
-                                Członkowie drużyny
+                                {t("Członkowie drużyny")}
                             </h2>
                             {roles.isGuardian && (
                                 <p className="mt-2 text-sm text-ink-muted">
@@ -957,7 +973,7 @@ const CaptainHomeScreen = () => {
                                         </p>
 
                                         <p className="text-xs font-semibold uppercase tracking-wide text-brand-text">
-                                            Kapitan drużyny
+                                            {t("Kapitan drużyny")}
                                         </p>
                                     </div>
                                     <div className="invisible text-center" aria-hidden="true">
@@ -1018,7 +1034,7 @@ const CaptainHomeScreen = () => {
                                             }
                                         >
                                             <FaUpload />
-                                            <span>Zgoda RODO</span>
+                                            <span>{t("Zgoda RODO")}</span>
                                             <input
                                                 type="file"
                                                 accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
@@ -1047,7 +1063,7 @@ const CaptainHomeScreen = () => {
                                                 className="inline-flex items-center gap-2 rounded-lg bg-success-soft px-4 py-2 text-xs font-semibold text-success-text hover:brightness-95 disabled:opacity-50"
                                             >
                                                 <FaDownload />
-                                                <span>Zgoda RODO</span>
+                                                <span>{t("Zgoda RODO")}</span>
                                             </button>
 
                                             <button
@@ -1103,11 +1119,14 @@ const CaptainHomeScreen = () => {
                                             <p className="font-mono text-sm text-ink">
                                                 {member.nameFist} {member.nameLast}
                                             </p>
-                                            <p className="text-xs text-ink-muted">Uczestnik</p>
+                                            <p className="text-xs text-ink-muted">
+                                                {t("Uczestnik")}
+                                            </p>
                                             <RecordDates
                                                 createdAt={member.createdAt}
                                                 updatedAt={member.updatedAt}
                                                 className="mt-1"
+                                                translateStaticLabels
                                                 dateOnly
                                             />
                                         </div>
@@ -1182,7 +1201,7 @@ const CaptainHomeScreen = () => {
                                                         className="inline-flex items-center gap-2 rounded-lg bg-success-soft px-4 py-2 text-xs font-semibold text-success-text hover:brightness-95 disabled:opacity-50"
                                                     >
                                                         <FaDownload />
-                                                        <span>Zgoda RODO</span>
+                                                        <span>{t("Zgoda RODO")}</span>
                                                     </button>
 
                                                     <button
@@ -1235,7 +1254,7 @@ const CaptainHomeScreen = () => {
                             {isCaptain && (
                                 <Button
                                     variant="danger"
-                                    text={saving ? "Usuwanie…" : "Usuń drużynę"}
+                                    text={saving ? t("Usuwanie…") : t("Usuń drużynę")}
                                     icon={<FaTrash />}
                                     onClick={() => void deleteTeam()}
                                     disabled={saving}
@@ -1262,13 +1281,13 @@ const CaptainHomeScreen = () => {
                                         value={joinCode}
                                         onChange={(event) => setJoinCode(event.target.value)}
                                         className={`${inputClass} mt-0 font-mono uppercase`}
-                                        placeholder="Kod dołączenia"
+                                        placeholder={t("Kod dołączenia")}
                                         disabled={saving}
                                         required
                                     />
                                     <Button
                                         type="submit"
-                                        text={saving ? "Dołączanie…" : "Dołącz"}
+                                        text={saving ? t("Dołączanie…") : t("Dołącz")}
                                         disabled={saving}
                                     />
                                 </div>
@@ -1276,7 +1295,7 @@ const CaptainHomeScreen = () => {
                         )}
                         {roles.isCaptain && (
                             <Button
-                                text="Utwórz nową drużynę"
+                                text={t("Utwórz nową drużynę")}
                                 icon={<FaPlus />}
                                 onClick={openCreateTeam}
                             />
@@ -1287,20 +1306,20 @@ const CaptainHomeScreen = () => {
             <Modal
                 isOpen={isCreateOpen}
                 onClose={closeCreateTeam}
-                title="Utwórz drużynę"
+                title={t("Utwórz drużynę")}
                 maxWidth="xl"
                 footer={
                     <div className="flex flex-wrap justify-end gap-3">
                         <Button
                             variant="secondary"
-                            text="Anuluj"
+                            text={t("Anuluj")}
                             onClick={closeCreateTeam}
                             disabled={saving}
                         />
                         <Button
                             type="submit"
                             form={createTeamFormId}
-                            text={saving ? "Tworzenie…" : "Utwórz drużynę"}
+                            text={saving ? t("Tworzenie…") : t("Utwórz drużynę")}
                             icon={<FaPlus />}
                             disabled={saving}
                         />
@@ -1309,7 +1328,7 @@ const CaptainHomeScreen = () => {
             >
                 <form id={createTeamFormId} onSubmit={submitTeam} className="space-y-4">
                     <label className="block text-sm font-medium text-ink">
-                        Nazwa drużyny
+                        {t("Nazwa drużyny")}
                         <input
                             data-field="Name"
                             data-validation="entity-name"
@@ -1329,14 +1348,14 @@ const CaptainHomeScreen = () => {
                                 id="create-team-school-heading"
                                 className="font-semibold text-ink-heading"
                             >
-                                Wybierz szkołę
+                                {t("Wybierz szkołę")}
                             </h3>
                             <p className="mt-1 text-sm text-ink-muted">
-                                Kliknij odpowiedni wiersz w tabeli.
+                                {t("Kliknij odpowiedni wiersz w tabeli.")}
                             </p>
                             {selectedSchool && (
                                 <p className="mt-2 text-sm font-semibold text-brand-text">
-                                    Wybrano: {selectedSchool.name}
+                                    {t("Wybrano:")} {selectedSchool.name}
                                 </p>
                             )}
                         </div>
@@ -1355,20 +1374,20 @@ const CaptainHomeScreen = () => {
             <Modal
                 isOpen={addingMember}
                 onClose={closeAddMember}
-                title="Dodaj członków drużyny"
+                title={t("Dodaj członków drużyny")}
                 maxWidth="lg"
                 footer={
                     <div className="flex flex-wrap items-center justify-end gap-3">
                         <Button
                             variant="secondary"
-                            text="Anuluj"
+                            text={t("Anuluj")}
                             onClick={closeAddMember}
                             disabled={saving}
                         />
                         <Button
                             type="submit"
                             form={addMembersFormId}
-                            text={saving ? "Dodawanie…" : "Dodaj osoby"}
+                            text={saving ? t("Dodawanie…") : t("Dodaj osoby")}
                             icon={<FaPlus />}
                             disabled={saving || !teamRegistrationOpen}
                         />
@@ -1377,7 +1396,7 @@ const CaptainHomeScreen = () => {
             >
                 <form id={addMembersFormId} onSubmit={addMember} className="space-y-5">
                     <p className="text-sm text-ink-muted">
-                        Podaj imię i nazwisko osób, które chcesz dodać do drużyny.
+                        {t("Podaj imię i nazwisko osób, które chcesz dodać do drużyny.")}
                     </p>
                     {newMembers.map((member, index) => (
                         <fieldset
@@ -1385,10 +1404,10 @@ const CaptainHomeScreen = () => {
                             className="grid gap-4 rounded-xl border border-line-subtle p-4 sm:grid-cols-2"
                         >
                             <legend className="px-1 text-sm font-semibold text-ink-heading">
-                                Osoba {index + 1}
+                                {t("Osoba")} {index + 1}
                             </legend>
                             <label className="block text-sm font-medium text-ink">
-                                Imię
+                                {t("Imię")}
                                 <input
                                     data-validation-label={`Osoba ${index + 1} — imię`}
                                     data-field="NameFirst"
@@ -1410,7 +1429,7 @@ const CaptainHomeScreen = () => {
                                 />
                             </label>
                             <label className="block text-sm font-medium text-ink">
-                                Nazwisko
+                                {t("Nazwisko")}
                                 <input
                                     data-validation-label={`Osoba ${index + 1} — nazwisko`}
                                     data-field="NameLast"

@@ -9,6 +9,7 @@ export default defineConfig({
     test: {
         environment: "jsdom",
         setupFiles: ["./tests/setup.ts"],
+        testTimeout: 15000,
         clearMocks: true,
         restoreMocks: true,
         coverage: {

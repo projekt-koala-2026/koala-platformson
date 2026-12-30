@@ -9,8 +9,10 @@ import type { ApiEdition, ApiPost, ApiStaticPage, Edition, Post } from "../../ty
 import { adaptEdition, adaptPost, staticPageMarkdown } from "../../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../../utils/apiEndpoints";
 import { apiListRequest } from "../../utils/apiFetcher";
+import { useLanguage } from "../../utils/languageService";
 
 const HistoryScreen = () => {
+    const { t } = useLanguage();
     const navigate = useNavigate();
     const [history, setHistory] = useState("");
     const [historyUpdatedAt, setHistoryUpdatedAt] = useState<string | null>(null);
@@ -78,14 +80,17 @@ const HistoryScreen = () => {
                 <header className="mb-8 flex items-start justify-between gap-4 sm:gap-8">
                     <div className="min-w-0">
                         <p className="text-sm font-semibold uppercase tracking-wider text-brand-text">
-                            O konkursie
+                            {t("O konkursie")}
                         </p>
-                        <h1 className="mt-2 text-3xl font-bold text-ink-heading">Historia</h1>
+                        <h1 className="mt-2 text-3xl font-bold text-ink-heading">
+                            {t("Historia")}
+                        </h1>
                         <RecordDates
                             updatedAt={historyUpdatedAt}
                             className="mt-4"
                             dateOnly
                             variant="badge"
+                            translateStaticLabels
                         />
                     </div>
                     <KoalaIllustration
@@ -98,21 +103,23 @@ const HistoryScreen = () => {
                         role="status"
                         className="mb-5 rounded-xl border px-4 py-3 text-sm app-status-warning"
                     >
-                        Nie udało się pobrać wszystkich danych. Część strony może być niedostępna.
+                        {t(
+                            "Nie udało się pobrać wszystkich danych. Część strony może być niedostępna."
+                        )}
                     </p>
                 )}
 
                 <section className="rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-8">
                     <div>
                         {loading ? (
-                            <p className="text-sm text-ink-muted">Ładowanie historii…</p>
+                            <p className="text-sm text-ink-muted">{t("Ładowanie historii…")}</p>
                         ) : history.trim() ? (
                             <>
                                 <MarkdownRenderer content={history} />
                             </>
                         ) : (
                             <p className="text-sm text-ink-muted">
-                                Historia konkursu nie została jeszcze opublikowana.
+                                {t("Historia konkursu nie została jeszcze opublikowana.")}
                             </p>
                         )}
                     </div>
@@ -120,20 +127,20 @@ const HistoryScreen = () => {
 
                 <section className="mt-10" aria-labelledby="archive-heading">
                     <h2 id="archive-heading" className="text-xl font-semibold text-ink-heading">
-                        Wpisy z poprzednich edycji
+                        {t("Wpisy z poprzednich edycji")}
                     </h2>
                     {loading ? (
-                        <p className="mt-4 text-sm text-ink-muted">Ładowanie archiwum…</p>
+                        <p className="mt-4 text-sm text-ink-muted">{t("Ładowanie archiwum…")}</p>
                     ) : editions.length === 0 ? (
                         <div className="mt-4 rounded-2xl border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-ink-muted">
-                            Brak zakończonych edycji konkursu.
+                            {t("Brak zakończonych edycji konkursu.")}
                         </div>
                     ) : (
                         <>
                             <div
                                 className="mt-4 flex gap-2 overflow-x-auto rounded-xl bg-surface-subtle p-1"
                                 role="tablist"
-                                aria-label="Edycje konkursu"
+                                aria-label={t("Edycje konkursu")}
                             >
                                 {editions.map((edition) => {
                                     const isSelected = selectedEditionId === edition.id;
@@ -158,7 +165,7 @@ const HistoryScreen = () => {
                             <div className="mt-6 space-y-4" role="tabpanel">
                                 {selectedPosts.length === 0 ? (
                                     <p className="rounded-xl border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-ink-muted">
-                                        Brak wpisów dla tej edycji.
+                                        {t("Brak wpisów dla tej edycji.")}
                                     </p>
                                 ) : (
                                     selectedPosts.map((post) => (
@@ -168,7 +175,7 @@ const HistoryScreen = () => {
                                         >
                                             {post.isPinned && (
                                                 <p className="mb-2 inline-flex rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-text">
-                                                    Przypięty
+                                                    {t("Przypięty")}
                                                 </p>
                                             )}
                                             <h3 className="mt-2 break-words text-xl font-semibold text-ink-heading">
@@ -179,6 +186,7 @@ const HistoryScreen = () => {
                                                 updatedAt={post.updatedAt}
                                                 className="mt-1"
                                                 dateOnly
+                                                translateStaticLabels
                                             />
                                             <div className="mt-4">
                                                 <MarkdownRenderer content={post.markdownBody} />

@@ -4,11 +4,13 @@ import type { ApiSponsor, Sponsor } from "../types/models";
 import { adaptSponsor } from "../utils/apiAdapters";
 import { apiEndpoints, firstPage } from "../utils/apiEndpoints";
 import { apiListRequest } from "../utils/apiFetcher";
+import { useLanguage } from "../utils/languageService";
 import { sponsorGroups } from "../utils/sponsorTypes";
 import FooterLogoStrip from "./FooterLogoStrip";
 import SponsorLogo from "./SponsorLogo";
 
 const PublicFooter = ({ showSponsors = true }: { showSponsors?: boolean }) => {
+    const { t } = useLanguage();
     const navigate = useNavigate();
     const [sponsors, setSponsors] = useState<Sponsor[]>([]);
 
@@ -49,9 +51,9 @@ const PublicFooter = ({ showSponsors = true }: { showSponsors?: boolean }) => {
                                         id={headingId}
                                         className={`text-center text-xs uppercase leading-4 tracking-wide ${prominent ? "font-bold text-ink-heading" : "font-semibold text-ink-muted"}`}
                                     >
-                                        {title}
+                                        {t(title)}
                                     </h2>
-                                    <FooterLogoStrip title={title}>
+                                    <FooterLogoStrip title={t(title)}>
                                         {items.map((sponsor) => {
                                             const LogoContainer = sponsor.websiteUrl ? "a" : "div";
                                             return (
@@ -82,8 +84,8 @@ const PublicFooter = ({ showSponsors = true }: { showSponsors?: boolean }) => {
                 <p
                     className={`${showSponsors && sponsors.length > 0 ? "mt-1.5" : ""} text-center text-xs text-ink-muted`}
                 >
-                    © {new Date().getFullYear()} KOALA — Wielkopolski konkurs
-                    matematyczno-informatyczny.
+                    © {new Date().getFullYear()} KOALA —{" "}
+                    {t("Wielkopolski konkurs matematyczno-informatyczny.")}
                 </p>
             </div>
         </footer>

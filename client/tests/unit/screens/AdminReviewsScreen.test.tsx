@@ -181,3 +181,35 @@ it("pokazuje nieprzesłane podpunkty, blokuje ich ocenę i pozwala korygować zg
     await user.click(screen.getByRole("button", { name: "Zapisz ocenę" }));
     await waitFor(() => expect(payload).toEqual({ score: true, version: 4 }));
 });
+
+it("reports an edition loading failure and can retry the context request", async () => {
+    let failed = true;
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.editions}`, () =>
+            failed
+                ? HttpResponse.json({ detail: "Edycje niedostępne." }, { status: 500 })
+                : HttpResponse.json({ data: [{ id: "edition", name: "Konkurs", state: "ACTIVE" }] })
+        ),
+        http.get(`${apiUrl}${apiEndpoints.rankingSeries("edition")}`, () =>
+            HttpResponse.json({ data: [] })
+        ),
+        http.get(`${apiUrl}${apiEndpoints.teams}`, () => HttpResponse.json({ data: [] }))
+    );
+    const { user } = renderWithRouter(<AdminReviewsScreen />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nie udało się pobrać edycji");
+    failed = false;
+    await user.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+    expect(await screen.findByRole("button", { name: "Konflikty ocen" })).toBeInTheDocument();
+});
+
+it("filters the team answer list to a selected task and shows unavailable response errors", async () => {
+    context();
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.adminTeamSubmissions("series", "team")}`, () =>
+            HttpResponse.json({ detail: "Odpowiedzi niedostępne." }, { status: 404 })
+        )
+    );
+    const { user } = renderWithRouter(<AdminReviewsScreen />);
+    await user.click(await screen.findByRole("button", { name: "Odpowiedzi drużyny" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Odpowiedzi są niedostępne");
+});

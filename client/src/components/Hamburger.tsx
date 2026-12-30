@@ -2,10 +2,12 @@ import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import breakpoints from "../config/breakpoints.json";
 import type { NavigationOption } from "../types/ui";
+import { translate } from "../utils/languageService";
 import { lockBodyScroll } from "../utils/lockBodyScroll";
 
 interface HamburgerProps {
     options: (NavigationOption & { active?: boolean; separatorBefore?: boolean })[];
+    translateStaticLabels?: boolean;
 }
 
 const desktopMenuKey = "koala-desktop-navigation-open";
@@ -19,7 +21,8 @@ const desktopMenuIsOpen = () => {
     }
 };
 
-const Hamburger = ({ options }: HamburgerProps) => {
+const Hamburger = ({ options, translateStaticLabels = false }: HamburgerProps) => {
+    const t = (text: string) => (translateStaticLabels ? translate(text) : text);
     const [isWide, setIsWide] = useState(() => window.matchMedia?.(desktopQuery).matches ?? false);
     const [isOpen, setIsOpen] = useState(() => isWide && desktopMenuIsOpen());
     const triggerRef = useRef<HTMLButtonElement>(null);
@@ -96,7 +99,7 @@ const Hamburger = ({ options }: HamburgerProps) => {
             <button
                 ref={triggerRef}
                 type="button"
-                aria-label="Otwórz nawigację"
+                aria-label={t("Otwórz nawigację")}
                 aria-expanded={isOpen}
                 aria-controls={isOpen ? menuId : undefined}
                 aria-haspopup={isWide ? undefined : "dialog"}
@@ -134,7 +137,7 @@ const Hamburger = ({ options }: HamburgerProps) => {
                             <div className="flex shrink-0 items-center gap-3 border-line px-4 py-3.5">
                                 <button
                                     type="button"
-                                    aria-label="Zamknij nawigację"
+                                    aria-label={t("Zamknij nawigację")}
                                     aria-expanded="true"
                                     aria-controls={menuId}
                                     onClick={() => changeOpen(false)}
@@ -147,11 +150,11 @@ const Hamburger = ({ options }: HamburgerProps) => {
                                     </span>
                                 </button>
                                 <h2 id={titleId} className="text-lg font-semibold text-ink-heading">
-                                    Nawigacja
+                                    {t("Nawigacja")}
                                 </h2>
                             </div>
                             <nav
-                                aria-label="Nawigacja"
+                                aria-label={t("Nawigacja")}
                                 className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3"
                             >
                                 {options.map((option, index) => (

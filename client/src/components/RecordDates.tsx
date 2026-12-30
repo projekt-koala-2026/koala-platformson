@@ -1,5 +1,6 @@
 import { FaRegClock } from "react-icons/fa";
 import { formatDate, formatDateTime } from "../utils/dateFormat";
+import { useLanguage } from "../utils/languageService";
 
 interface RecordDatesProps {
     createdAt?: string | null;
@@ -7,6 +8,7 @@ interface RecordDatesProps {
     className?: string;
     dateOnly?: boolean;
     variant?: "plain" | "badge";
+    translateStaticLabels?: boolean;
 }
 
 const formatRecordDate = (value: string, dateOnly: boolean) => {
@@ -25,7 +27,9 @@ const RecordDates = ({
     className = "",
     dateOnly = false,
     variant = "plain",
+    translateStaticLabels = false,
 }: RecordDatesProps) => {
+    const { t } = useLanguage();
     const updated = updatedAt ? formatRecordDate(updatedAt, dateOnly) : null;
     if (!updated) return null;
     const createdTime = createdAt ? Date.parse(createdAt) : Number.NaN;
@@ -45,7 +49,8 @@ const RecordDates = ({
                 <FaRegClock aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
             )}
             <p>
-                {label}: <time dateTime={updated.dateTime}>{updated.label}</time>
+                {translateStaticLabels ? t(label) : label}:{" "}
+                <time dateTime={updated.dateTime}>{updated.label}</time>
             </p>
         </div>
     );

@@ -1,6 +1,6 @@
 ﻿import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import PublicFooter from "../../../src/components/PublicFooter";
 import EditSponsorInfo from "../../../src/screens/admin/EditSponsorInfoScreen";
 import { adaptSponsor } from "../../../src/utils/apiAdapters";
@@ -236,4 +236,85 @@ it("brak strony i logo wyświetla jako nazwę bez pustego odnośnika", async () 
     expect(await screen.findByText("Firma Bez strony")).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
+});
+
+it("filters the sponsor cards by type", async () => {
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.sponsors}`, () =>
+            HttpResponse.json({ data: [sponsor("a", "organizer"), sponsor("b", "patron")] })
+        )
+    );
+    const { user } = renderWithRouter(<EditSponsorInfo />);
+    await screen.findByRole("heading", { name: "Firma a" });
+    await user.click(screen.getByText("Wyświetl Wszystkich"));
+    await user.click(screen.getByRole("option", { name: "Wyświetl Patronów" }));
+    expect(screen.getByRole("heading", { name: "Firma b" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Firma a" })).not.toBeInTheDocument();
+});
+
+it("validates sponsor URLs and keeps the form open after a failed create", async () => {
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.sponsors}`, () => HttpResponse.json({ data: [] })),
+        http.post(`${apiUrl}${apiEndpoints.sponsors}`, () =>
+            HttpResponse.json({ detail: "unavailable" }, { status: 500 })
+        )
+    );
+    const { user } = renderWithRouter(<EditSponsorInfo />);
+    await user.click(await screen.findByRole("button", { name: "Dodaj sponsora" }));
+    await user.type(screen.getByRole("textbox", { name: "Nazwa *" }), "Nowy sponsor");
+    await user.type(
+        screen.getByRole("textbox", { name: "Adres strony (opcjonalnie)" }),
+        "ftp://example.org"
+    );
+    await user.type(screen.getByRole("textbox", { name: "Opis *" }), "Opis testowy");
+    await user.click(screen.getByRole("button", { name: "Zapisz" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Podaj adres HTTP lub HTTPS");
+    await user.clear(screen.getByRole("textbox", { name: "Adres strony (opcjonalnie)" }));
+    await user.click(screen.getByRole("button", { name: "Zapisz" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nie udało się dodać sponsora");
+    expect(screen.getByRole("dialog", { name: "Dodaj sponsora" })).toBeInTheDocument();
+});
+
+it("reports failed sponsor deletion and leaves the sponsor in the list", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.sponsors}`, () =>
+            HttpResponse.json({ data: [sponsor("a")] })
+        ),
+        http.delete(`${apiUrl}${apiEndpoints.sponsors}/a`, () =>
+            HttpResponse.json({ detail: "still in use" }, { status: 409 })
+        )
+    );
+    try {
+        const { user } = renderWithRouter(<EditSponsorInfo />);
+        const heading = await screen.findByRole("heading", { name: "Firma a" });
+        await user.click(within(heading.closest("article")!).getByRole("button", { name: "Usuń" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Nie udało się usunąć sponsora");
+        expect(screen.getByRole("heading", { name: "Firma a" })).toBeInTheDocument();
+    } finally {
+        confirm.mockRestore();
+    }
+});
+
+it("keeps edited sponsor data when the update request fails", async () => {
+    const existing = sponsor("a");
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.sponsors}`, () =>
+            HttpResponse.json({ data: [existing] })
+        ),
+        http.put(`${apiUrl}${apiEndpoints.sponsors}/a`, () =>
+            HttpResponse.json({ detail: "update unavailable" }, { status: 500 })
+        )
+    );
+    const { user } = renderWithRouter(<EditSponsorInfo />);
+    await user.click(await screen.findByRole("button", { name: /Edytuj/ }));
+    const name = screen.getByRole("textbox", { name: /Nazwa/ });
+    await user.clear(name);
+    await user.type(name, "Nowa nazwa");
+    await user.click(screen.getByRole("button", { name: "Zapisz" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Nie udało się zapisać danych sponsora"
+    );
+    expect(screen.getByRole("dialog", { name: "Edytuj sponsora" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /Nazwa/ })).toHaveValue("Nowa nazwa");
 });

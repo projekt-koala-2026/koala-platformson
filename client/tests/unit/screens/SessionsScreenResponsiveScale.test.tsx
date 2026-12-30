@@ -78,3 +78,65 @@ it("loads active sessions through the active filter and bounds the table to one 
     expect(screen.getAllByText(/Strona 1 z 1/)).toHaveLength(2);
     expect(bottomPagination().getByRole("button", { name: "Następna" })).toBeDisabled();
 });
+
+it("shows API errors and an empty state without rendering a broken table", async () => {
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.sessions}`, () =>
+            HttpResponse.json({ detail: "Sesje są chwilowo niedostępne." }, { status: 503 })
+        )
+    );
+    renderWithRouter(<SessionsScreen area="organization" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Sesje są chwilowo niedostępne.");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+});
+
+it("confirms deletion of one session, verifies the account and refreshes the list", async () => {
+    localStorage.setItem("userId", "mock-user");
+    const calls: string[] = [];
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.sessions}`, () =>
+            HttpResponse.json({ data: mockSessions(1) })
+        ),
+        http.delete(`${apiUrl}${apiEndpoints.session("mock-session-000")}`, () => {
+            calls.push("delete");
+            return new HttpResponse(null, { status: 204 });
+        }),
+        http.get(`${apiUrl}${apiEndpoints.users}/mock-user`, () => {
+            calls.push("verify");
+            return HttpResponse.json({ data: { id: "mock-user" } });
+        })
+    );
+    const { user } = renderWithRouter(<SessionsScreen area="team" />);
+    await screen.findByRole("table");
+    await user.click(
+        within(screen.getByRole("row", { name: /mock-session-000/ })).getByRole("button", {
+            name: "Usuń",
+        })
+    );
+    expect(screen.getByRole("dialog", { name: "Usuń sesję" })).toBeInTheDocument();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Potwierdź" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Usunięto sesję.");
+    expect(calls).toEqual(["delete", "verify"]);
+});
+
+it("keeps the confirmation open and reports a failed revocation", async () => {
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.sessions}`, () =>
+            HttpResponse.json({ data: mockSessions(1) })
+        ),
+        http.delete(`${apiUrl}${apiEndpoints.session("mock-session-000")}`, () =>
+            HttpResponse.json({ detail: "Nie można usunąć sesji." }, { status: 409 })
+        )
+    );
+    const { user } = renderWithRouter(<SessionsScreen area="team" />);
+    await screen.findByRole("table");
+    await user.click(
+        within(screen.getByRole("row", { name: /mock-session-000/ })).getByRole("button", {
+            name: "Usuń",
+        })
+    );
+    const dialog = screen.getByRole("dialog", { name: "Usuń sesję" });
+    await user.click(within(dialog).getByRole("button", { name: "Potwierdź" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nie można usunąć sesji.");
+    expect(screen.getByRole("dialog", { name: "Usuń sesję" })).toBeInTheDocument();
+});
