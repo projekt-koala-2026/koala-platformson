@@ -210,3 +210,121 @@ it("podmienia PDF raz i ponawia zapis archiwum na aktualnej wersji po 409", asyn
         fetchSpy.mockRestore();
     }
 });
+
+it("keeps an archived PDF when the delete confirmation is declined", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    try {
+        const { user } = setup();
+        await screen.findByRole("link", { name: /Zadania pierwszej serii/ });
+        await user.click(screen.getByRole("button", { name: `Usuń ${original.title}` }));
+        expect(confirm).toHaveBeenCalledOnce();
+        expect(screen.getByRole("link", { name: /Zadania pierwszej serii/ })).toBeInTheDocument();
+    } finally {
+        confirm.mockRestore();
+    }
+});
+
+it("keeps the PDF when archive metadata cannot be saved", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    try {
+        const { user } = setup();
+        server.use(
+            http.put(`${pageEndpoint}/page`, () =>
+                HttpResponse.json({ detail: "Archiwum niedostępne." }, { status: 500 })
+            )
+        );
+        await screen.findByRole("link", { name: /Zadania pierwszej serii/ });
+        await user.click(screen.getByRole("button", { name: `Usuń ${original.title}` }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Plik nie został usunięty");
+        expect(screen.getByRole("link", { name: /Zadania pierwszej serii/ })).toBeInTheDocument();
+    } finally {
+        confirm.mockRestore();
+    }
+});
+
+it("keeps the add form open when file upload fails", async () => {
+    let archiveWrites = 0;
+    server.use(
+        http.post(`${apiUrl}${apiEndpoints.publicFiles}`, () =>
+            HttpResponse.json({ detail: "upload unavailable" }, { status: 503 })
+        ),
+        http.put(`${pageEndpoint}/page`, () => {
+            archiveWrites += 1;
+            return HttpResponse.json({ detail: "unexpected" }, { status: 500 });
+        })
+    );
+    const { user, getData } = setup();
+    await user.click(await screen.findByRole("button", { name: "Dodaj dokument" }));
+    const dialog = screen.getByRole("dialog", { name: "Dodaj dokument" });
+    await user.click(within(dialog).getByRole("button", { name: "Grupa dokumentów" }));
+    await user.click(within(dialog).getByRole("option", { name: "Utwórz nową grupę" }));
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Nazwa nowej grupy" }), {
+        target: { value: "Materiały" },
+    });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Nazwa dokumentu" }), {
+        target: { value: "Nowy PDF" },
+    });
+    await user.upload(
+        dialog.querySelector<HTMLInputElement>('input[type="file"]')!,
+        new File(["PDF"], "nowy.pdf", { type: "application/pdf" })
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Dodaj dokument" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Nie udało się wysłać pliku na serwer."
+    );
+    expect(screen.getByRole("dialog", { name: "Dodaj dokument" })).toBeInTheDocument();
+    expect(archiveWrites).toBe(0);
+    expect(getData().edition[original.title]).toHaveLength(1);
+});
+
+it("keeps a library PDF unchanged when its archive entry cannot be saved", async () => {
+    const { user, getData } = setup();
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.publicFiles}`, () =>
+            HttpResponse.json({
+                data: [{ id: "library-pdf", name: "Arkusz", type: ".pdf", path: "arkusz.pdf" }],
+            })
+        ),
+        http.put(`${pageEndpoint}/page`, () =>
+            HttpResponse.json({ detail: "archive unavailable" }, { status: 500 })
+        )
+    );
+    await user.click(await screen.findByRole("button", { name: "Dodaj dokument" }));
+    const dialog = screen.getByRole("dialog", { name: "Dodaj dokument" });
+    await user.click(within(dialog).getByRole("button", { name: "Grupa dokumentów" }));
+    await user.click(within(dialog).getByRole("option", { name: original.title }));
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Nazwa dokumentu" }), {
+        target: { value: "Zestaw dodatkowy" },
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Wybierz PDF z biblioteki" }));
+    await user.click(await screen.findByRole("button", { name: "Wybierz plik Arkusz" }));
+    await user.click(
+        within(screen.getByRole("dialog", { name: "Dodaj dokument" })).getByRole("button", {
+            name: "Dodaj dokument",
+        })
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Nie udało się dodać dokumentu do archiwum."
+    );
+    expect(getData().edition[original.title]).toHaveLength(1);
+});
+
+it("warns when archive removal succeeds but deleting the standalone file fails", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    try {
+        const { user, getData } = setup();
+        server.use(
+            http.delete(`${fileEndpoint}`, () =>
+                HttpResponse.json({ detail: "file still used" }, { status: 409 })
+            )
+        );
+        await screen.findByRole("link", { name: /Zadania pierwszej serii/ });
+        await user.click(screen.getByRole("button", { name: `Usuń ${original.title}` }));
+        expect(await screen.findByRole("status")).toHaveTextContent(
+            "serwer nie potwierdził usunięcia pliku"
+        );
+        expect(getData().edition[original.title]).toBeUndefined();
+    } finally {
+        confirm.mockRestore();
+    }
+});

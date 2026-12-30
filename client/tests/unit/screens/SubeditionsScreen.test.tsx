@@ -115,6 +115,89 @@ describe("zarządzanie etapami", () => {
         expect(put).toHaveBeenCalledOnce();
     });
 
+    it("rejects an emoji name and lets the user cancel the form", async () => {
+        const post = vi.fn();
+        server.use(
+            http.get(editionsUrl, () => HttpResponse.json({ data: [edition] })),
+            http.get(subsUrl, () => HttpResponse.json({ data: [] })),
+            http.post(subsUrl, post)
+        );
+        const { user } = renderWithRouter(<SubeditionsScreen />);
+        await user.click(await screen.findByRole("button", { name: /Dodaj seri/ }));
+        await user.type(screen.getByLabelText("Nazwa"), "Etap 🐨");
+        await user.click(screen.getByRole("button", { name: "Zapisz" }));
+        expect(await screen.findByRole("alert")).toBeInTheDocument();
+        expect(post).not.toHaveBeenCalled();
+        await user.click(screen.getByRole("button", { name: "Anuluj" }));
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("activates and deletes a series after confirmation", async () => {
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+        let activateCalls = 0;
+        server.use(
+            http.get(editionsUrl, () => HttpResponse.json({ data: [edition] })),
+            http.get(subsUrl, () => HttpResponse.json({ data: [subedition] })),
+            http.put(
+                `${apiUrl}${apiEndpoints.subeditionAction(edition.id, subedition.id, "activate")}`,
+                () => {
+                    activateCalls += 1;
+                    return HttpResponse.json({ data: { ...subedition, state: "ACTIVE" } });
+                }
+            )
+        );
+        const { user } = renderWithRouter(<SubeditionsScreen />);
+        await screen.findByRole("article");
+        await user.click(screen.getByRole("button", { name: "Aktywuj" }));
+        expect(await screen.findByRole("status")).toHaveTextContent(
+            "Zaktualizowano serię I etapu."
+        );
+        expect(activateCalls).toBe(1);
+        confirm.mockRestore();
+    });
+
+    it("deletes a series after confirmation", async () => {
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+        let deleteCalls = 0;
+        server.use(
+            http.get(editionsUrl, () => HttpResponse.json({ data: [edition] })),
+            http.get(subsUrl, () => HttpResponse.json({ data: [subedition] })),
+            http.delete(`${subsUrl}/${subedition.id}`, () => {
+                deleteCalls += 1;
+                return new HttpResponse(null, { status: 204 });
+            })
+        );
+        const { user } = renderWithRouter(<SubeditionsScreen />);
+        await screen.findByRole("article");
+        await user.click(screen.getByRole("button", { name: /Usu/ }));
+        await waitFor(() => expect(deleteCalls).toBe(1));
+        expect(await screen.findByText(/Brak serii I etapu/)).toBeInTheDocument();
+        confirm.mockRestore();
+    });
+
+    it("reports that an active series cannot close before the deadline", async () => {
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+        const activeSeries = {
+            ...subedition,
+            state: "ACTIVE",
+            answerClose: "2026-01-01T10:00:00Z",
+        };
+        server.use(
+            http.get(editionsUrl, () => HttpResponse.json({ data: [edition] })),
+            http.get(subsUrl, () => HttpResponse.json({ data: [activeSeries] })),
+            http.put(
+                `${apiUrl}${apiEndpoints.subeditionAction(edition.id, subedition.id, "close")}`,
+                () => HttpResponse.json({ detail: "before the answer deadline" }, { status: 409 })
+            )
+        );
+        const { user } = renderWithRouter(<SubeditionsScreen />);
+        await user.click(await screen.findByRole("button", { name: /Zako/ }));
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+            "Nie można zakończyć serii I etapu"
+        );
+        confirm.mockRestore();
+    });
+
     it("keeps a large mocked edition picker and stage collection usable in a narrow layout", async () => {
         const editions = Array.from({ length: 28 }, (_, index) => ({
             id: `edition-${index}`,

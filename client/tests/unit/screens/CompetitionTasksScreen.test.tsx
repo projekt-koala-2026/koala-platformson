@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+﻿import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import CompetitionTasksScreen from "../../../src/screens/admin/CompetitionTasksScreen";
@@ -246,5 +246,45 @@ describe("zadania konkursowe z podpunktami", () => {
         await user.type(modal.getByLabelText("Poprawna odpowiedź"), "6");
         await user.click(modal.getByRole("button", { name: "Zapisz wzorzec" }));
         await waitFor(() => expect(bodies).toEqual([{ answer: "6", version: 3 }]));
+    });
+    it("prosi o potwierdzenie przejścia na jedną odpowiedź i pozwala zachować podpunkty", async () => {
+        server.use(...common());
+        const { user } = renderWithRouter(<CompetitionTasksScreen />);
+        await screen.findByText(task.name);
+        await user.click(screen.getByRole("button", { name: "Dodaj zadanie" }));
+        const modal = within(screen.getByRole("dialog", { name: "Dodaj zadanie" }));
+        await user.type(modal.getByLabelText("Nazwa zadania"), "Nowe zadanie");
+        await user.click(modal.getByRole("radio", { name: "Odpowiedzi na podpunkty" }));
+        await user.click(modal.getByRole("button", { name: "Dodaj podpunkt" }));
+        await user.click(modal.getByRole("radio", { name: "Jedna odpowiedź" }));
+        expect(await modal.findByRole("alert")).toHaveTextContent(
+            "Pozostanie tylko pierwsze pole odpowiedzi"
+        );
+        await user.click(modal.getByRole("button", { name: "Zachowaj podpunkty" }));
+        expect(modal.getByRole("radio", { name: "Odpowiedzi na podpunkty" })).toBeChecked();
+        await user.click(modal.getByRole("button", { name: "Anuluj" }));
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("usuwa roboczy podpunkt i pozostawia formularz po błędzie tworzenia zadania", async () => {
+        server.use(
+            ...common(),
+            http.post(root, () =>
+                HttpResponse.json({ detail: "Nie można zapisać zadania." }, { status: 500 })
+            )
+        );
+        const { user } = renderWithRouter(<CompetitionTasksScreen />);
+        await screen.findByText(task.name);
+        await user.click(screen.getByRole("button", { name: "Dodaj zadanie" }));
+        const modal = within(screen.getByRole("dialog", { name: "Dodaj zadanie" }));
+        await user.type(modal.getByLabelText("Nazwa zadania"), "Nowe zadanie");
+        await user.click(modal.getByRole("radio", { name: "Odpowiedzi na podpunkty" }));
+        await user.click(modal.getByRole("button", { name: "Dodaj podpunkt" }));
+        const second = modal.getByRole("heading", { name: "Podpunkt 2" }).closest("section")!;
+        await user.click(within(second).getByRole("button", { name: "Usuń podpunkt" }));
+        expect(modal.queryByRole("heading", { name: "Podpunkt 2" })).not.toBeInTheDocument();
+        await user.click(modal.getByRole("button", { name: "Zapisz" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Nie można zapisać zadania");
+        expect(screen.getByRole("dialog", { name: "Dodaj zadanie" })).toBeInTheDocument();
     });
 });

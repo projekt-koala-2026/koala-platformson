@@ -159,6 +159,42 @@ it("keeps the modal answer visible and reports a conflict when the server reject
     expect(screen.getByRole("dialog", { name: "Ocena odpowiedzi" })).toBeInTheDocument();
 });
 
+it("refreshes the queue and lets the reviewer cancel an open score dialog", async () => {
+    let submissionsLoads = 0;
+    mockReviewerData([submission()]);
+    server.use(
+        http.get(submissionsUrl, () => {
+            submissionsLoads += 1;
+            return HttpResponse.json({ data: [submission()] });
+        })
+    );
+    const { user } = renderWithRouter(<ReviewerTasksScreen />);
+
+    await user.click(await screen.findByRole("button", { name: /Oce/ }));
+    await user.click(screen.getByRole("button", { name: "Anuluj" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Odśwież odpowiedzi/ }));
+    await waitFor(() => expect(submissionsLoads).toBe(2));
+    expect(await screen.findAllByRole("article")).toHaveLength(1);
+});
+
+it("shows a general save error and keeps the selected answer open", async () => {
+    const item = submission();
+    mockReviewerData([item]);
+    server.use(
+        http.put(
+            `${apiUrl}${apiEndpoints.reviewerScore(part.id, item.teamId, series.id)}`,
+            () => new HttpResponse(null, { status: 500 })
+        )
+    );
+    const { user } = renderWithRouter(<ReviewerTasksScreen />);
+    await user.click(await screen.findByRole("button", { name: /Oce/ }));
+    await user.click(screen.getByRole("radio", { name: "Poprawna" }));
+    await user.click(screen.getByRole("button", { name: /Zapisz ocen/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nie udało się zapisać oceny.");
+    expect(screen.getByRole("dialog", { name: "Ocena odpowiedzi" })).toBeInTheDocument();
+});
+
 it("preselects the reviewer's saved score and explains when both reviewers have agreed", async () => {
     mockReviewerData([submission(0, { review1Score: true, review2Score: true })]);
     const { user } = renderWithRouter(<ReviewerTasksScreen />);

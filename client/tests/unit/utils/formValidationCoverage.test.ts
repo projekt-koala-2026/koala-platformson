@@ -73,4 +73,47 @@ describe("walidacja formularzy", () => {
         fields[0].value = "OK";
         expect(validateFields(form)).toBe(false);
     });
+
+    it("obsługuje krok, wzorzec, URL i reguły wymaganych plików", () => {
+        const step = document.createElement("input");
+        step.type = "number";
+        step.step = "2";
+        step.value = "3";
+        expect(fieldMessage(step)).toContain("Dopuszczalny krok wartości: 2");
+
+        const pattern = document.createElement("input");
+        pattern.pattern = "[A-Z]+";
+        pattern.value = "lowercase";
+        pattern.dataset.validationHint = "Wpisz wielkie litery.";
+        expect(fieldMessage(pattern)).toBe("Wpisz wielkie litery.");
+
+        const asset = document.createElement("div");
+        asset.dataset.validation = "asset-url";
+        asset.dataset.validationValue = "javascript:alert(1)";
+        expect(fieldMessage(asset)).toContain("Podaj adres HTTP lub HTTPS");
+
+        const url = document.createElement("div");
+        url.dataset.validation = "http-url";
+        url.dataset.validationValue = "not a url";
+        expect(fieldMessage(url)).toContain("Podaj poprawny adres HTTP lub HTTPS");
+
+        const file = document.createElement("div");
+        file.dataset.validation = "required-file";
+        file.dataset.validationEmpty = "true";
+        expect(fieldMessage(file)).toContain("Wybierz plik");
+    });
+
+    it("mapuje dodatkowe kody błędów API i zachowuje nieznany komunikat serwera", () => {
+        expect(validationReason("KOALA_VERSION_CONFLICT", "Name")).toContain("Dane zmieniły się");
+        expect(validationReason("KOALA_TOO_SHORT", "Password")).toContain("Co najmniej 8");
+        expect(validationReason("KOALA_LACKS_CAPITAL", "Password")).toContain(
+            "Dodaj wielką literę"
+        );
+        expect(validationReason("KOALA_NOT_ACCEPTED", "AcceptedRules")).toContain(
+            "Zaznacz wymaganą zgodę"
+        );
+        expect(validationReason("KOALA_FILE_TO_LARGE", "File")).toContain("Plik przekracza");
+        expect(validationReason("KOALA_FILE_INVALID_TYPE", "File")).toContain("Wybierz plik");
+        expect(validationReason("backend says no", "Name")).toBe("backend says no");
+    });
 });

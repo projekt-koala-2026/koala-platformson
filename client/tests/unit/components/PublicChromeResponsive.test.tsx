@@ -84,6 +84,57 @@ it("logs out a team user through the sessions API and navigates to login", async
     localStorage.clear();
 });
 
+it("offers login to anonymous visitors in both navigation layouts", async () => {
+    const navigate = vi.fn();
+    const { user } = renderWithRouter(<PublicHeader navigate={navigate} />);
+    await user.click(screen.getByRole("button", { name: "Zaloguj" }));
+    expect(navigate).toHaveBeenCalledWith("/login");
+    await user.click(screen.getByRole("button", { name: "Otwórz nawigację" }));
+    await user.click(
+        within(screen.getByRole("dialog", { name: "Nawigacja" })).getByRole("button", {
+            name: "Zaloguj",
+        })
+    );
+    expect(navigate).toHaveBeenCalledTimes(2);
+    expect(navigate).toHaveBeenLastCalledWith("/login");
+});
+
+it("routes captain shortcuts from desktop navigation and profile actions", async () => {
+    localStorage.setItem("userRoles", JSON.stringify({ isCaptain: true }));
+    const navigate = vi.fn();
+    const { user } = renderWithRouter(<PublicHeader navigate={navigate} />, {
+        initialEntries: ["/captain"],
+    });
+    const desktop = within(screen.getByRole("navigation", { name: "Główna nawigacja" }));
+    expect(desktop.getByRole("button", { name: "Drużyna" })).toHaveAttribute(
+        "aria-current",
+        "page"
+    );
+    await user.click(desktop.getByRole("button", { name: "Zadania" }));
+    expect(navigate).toHaveBeenCalledWith("/captain/tasks");
+
+    await user.click(screen.getByRole("button", { name: "Otwórz menu użytkownika" }));
+    await user.click(screen.getByRole("menuitem", { name: "Panel drużyny" }));
+    expect(navigate).toHaveBeenCalledWith("/captain");
+    await user.click(screen.getByRole("button", { name: "Otwórz menu użytkownika" }));
+    await user.click(screen.getByRole("menuitem", { name: "Zadania drużyny" }));
+    expect(navigate).toHaveBeenLastCalledWith("/captain/tasks");
+    localStorage.clear();
+});
+
+it("routes an organization user to the correct panel and organization sessions", async () => {
+    localStorage.setItem("userRoles", JSON.stringify({ isAdmin: true }));
+    const navigate = vi.fn();
+    const { user } = renderWithRouter(<PublicHeader navigate={navigate} />);
+    await user.click(screen.getByRole("button", { name: "Otwórz menu użytkownika" }));
+    await user.click(screen.getByRole("menuitem", { name: "Panel administracyjny" }));
+    expect(navigate).toHaveBeenCalledWith("/admin");
+    await user.click(screen.getByRole("button", { name: "Otwórz menu użytkownika" }));
+    await user.click(screen.getByRole("menuitem", { name: "Moje sesje" }));
+    expect(navigate).toHaveBeenLastCalledWith("/admin/sessions");
+    localStorage.clear();
+});
+
 it("renders many mocked sponsors in grouped, responsive, lazy-loaded logo strips", async () => {
     const sponsors = Array.from({ length: 48 }, (_, index) => ({
         id: `sponsor-${index}`,

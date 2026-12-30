@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+﻿import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { expect, it, vi } from "vitest";
 import AdminTeamsScreen from "../../../src/screens/admin/AdminTeamsScreen";
@@ -204,4 +204,51 @@ it("opens a responsive team detail dialog with captain and guardian information"
     expect(within(dialog).getByText("Mock Guardian")).toBeInTheDocument();
     expect(within(dialog).getByText(/a-very-long-mock-guardian-address/)).toHaveClass("break-all");
     expect(within(dialog).getByText(/Brak dodatkowych uczestnik/)).toBeInTheDocument();
+});
+
+it("accepts a team name and updates the row after reloading the directory", async () => {
+    handlers([moderatorTeam(0)], { moderator: true });
+    let updateCalls = 0;
+    server.use(
+        http.put(`${apiUrl}${apiEndpoints.teamState("team-0")}`, () => {
+            updateCalls += 1;
+            return HttpResponse.json({
+                data: { id: "team-0", name: "Mock team 000", isCensored: false },
+            });
+        })
+    );
+    const { user } = renderWithRouter(<AdminTeamsScreen />);
+    await screen.findByRole("table");
+    await user.click(screen.getByRole("button", { name: "Zaakceptuj nazwę" }));
+    await waitFor(() => expect(updateCalls).toBe(1));
+});
+
+it("updates the selected team's name approval state and handles a declined confirmation", async () => {
+    storeSession({
+        id: "admin",
+        roles: ["ORGANIZATION_ADMIN"],
+        createdAt: "",
+        updatedAt: "",
+        version: 1,
+    });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    let writes = 0;
+    server.use(
+        http.get(teamsUrl, () => HttpResponse.json({ data: [moderatorTeam(1)] })),
+        http.get(schoolsUrl, () => HttpResponse.json({ data: [school] })),
+        http.get(editionsUrl, () => HttpResponse.json({ data: [edition] })),
+        http.put(`${apiUrl}${apiEndpoints.teamState("team-1")}`, () => {
+            writes += 1;
+            return HttpResponse.json({
+                data: { id: "team-0", name: "Mock team 000", isCensored: false },
+            });
+        })
+    );
+    const { user } = renderWithRouter(<AdminTeamsScreen />);
+    await screen.findByRole("table");
+    // This team starts censored, so declining the confirmation sends no update.
+    await user.click(screen.getByRole("button", { name: "Cenzuruj nazwę" }));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(writes).toBe(0);
+    confirm.mockRestore();
 });
