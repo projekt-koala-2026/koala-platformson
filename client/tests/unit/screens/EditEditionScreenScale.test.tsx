@@ -137,3 +137,190 @@ it("cancels ending an active edition and sends no destructive request", async ()
     expect(closes).toBe(0);
     expect(within(card).getByText("Aktywna")).toBeInTheDocument();
 });
+
+it("rejects an edition name containing emoji without submitting", async () => {
+    let writes = 0;
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.editions}`, () => HttpResponse.json({ data: [] })),
+        http.post(`${apiUrl}${apiEndpoints.editions}`, () => {
+            writes += 1;
+            return HttpResponse.json({ data: {} }, { status: 201 });
+        })
+    );
+    const { user } = renderWithRouter(<EditEditionScreen />);
+    await user.click(await screen.findByRole("button", { name: /Dodaj edycję/ }));
+    const dialog = screen.getByRole("dialog", { name: "Dodaj nową edycję" });
+    await user.type(
+        dialog.querySelector<HTMLInputElement>('input[data-field="Name"]')!,
+        "Edycja 😀"
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Zapisz" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("emoji");
+    expect(writes).toBe(0);
+    expect(screen.getByRole("dialog", { name: "Dodaj nową edycję" })).toBeInTheDocument();
+});
+
+it("reports failed activation and keeps the edition inactive", async () => {
+    const item = editions(1, "INACTIVE")[0];
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.editions}`, ({ request }) => {
+            const states = new URL(request.url).searchParams.getAll("States");
+            return HttpResponse.json({ data: states.includes("CLOSED") ? [] : [item] });
+        }),
+        http.put(`${apiUrl}${apiEndpoints.editions}/${item.id}/activate`, () =>
+            HttpResponse.json({ detail: "Nie można aktywować." }, { status: 500 })
+        )
+    );
+    const { user } = renderWithRouter(<EditEditionScreen />);
+    const card = (await screen.findAllByRole("article"))[0];
+    await user.click(within(card).getByRole("button", { name: /Aktywuj/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nie udało się aktywować edycji");
+    expect(within(card).getByText("Nieaktywna")).toBeInTheDocument();
+});
+
+it("creates an edition with its registration window", async () => {
+    let payload: Record<string, unknown> | undefined;
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.editions}`, () => HttpResponse.json({ data: [] })),
+        http.post(`${apiUrl}${apiEndpoints.editions}`, async ({ request }) => {
+            payload = (await request.json()) as Record<string, unknown>;
+            return HttpResponse.json(
+                {
+                    data: {
+                        id: "created-edition",
+                        name: payload.name,
+                        state: "INACTIVE",
+                        teamRegisterOpen: payload.teamRegisterOpen,
+                        teamRegisterClose: payload.teamRegisterClose,
+                        version: 1,
+                    },
+                },
+                { status: 201 }
+            );
+        })
+    );
+    const { user } = renderWithRouter(<EditEditionScreen />);
+    await user.click(await screen.findByRole("button", { name: /Dodaj edycję/ }));
+    const dialog = screen.getByRole("dialog", { name: "Dodaj nową edycję" });
+    await user.type(
+        dialog.querySelector<HTMLInputElement>('input[data-field="Name"]')!,
+        "Edycja nowa"
+    );
+    const dates = dialog.querySelectorAll<HTMLInputElement>('input[type="date"]');
+    await user.type(dates[0], "2027-01-01");
+    await user.type(dates[1], "2027-02-01");
+    await user.click(within(dialog).getByRole("button", { name: "Zapisz" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Utworzono edycję");
+    expect(payload).toMatchObject({ name: "Edycja nowa" });
+});
+
+it("keeps creation form open when the API rejects a valid edition", async () => {
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.editions}`, () => HttpResponse.json({ data: [] })),
+        http.post(`${apiUrl}${apiEndpoints.editions}`, () =>
+            HttpResponse.json({ detail: "unavailable" }, { status: 500 })
+        )
+    );
+    const { user } = renderWithRouter(<EditEditionScreen />);
+    await user.click(await screen.findByRole("button", { name: /Dodaj edycję/ }));
+    const dialog = screen.getByRole("dialog", { name: "Dodaj nową edycję" });
+    await user.type(
+        dialog.querySelector<HTMLInputElement>('input[data-field="Name"]')!,
+        "Edycja nowa"
+    );
+    const dates = dialog.querySelectorAll<HTMLInputElement>('input[type="date"]');
+    await user.type(dates[0], "2027-01-01");
+    await user.type(dates[1], "2027-02-01");
+    await user.click(within(dialog).getByRole("button", { name: "Zapisz" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nie udało się utworzyć edycji");
+    expect(screen.getByRole("dialog", { name: "Dodaj nową edycję" })).toBeInTheDocument();
+    expect(dialog.querySelector<HTMLInputElement>('input[data-field="Name"]')).toHaveValue(
+        "Edycja nowa"
+    );
+});
+
+it("keeps the edit dialog open when updating the edition fails", async () => {
+    const item = editions(1, "INACTIVE")[0];
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.editions}`, ({ request }) =>
+            HttpResponse.json({
+                data: new URL(request.url).searchParams.getAll("States").includes("CLOSED")
+                    ? []
+                    : [item],
+            })
+        ),
+        http.put(`${apiUrl}${apiEndpoints.editions}/${item.id}`, () =>
+            HttpResponse.json({ detail: "unavailable" }, { status: 500 })
+        )
+    );
+    const { user } = renderWithRouter(<EditEditionScreen />);
+    await user.click(
+        within((await screen.findAllByRole("article"))[0]).getByRole("button", { name: /Edytuj/ })
+    );
+    const dialog = screen.getByRole("dialog", { name: "Edytuj edycję" });
+    const input = dialog.querySelector<HTMLInputElement>('input[data-field="Name"]')!;
+    await user.clear(input);
+    await user.type(input, "Nowa nazwa edycji");
+    await user.click(within(dialog).getByRole("button", { name: "Zapisz" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Nie udało się zmienić nazwy edycji"
+    );
+    expect(screen.getByRole("dialog", { name: "Edytuj edycję" })).toBeInTheDocument();
+});
+
+it("ends an active edition after confirmation and reports a failed close", async () => {
+    const item = editions(1, "ACTIVE")[0];
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.editions}`, ({ request }) =>
+            HttpResponse.json({
+                data: new URL(request.url).searchParams.getAll("States").includes("CLOSED")
+                    ? []
+                    : [item],
+            })
+        ),
+        http.put(`${apiUrl}${apiEndpoints.editions}/${item.id}/close`, () =>
+            HttpResponse.json({ detail: "unavailable" }, { status: 500 })
+        )
+    );
+    try {
+        const { user } = renderWithRouter(<EditEditionScreen />);
+        const card = (await screen.findAllByRole("article"))[0];
+        await user.click(within(card).getByRole("button", { name: /Zakończ/ }));
+        expect(confirm).toHaveBeenCalledOnce();
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+            "Nie udało się zakończyć edycji"
+        );
+        expect(within(card).getByText("Aktywna")).toBeInTheDocument();
+    } finally {
+        confirm.mockRestore();
+    }
+});
+
+it("closes an edition after successful confirmation", async () => {
+    const item = editions(1, "ACTIVE")[0];
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    server.use(
+        http.get(`${apiUrl}${apiEndpoints.editions}`, ({ request }) =>
+            HttpResponse.json({
+                data: new URL(request.url).searchParams.getAll("States").includes("CLOSED")
+                    ? []
+                    : [item],
+            })
+        ),
+        http.put(`${apiUrl}${apiEndpoints.editions}/${item.id}/close`, () =>
+            HttpResponse.json({
+                data: { ...item, state: "CLOSED", endDate: "2027-01-01T10:00:00Z" },
+            })
+        )
+    );
+    try {
+        const { user } = renderWithRouter(<EditEditionScreen />);
+        const card = (await screen.findAllByRole("article"))[0];
+        await user.click(within(card).getByRole("button", { name: /Zakończ/ }));
+        expect(await screen.findByRole("status")).toHaveTextContent("Zakończono edycję");
+        expect(await screen.findByText("Zakończona")).toBeInTheDocument();
+    } finally {
+        confirm.mockRestore();
+    }
+});
